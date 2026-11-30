@@ -1,0 +1,13 @@
+export type RecordStatus = 'analyzing' | 'needs_retake' | 'draft' | 'saved' | 'failed';
+export type Progress = 'checking' | 'reading' | 'writing';
+export type RecordKind = 'roadmap' | 'free';
+export type GrowthStage = 'no_sprout' | 'sprout' | 'leaf_growth' | 'harvest_bloom';
+export type RoadmapStep = 'plant' | 'wait' | 'sprout' | 'leaf' | 'harvest';
+export type Activity = 'plant' | 'water_nutrient' | 'thinning' | 'observe' | 'harvest_taste' | 'other';
+export type RetakeReason = 'BLURRY' | 'TOO_DARK' | 'TOO_BRIGHT' | 'UNSAFE' | 'IRRELEVANT';
+export type Subject = 'child' | 'plant' | 'both';
+export type ChildEmotion = 'joy' | 'surprise' | 'neutral' | 'unknown';
+export type PlantType = 'leafy' | 'herb' | 'flower';
+export type Tone = 'parent' | 'child';
+export type StageSource = 'ai' | 'parent' | 'date';
+export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL';
