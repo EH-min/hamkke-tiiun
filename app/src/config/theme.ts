@@ -1,6 +1,10 @@
 // Figma "틔운 관찰 일기 · Android 리디자인"의 변수(role/*, brand/*, status/*, gray/*) 값.
 // 값은 Figma 기준이다. 바꿀 때는 Figma 변수와 함께 고친다.
 export const colors = {
+  bg: '#f9fbfa', // 화면 배경 (role/bg)
+  primarySoft: '#f0f9f3',
+  green700: '#1a7f35',
+  green800: '#156029',
   brandPrimary: '#17803f',
   text: '#1d2520',
   textSub: '#657269',
