@@ -16,6 +16,7 @@ export function Button({ label, loadingLabel = '처리 중…', variant = 'prima
   return (
     <Pressable
       {...rest}
+      disabled={!!disabled || !!loading}
       onPress={loading || disabled ? undefined : onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
