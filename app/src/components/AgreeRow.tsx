@@ -20,7 +20,8 @@ export function AgreeRow({ checked, onToggle, label }: { checked: boolean; onTog
 
 const styles = StyleSheet.create({
   row: {
-    height: 72,
+    minHeight: 72, // 시스템 글자 크기가 커져 문구가 더 줄바꿈돼도 행이 같이 커지게 한다
+    paddingVertical: 14,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.line,

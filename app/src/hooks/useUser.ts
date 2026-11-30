@@ -15,8 +15,9 @@ export function useUser(uid: string | undefined): { loading: boolean; user: Part
     if (!uid || !db) return;
     return onSnapshot(
       doc(db, 'users', uid),
-      // 방금 쓴 serverTimestamp가 서버 확정 전이어도 consent_at을 바로 읽도록 추정값을 쓴다.
-      (s) => setSnap({ uid, user: s.exists() ? (s.data({ serverTimestamps: 'estimate' }) as Partial<UserDoc>) : null }),
+      // 기본 값(serverTimestamps 'none')을 쓴다: 방금 쓴 consent_at은 서버가 받아 줄 때까지 null이라,
+      // 저장이 거절되면 화면이 먼저 넘어가 버리지 않고 동의 화면에서 오류를 보여 줄 수 있다.
+      (s) => setSnap({ uid, user: s.exists() ? (s.data() as Partial<UserDoc>) : null }),
       () => setSnap({ uid, user: null }),
     );
   }, [uid]);
