@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, getReactNativePersistence, initializeAuth, type Auth } from 'firebase/auth';
+import { getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
 
 // 06-app.md: Firebase JS SDK. Auth 세션은 AsyncStorage에 저장해 앱을 껐다 켜도 유지한다.
 // 값은 app/.env.example의 EXPO_PUBLIC_* 이름 그대로 쓴다 (비밀 값 아님, 코드에 직접 넣지 않는다).
@@ -45,4 +46,19 @@ export function getFirebaseAuth(): Auth | null {
     cachedAuth = getAuth(app);
   }
   return cachedAuth;
+}
+
+let cachedDb: Firestore | null = null;
+
+/** 설정이 없으면 null. React Native에서는 연결 방식을 자동 감지(long polling)하도록 켠다. */
+export function getFirebaseDb(): Firestore | null {
+  if (!isFirebaseConfigured) return null;
+  if (cachedDb) return cachedDb;
+  const app = getFirebaseApp();
+  try {
+    cachedDb = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+  } catch {
+    cachedDb = getFirestore(app);
+  }
+  return cachedDb;
 }

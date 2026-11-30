@@ -1,0 +1,19 @@
+// docs/03-data-model.md "보안 규칙"과 같다. 바꿀 때는 문서도 같이 고친다.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    match /users/{uid} {
+      allow read: if request.auth.uid == uid;
+      allow create: if request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(
+          ['child_name','call_name','child_age','tone','push_enabled','push_token','consent_at','created_at']);
+      allow update: if request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+          ['child_name','call_name','child_age','tone','push_enabled','push_token']);
+      match /{sub=**} {
+        allow read: if request.auth.uid == uid;
+        allow write: if false;   // 서버(Admin SDK)만
+      }
+    }
+  }
+}

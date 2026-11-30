@@ -4,14 +4,16 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
+import { useUser } from '@/hooks/useUser';
 import { fonts } from '@/config/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-// 02-ux.md "앱을 켤 때 첫 화면": 로그인 안 됨 → S1.
-// TODO(docs): consent_at / child_name / 재배 여부에 따른 S1-1·S2·S3 분기는 users 문서 구독(useUser)을 붙일 때 추가한다.
+// 02-ux.md "앱을 켤 때 첫 화면": 로그인 안 됨 → S1, consent_at 없음 → S1-1.
+// TODO(docs): child_name 없음 → S2, 진행 중·지난 재배 없음 → S3 분기는 해당 화면을 만들 때 추가한다.
 function RootStack() {
   const { loading, user } = useAuth();
+  const { loading: profileLoading, user: profile } = useUser(user?.uid);
   const [fontsLoaded, fontError] = useFonts({
     [fonts.regular]: require('../assets/fonts/Pretendard-Regular.otf'),
     [fonts.medium]: require('../assets/fonts/Pretendard-Medium.otf'),
@@ -19,19 +21,25 @@ function RootStack() {
     [fonts.bold]: require('../assets/fonts/Pretendard-Bold.otf'),
   });
   // 폰트를 못 불러와도 앱은 열린다(시스템 글꼴).
-  const ready = !loading && (fontsLoaded || !!fontError);
+  const ready = !loading && !profileLoading && (fontsLoaded || !!fontError);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
 
-  // 저장된 로그인 세션과 폰트를 확인하는 동안은 스플래시를 유지한다.
+  // 저장된 로그인 세션, 동의 여부, 폰트를 확인하는 동안은 스플래시를 유지한다.
   if (!ready) return null;
+
+  const consented = !!profile?.consent_at;
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={!!user}>
+      <Stack.Protected guard={!!user && consented}>
         <Stack.Screen name="(tabs)" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!user && !consented}>
+        <Stack.Screen name="(onboarding)/consent" />
+        <Stack.Screen name="(onboarding)/privacy" />
       </Stack.Protected>
       <Stack.Protected guard={!user}>
         <Stack.Screen name="(onboarding)/login" />
