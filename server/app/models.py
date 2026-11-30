@@ -1,0 +1,221 @@
+"""Shared Firestore documents and API payloads from docs/03 and docs/04."""
+
+from datetime import date
+from typing import Annotated, Literal, Self, TypeVar
+
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
+from pydantic.json_schema import SkipJsonSchema
+
+RecordStatus = Literal["analyzing", "needs_retake", "draft", "saved", "failed"]
+Progress = Literal["checking", "reading", "writing"]
+RecordKind = Literal["roadmap", "free"]
+GrowthStage = Literal["no_sprout", "sprout", "leaf_growth", "harvest_bloom"]
+RoadmapStep = Literal["plant", "wait", "sprout", "leaf", "harvest"]
+Activity = Literal["plant", "water_nutrient", "thinning", "observe", "harvest_taste", "other"]
+RetakeReason = Literal["BLURRY", "TOO_DARK", "TOO_BRIGHT", "UNSAFE", "IRRELEVANT"]
+Subject = Literal["child", "plant", "both"]
+ChildEmotion = Literal["joy", "surprise", "neutral", "unknown"]
+PlantType = Literal["leafy", "herb", "flower"]
+Tone = Literal["parent", "child"]
+StageSource = Literal["ai", "parent", "date"]
+ErrorCode = Literal["AI_BLOCKED", "AI_ERROR", "TIMEOUT", "INTERNAL"]
+
+
+def _validate_calendar_date(value: str) -> str:
+    date.fromisoformat(value)
+    return value
+
+
+KstDate = Annotated[
+    str,
+    Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"),
+    AfterValidator(_validate_calendar_date),
+]
+PhotoScore = Annotated[float, Field(ge=0, le=1)]
+AnalysisRun = Annotated[int, Field(ge=1)]
+
+T = TypeVar("T")
+# None represents an absent field in Python and is omitted from dumps.
+Omittable = Annotated[T | SkipJsonSchema[None], Field(exclude_if=lambda value: value is None)]
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _reject_explicit_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("Omit the field instead of passing null")
+        return value
+
+
+class UserDoc(_Model):
+    child_name: str
+    call_name: str
+    child_age: Literal[4, 5, 6, 7]
+    tone: Tone
+    push_enabled: bool
+    push_token: Omittable[str] = None
+    consent_at: AwareDatetime
+    active_cultivation_id: Omittable[str] = None
+    created_at: AwareDatetime
+
+
+class CultivationDoc(_Model):
+    kit_id: str
+    plant_name: str
+    plant_type: PlantType
+    planted_at: KstDate
+    status: Literal["active", "done"]
+    current_step: RoadmapStep
+    step_done_at: dict[RoadmapStep, KstDate]
+    guide_index: int
+    harvested_at: Omittable[KstDate] = None
+    created_at: AwareDatetime
+
+
+class UploadedPhoto(_Model):
+    photo_id: str
+    path: str
+
+
+class Photo(UploadedPhoto):
+    index: int
+    usable: Omittable[bool] = None
+    reason: Omittable[RetakeReason] = None
+    relevant: Omittable[bool] = None
+    subject: Omittable[Subject] = None
+    child_emotion: Omittable[ChildEmotion] = None
+    plant_closeup: Omittable[bool] = None
+    sharpness: Omittable[PhotoScore] = None
+    brightness: Omittable[PhotoScore] = None
+    description: Omittable[str] = None
+
+
+class RecordDoc(_Model):
+    cultivation_id: str
+    kind: RecordKind
+    record_date: KstDate
+    status: RecordStatus
+    progress: Omittable[Progress] = None
+    photos: list[Photo] = Field(min_length=1, max_length=5)
+    cover_index: Omittable[int] = None
+    draft_text: Omittable[str] = None
+    final_text: Omittable[str] = None
+    stage: Omittable[GrowthStage] = None
+    stage_confidence: Omittable[PhotoScore] = None
+    stage_source: Omittable[StageSource] = None
+    step: Omittable[RoadmapStep] = None
+    activities: Omittable[list[Activity]] = None
+    mood: Omittable[str] = None
+    retake_reason: Omittable[RetakeReason] = None
+    retake_tip: Omittable[str] = None
+    redraft_count: int = Field(ge=0, le=3)
+    analysis_run: AnalysisRun
+    error: Omittable[ErrorCode] = None
+    analysis: Omittable[dict[str, object]] = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    saved_at: Omittable[AwareDatetime] = None
+
+    @model_validator(mode="after")
+    def _validate_state_fields(self) -> Self:
+        if self.progress is not None and self.status != "analyzing":
+            raise ValueError("progress is only allowed when status is analyzing")
+        if self.step is not None and self.kind == "free":
+            raise ValueError("step is not allowed when kind is free")
+        return self
+
+
+class AlbumCover(_Model):
+    first: str
+    last: str
+
+
+class AlbumChapter(_Model):
+    step: RoadmapStep | Literal["extra"]
+    record_ids: list[str]
+    child_photo: Omittable[str] = None
+    child_text: Omittable[str] = None
+    plant_photo: Omittable[str] = None
+    plant_text: Omittable[str] = None
+
+
+class AlbumDoc(_Model):
+    status: Literal["building", "done", "failed"]
+    cover_child: Omittable[AlbumCover] = None
+    cover_plant: Omittable[AlbumCover] = None
+    plant_sequence: Omittable[list[str]] = None
+    chapters: list[AlbumChapter]
+    created_at: AwareDatetime
+    done_at: Omittable[AwareDatetime] = None
+
+
+class CreateCultivationRequest(_Model):
+    kit_id: str
+    planted_at: KstDate
+
+
+class CreateCultivationResponse(_Model):
+    cultivation_id: str
+
+
+UploadBatch = Annotated[list[UploadedPhoto], Field(min_length=1, max_length=5)]
+
+
+class CreateRecordRequest(_Model):
+    record_id: str
+    record_date: Omittable[KstDate] = None
+    photos: UploadBatch
+
+
+class CreateRecordResponse(_Model):
+    record_id: str
+
+
+class SaveRecordRequest(_Model):
+    final_text: str
+    cover_index: int
+    step: Omittable[RoadmapStep] = None
+
+
+class AnalysisRunRequest(_Model):
+    expected_run: AnalysisRun
+
+
+class RetryRecordRequest(AnalysisRunRequest):
+    photos: Omittable[UploadBatch] = None
+
+
+class AnalyzeRecordTask(_Model):
+    uid: str
+    record_id: str
+    mode: Literal["full", "free", "redraft"]
+    run: AnalysisRun
+
+
+class BuildAlbumTask(_Model):
+    uid: str
+    cultivation_id: str
+
+
+class EmptyRequest(_Model):
+    """Body for complete, daily-push, and cleanup."""
+
+
+class ApiErrorDetail(_Model):
+    code: str
+    message: str
+
+
+class ApiErrorResponse(_Model):
+    error: ApiErrorDetail
