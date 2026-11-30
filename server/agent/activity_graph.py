@@ -1,0 +1,178 @@
+import json
+import os
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Literal, TypedDict
+from zoneinfo import ZoneInfo
+
+from google.cloud import firestore
+from google.genai import types
+from langgraph.graph import END, StateGraph
+from pydantic import BaseModel, Field
+
+from app.firestore import get_firestore_client
+from app.services.gemini import get_gemini_client
+
+
+SEOUL = ZoneInfo("Asia/Seoul")
+DEFAULT_ACTIVITY_CADENCE_DAYS = 5
+
+
+class ActivityIdea(BaseModel):
+    activity_type: Literal["observe", "imagine", "draw", "talk", "decorate"]
+    title: str = Field(min_length=2, max_length=60)
+    description: str = Field(min_length=5, max_length=300)
+    child_question: str = Field(min_length=2, max_length=120)
+
+
+class ActivityState(TypedDict, total=False):
+    uid: str
+    cultivation_id: str
+    status: str
+    user: dict[str, Any]
+    cultivation: dict[str, Any]
+    plant_name: str
+    stage: str
+    child_age: str
+    record_activities: list[str]
+    previous_recommendation_types: list[str]
+    cadence_slot: int
+    scheduled_date: str
+    activity_ref: Any
+    idea: dict[str, Any]
+    recommendation: dict[str, Any]
+
+
+def _refs(uid: str, cultivation_id: str):
+    user_ref = get_firestore_client().collection("users").document(uid)
+    cultivation_ref = user_ref.collection("cultivations").document(cultivation_id)
+    return user_ref, cultivation_ref
+
+
+def load_context(state: ActivityState) -> dict:
+    user_ref, cultivation_ref = _refs(state["uid"], state["cultivation_id"])
+    user_snapshot = user_ref.get()
+    cultivation_snapshot = cultivation_ref.get()
+    if not cultivation_snapshot.exists:
+        return {"status": "not_found"}
+    cultivation = cultivation_snapshot.to_dict() or {}
+    if cultivation.get("status") != "active":
+        return {"status": "cultivation_ended"}
+
+    today = datetime.now(SEOUL).date()
+    planted_at = date.fromisoformat(str(cultivation["planted_at"])[:10])
+    days_grown = max(0, (today - planted_at).days)
+    cadence_days = DEFAULT_ACTIVITY_CADENCE_DAYS
+    cadence_slot = days_grown // cadence_days
+    if cadence_slot < 1:
+        return {
+            "status": "not_due",
+            "scheduled_date": (planted_at + timedelta(days=cadence_days)).isoformat(),
+        }
+
+    activity_id = f"slot-{cadence_slot}"
+    activity_ref = cultivation_ref.collection("activity_recommendations").document(activity_id)
+    existing = activity_ref.get()
+    if existing.exists:
+        return {"status": "suggested", "recommendation": existing.to_dict() or {}}
+
+    saved_records = list(
+        user_ref.collection("records")
+        .where("cultivation_id", "==", state["cultivation_id"])
+        .where("status", "==", "saved")
+        .stream()
+    )
+    saved_records.sort(key=lambda item: str((item.to_dict() or {}).get("record_date", "")), reverse=True)
+    record_activities = []
+    for snapshot in saved_records:
+        values = snapshot.to_dict() or {}
+        record_activities.extend(str(item) for item in values.get("activities", []))
+    record_activities = list(dict.fromkeys(record_activities))[:12]
+    previous_suggestions = [
+        item.to_dict() or {}
+        for item in cultivation_ref.collection("activity_recommendations").stream()
+    ]
+    previous_suggestions.sort(key=lambda item: int(item.get("cadence_slot", 0)), reverse=True)
+    previous_recommendation_types = list(
+        dict.fromkeys(item.get("activity_type", "") for item in previous_suggestions)
+    )[:12]
+
+    user = user_snapshot.to_dict() or {} if user_snapshot.exists else {}
+    return {
+        "status": "ready",
+        "user": user,
+        "cultivation": cultivation,
+        "plant_name": cultivation.get("plant_name", "식물"),
+        "stage": cultivation.get("current_step", "plant"),
+        "child_age": str(user.get("child_age", "알 수 없음")),
+        "record_activities": record_activities,
+        "previous_recommendation_types": previous_recommendation_types,
+        "cadence_slot": cadence_slot,
+        "scheduled_date": max(planted_at + timedelta(days=cadence_slot * cadence_days), today).isoformat(),
+        "activity_ref": activity_ref,
+    }
+
+
+def generate_activity(state: ActivityState) -> dict:
+    prompt_path = Path(__file__).resolve().parent / "prompts" / "activity_recommendation.txt"
+    prompt = prompt_path.read_text(encoding="utf-8").format(
+        plant_name=state["plant_name"],
+        stage=state["stage"],
+        child_age=state["child_age"],
+        record_activities=json.dumps(state["record_activities"], ensure_ascii=False),
+        previous_recommendation_types=json.dumps(
+            state["previous_recommendation_types"], ensure_ascii=False
+        ),
+    )
+    response = get_gemini_client().models.generate_content(
+        model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash"),
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            temperature=0.5,
+            response_mime_type="application/json",
+            response_schema=ActivityIdea,
+        ),
+    )
+    if response.parsed is None:
+        raise ValueError("Gemini returned no structured family activity.")
+    return {"idea": response.parsed.model_dump(mode="json")}
+
+
+def save_activity(state: ActivityState) -> dict:
+    reference = state["activity_ref"]
+    transaction = get_firestore_client().transaction()
+    idea = state["idea"]
+    now = datetime.now(timezone.utc)
+    recommendation = {
+        "status": "suggested",
+        "source": "gemini",
+        "cadence_slot": state["cadence_slot"],
+        "scheduled_date": state["scheduled_date"],
+        **idea,
+        "created_at": now,
+    }
+
+    @firestore.transactional
+    def create_once(tx):
+        snapshot = reference.get(transaction=tx)
+        if snapshot.exists:
+            return snapshot.to_dict() or {}
+        tx.create(reference, recommendation)
+        return recommendation
+
+    return {"status": "suggested", "recommendation": create_once(transaction)}
+
+
+def _after_load(state: ActivityState) -> str:
+    return "generate" if state.get("status") == "ready" else "end"
+
+
+_builder = StateGraph(ActivityState)
+_builder.add_node("load_context", load_context)
+_builder.add_node("generate_activity", generate_activity)
+_builder.add_node("save_activity", save_activity)
+_builder.set_entry_point("load_context")
+_builder.add_conditional_edges("load_context", _after_load, {"generate": "generate_activity", "end": END})
+_builder.add_edge("generate_activity", "save_activity")
+_builder.add_edge("save_activity", END)
+activity_graph = _builder.compile()

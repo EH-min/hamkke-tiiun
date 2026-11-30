@@ -27,6 +27,7 @@ PlantType = Literal["leafy", "herb", "flower"]
 Tone = Literal["parent", "child"]
 StageSource = Literal["ai", "parent", "date"]
 ErrorCode = Literal["AI_BLOCKED", "AI_ERROR", "TIMEOUT", "INTERNAL"]
+ActivityRecommendationType = Literal["observe", "imagine", "draw", "talk", "decorate"]
 
 
 def _validate_calendar_date(value: str) -> str:
@@ -80,6 +81,18 @@ class CultivationDoc(_Model):
     step_done_at: dict[RoadmapStep, KstDate]
     guide_index: int
     harvested_at: Omittable[KstDate] = None
+    created_at: AwareDatetime
+
+
+class ActivityRecommendationDoc(_Model):
+    status: Literal["suggested"]
+    source: Literal["gemini"]
+    cadence_slot: int = Field(ge=1)
+    scheduled_date: KstDate
+    activity_type: ActivityRecommendationType
+    title: str = Field(min_length=2, max_length=60)
+    description: str = Field(min_length=5, max_length=300)
+    child_question: str = Field(min_length=2, max_length=120)
     created_at: AwareDatetime
 
 

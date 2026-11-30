@@ -1,0 +1,10 @@
+You create one optional parent-led activity for a caregiver and child growing {plant_name} together.
+
+Current cultivation stage: {stage}
+Child age: {child_age}
+Recent record activities for context only (not recommendation types): {record_activities}
+Previous family recommendation types to avoid repeating: {previous_recommendation_types}
+
+Return one simple activity that can be done together at home without buying anything. It should invite conversation, observation, imagination, drawing, or gentle decorating. The adult guides the child; this is not a game, contest, reward, or performance task.
+
+Do not give plant-care instructions. Do not recommend watering, nutrient dosing, pruning, thinning, diagnosis, or harvesting. Do not claim a plant condition or invent plant facts. The backend assigns the date. Avoid repeating only the previous family recommendation types listed above; record activities are context and are not part of the repetition check. Use warm, clear Korean. Return only the requested structured fields: activity_type, title, description, child_question.

@@ -8,6 +8,7 @@
 |---|---|---|
 | `users/{uid}` | 앱(허용 필드) + 서버 | 아이 프로필, 설정, 진행 중인 재배 |
 | `users/{uid}/cultivations/{cid}` | 서버 | 재배 1회 |
+| `users/{uid}/cultivations/{cid}/activity_recommendations/{activityId}` | 서버 | 재배별 가족 활동 추천 (회차별 1개) |
 | `users/{uid}/records/{rid}` | 서버 | 기록 1개 (사진 1~5장) |
 | `users/{uid}/albums/{cid}` | 서버 | 재배 1회의 앨범 (문서 id = cultivation id) |
 
@@ -60,6 +61,21 @@ interface CultivationDoc {
   harvested_at?: string;
   created_at: Timestamp;
 }
+
+// users/{uid}/cultivations/{cid}/activity_recommendations/{activityId}
+interface ActivityRecommendationDoc {
+  status: 'suggested';
+  source: 'gemini';
+  cadence_slot: number;             // 첫 추천 시 1, 이후 5일마다 증가. 지난 회차는 보충하지 않음
+  scheduled_date: string;           // 'YYYY-MM-DD' KST
+  activity_type: ActivityRecommendationType;
+  title: string;
+  description: string;
+  child_question: string;
+  created_at: Timestamp;
+}
+
+type ActivityRecommendationType = 'observe' | 'imagine' | 'draw' | 'talk' | 'decorate';
 
 // users/{uid}/records/{rid}
 interface RecordDoc {
@@ -157,6 +173,23 @@ interface AlbumDoc {
   "created_at": "<Timestamp>"
 }
 ```
+
+### ②-1 `users/uid_demo01/cultivations/cul_7Hq2LmZ9/activity_recommendations/slot-1`
+
+```json
+{
+  "status": "suggested",
+  "source": "gemini",
+  "cadence_slot": 1,
+  "scheduled_date": "2026-12-06",
+  "activity_type": "observe",
+  "title": "잎 모양 탐험",
+  "description": "함께 잎의 모양을 살펴보고 무엇을 닮았는지 이야기해 보세요.",
+  "child_question": "이 잎은 무엇을 닮았어?",
+  "created_at": "<Timestamp>"
+}
+```
+활동 추천은 심은 날을 0일째로 계산해 5일이 지난 시점부터 제안한다. 현재 회차는 `(오늘 - planted_at) 일수 // 5`이며, 날짜는 KST 기준이다. 지난 회차를 놓쳤더라도 밀린 추천을 만들지 않고 현재 회차 하나만 제안한다. 문서 id는 `slot-{cadence_slot}`이며 트랜잭션으로 한 번만 생성한다. 저장 기록의 `activities`는 추천을 만드는 맥락으로만 사용한다. 반복 방지는 해당 재배의 이전 가족 활동 추천 `activity_type`을 기준으로 하며, 기록 활동 종류와 추천 유형을 직접 비교하지 않는다. 추천 생성은 식물 관리 지시를 만들지 않는다.
 
 ### ③ `users/uid_demo01/records/Xk3pQ9aB2cD4eF6g` — `analyzing` (`POST /records` 직후)
 

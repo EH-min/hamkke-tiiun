@@ -20,6 +20,38 @@
 | `POST /records/{rid}/redraft` | `{ expected_run }` | `202` | `draft`이고 `redraft_count<3`일 때만. `mode=redraft` |
 | `DELETE /records/{rid}` | — | `204` | 사진 포함 삭제. 저장된 기록이었으면 단계 재계산 |
 | `DELETE /me` | — | `202` | 사진·기록·재배·앨범·사용자 문서 삭제, Firebase 계정 삭제 |
+| `POST /cultivations/{cultivationId}/activity-recommendations` | 본문 없음 | `200` | Firebase ID 토큰 필수. 재배가 없으면 `404 NOT_FOUND`, 종료됐으면 `409 CULTIVATION_ENDED`. 추천 시 `suggested`와 활동을 반환하고, 아직 일정 전이면 `not_due`와 다음 추천일을 반환 |
+
+### 가족 활동 추천
+
+`POST /cultivations/{cultivationId}/activity-recommendations`는 부모와 아이가 집에서 함께할 선택형 활동을 추천한다. 인증 헤더 외 요청 본문은 없다. 현재 KST 날짜, 재배 단계, 아이 연령, 해당 재배의 저장된 기록에 포함된 활동과 이전 추천을 참고한다. Gemini는 식물 관리법을 만들지 않는다. 추천은 `docs/03-data-model.md`의 `activity_recommendations/{activityId}`에 회차별 한 번 저장한다.
+
+추천 가능일 전 응답 (`200`):
+
+```json
+{
+  "status": "not_due",
+  "nextSuggestedDate": "2026-12-06"
+}
+```
+
+추천 응답 (`200`):
+
+```json
+{
+  "status": "suggested",
+  "activity": {
+    "activityId": "slot-1",
+    "activityType": "observe",
+    "title": "잎 모양 탐험",
+    "description": "함께 잎의 모양을 살펴보고 무엇을 닮았는지 이야기해 보세요.",
+    "childQuestion": "이 잎은 무엇을 닮았어?",
+    "scheduledDate": "2026-12-06"
+  }
+}
+```
+
+재배를 찾을 수 없으면 `404 { "error": { "code": "NOT_FOUND", "message": "재배 기록을 찾을 수 없습니다." } }`, 종료된 재배면 `409`와 `CULTIVATION_ENDED`, 생성 실패면 `502`와 `ACTIVITY_RECOMMENDATION_FAILED`를 반환한다. 오류 본문은 공통 오류 형식에 따른다.
 
 ## 요청 예시 (첫 흐름)
 
