@@ -1,0 +1,48 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, getReactNativePersistence, initializeAuth, type Auth } from 'firebase/auth';
+
+// 06-app.md: Firebase JS SDK. Auth 세션은 AsyncStorage에 저장해 앱을 껐다 켜도 유지한다.
+// 값은 app/.env.example의 EXPO_PUBLIC_* 이름 그대로 쓴다 (비밀 값 아님, 코드에 직접 넣지 않는다).
+const config = {
+  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
+};
+
+export const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '';
+
+/** 로그인에 꼭 필요한 값이 모두 채워졌는지. 비어 있으면 Firebase를 초기화하지 않는다. */
+export const missingConfigKeys: string[] = [
+  ['EXPO_PUBLIC_FIREBASE_API_KEY', config.apiKey],
+  ['EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN', config.authDomain],
+  ['EXPO_PUBLIC_FIREBASE_PROJECT_ID', config.projectId],
+  ['EXPO_PUBLIC_FIREBASE_APP_ID', config.appId],
+  ['EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID', googleWebClientId],
+]
+  .filter(([, value]) => !value)
+  .map(([name]) => name as string);
+
+export const isFirebaseConfigured = missingConfigKeys.length === 0;
+
+let cachedAuth: Auth | null = null;
+
+function getFirebaseApp(): FirebaseApp {
+  return getApps().length > 0 ? getApp() : initializeApp(config);
+}
+
+/** 설정이 없으면 null. 있으면 AsyncStorage 영속 Auth를 한 번만 만든다. */
+export function getFirebaseAuth(): Auth | null {
+  if (!isFirebaseConfigured) return null;
+  if (cachedAuth) return cachedAuth;
+  const app = getFirebaseApp();
+  try {
+    cachedAuth = initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
+  } catch {
+    // 개발 중 빠른 새로고침으로 이미 초기화된 경우
+    cachedAuth = getAuth(app);
+  }
+  return cachedAuth;
+}

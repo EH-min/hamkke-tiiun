@@ -7,7 +7,9 @@
     "icon": "./assets/images/icon.png",
     "scheme": "hamkketiun",
     "userInterfaceStyle": "automatic",
-    "platforms": ["android"],
+    "platforms": [
+      "android"
+    ],
     "android": {
       "package": "com.hamkketiun.app",
       "adaptiveIcon": {
@@ -27,11 +29,22 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      "@react-native-google-signin/google-signin"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "5ef548f5-81c5-464b-9c0e-f60836f91c77"
+      }
     }
   }
 }
