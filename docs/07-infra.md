@@ -1,0 +1,100 @@
+# 07 · 인프라 (GCP · Firebase · 배포)
+
+**담당**: 1~2일차에 앱·백엔드 개발자가 **같이** 이 체크리스트대로 세팅한다. 이후 배포는 스크립트 하나로 누구든 할 수 있게 한다. Firebase 콘솔 설정은 앱 개발자(`06-app.md`), 서버 쪽 설정은 백엔드가 주도한다.
+
+## 시작 전 준비물 (1일차 아침)
+
+| # | 준비물 | 담당 |
+|---|---|---|
+| 1 | GCP 결제 계정 연결 + **예산 알림**(예: 5만 원, 50%·90%·100%에서 메일) | 백엔드 |
+| 2 | 두 개발자에게 GCP·Firebase 프로젝트 권한 (편집자) | 백엔드 |
+| 3 | GitHub 저장소 생성, `docs/`·`AGENTS.md`·`CLAUDE.md` 올리기, 두 개발자 초대 | 백엔드 |
+| 4 | Expo 계정 팀(조직) 만들기, 두 개발자 초대, EAS 프로젝트 연결 | 앱 |
+| 5 | 시연 폰 개발자 모드·USB 디버깅 켜기 | 앱 |
+| 6 | 각자 개발 PC: Node LTS, Python 3.11+, gcloud CLI, Firebase CLI, EAS CLI (앱 개발자는 Android Studio·SDK 추가) | 각자 |
+| 7 | 각자 `gcloud auth application-default login`으로 로컬 인증 (아래 "인증 규칙") | 각자 |
+
+기획 팀원은 계정이나 권한이 필요 없다. 보드와 `docs/`만 본다.
+
+## 인증 규칙 (키 파일 없음)
+
+- **서비스 계정 JSON 키를 내려받지 않는다.** 저장소에 키 파일이 올라가는 사고를 아예 막기 위해서다
+- 로컬 개발: 각자 자기 Google 계정으로 `gcloud auth application-default login` → 서버 코드는 기본 인증(ADC)을 그대로 쓴다
+- 배포된 Cloud Run: 실행 서비스 계정 ①의 권한으로 동작 (코드에서 키를 읽지 않음)
+- 비밀 값(Expo 푸시 토큰 등)은 Secret Manager → Cloud Run 환경 변수로 연결
+- 로컬에서 Cloud Tasks를 쓰지 않으므로(`LOCAL=true`) 로컬엔 OIDC 설정이 필요 없다
+
+## 세팅 체크리스트
+
+- [ ] GCP 프로젝트 생성 + Firebase 연결 (같은 프로젝트)
+- [ ] **Firestore를 서울 `asia-northeast3`로 생성** (⚠ 나중에 못 바꿈)
+- [ ] API 사용 설정: Cloud Run, Cloud Build, Artifact Registry, Cloud Tasks, Cloud Scheduler, Vertex AI, Cloud Vision, Secret Manager
+- [ ] Vertex AI에서 서울 리전 Gemini(Flash 계열) 사용 가능 여부 확인 → `GEMINI_LOCATION`, `GEMINI_MODEL` 확정. 서울이 아니면 `09-privacy.md`의 국외 이전 고지 반영
+- [ ] 서비스 계정 ① **Cloud Run 실행용**: Firestore, Storage, Vertex AI, Cloud Vision, Cloud Tasks 작업 생성, Secret 읽기 권한
+- [ ] 서비스 계정 ② **Tasks·Scheduler 호출용**: Cloud Run 호출(Invoker) 권한
+- [ ] Vertex AI가 Storage 사진(`gs://`)을 읽을 수 있는지 확인
+- [ ] Cloud Tasks 큐 `analyze` (서울, 최대 시도 3 = 처음 포함 3번)
+- [ ] Cloud Run 서비스: 서울, 요청 제한 시간 120초 이상, **최소 인스턴스 1**, 실행 서비스 계정 ①
+- [ ] Cloud Scheduler: `daily-push` 매일 19:00 KST, (여유 되면) `cleanup` 매일 03:00 KST, OIDC = 서비스 계정 ②
+- [ ] Secret Manager: Expo 푸시 액세스 토큰 등 비밀 값
+- [ ] 배포 스크립트 `server/deploy.sh` (빌드 → Cloud Run 배포 한 번에)
+
+## 앱 빌드와 시연용 배포 (앱 개발자)
+
+| 빌드 | EAS 프로필 | 용도 | 설치 |
+|---|---|---|---|
+| 개발용 빌드 | `development` | 매일 개발. 코드 바꾸면 바로 반영 (개발 PC의 Metro 서버에 연결) | APK 한 번 설치 |
+| 시연용 APK | `preview` | 시연·리허설·평가. **배포 서버**에 연결, 개발 PC 없이 동작 | EAS 링크 또는 QR로 설치 |
+
+- `eas.json`에 두 프로필을 두고, `preview`는 `android.buildType: "apk"`
+- **⚠ 시연용 APK의 서명 키 SHA-1을 Firebase에 등록한다.** 개발용 빌드와 서명 키가 달라서, 등록하지 않으면 시연용 APK에서만 Google 로그인이 실패한다 (`eas credentials`로 SHA-1 확인)
+- **OTA 업데이트(EAS Update)는 쓰지 않는다.** 시연 직전에 바뀌는 위험을 없애기 위해서다
+- **EAS 대기열 대안**: 무료 플랜은 대기가 몇 시간이 될 수 있다. 1주차 안에 `eas build --local`(개발 PC에서 APK 만들기)을 한 번 성공시켜 둔다. 평소엔 EAS 클라우드, 급할 때만 로컬
+- 일정
+
+| 날짜 | 할 일 |
+|---|---|
+| 1주차 | 개발용 빌드 설치, `eas build --local` 한 번 성공 |
+| 12/4 | **첫 시연용 APK** (세로 한 줄 흐름 확인) |
+| 12/12 | **최종 시연용 APK 고정**. 이후는 막히는 버그만 고치고 다시 빌드 |
+| 발표 전날 | 재설치·재빌드 금지. 시연 계정으로 한 번 돌려 보기만 |
+
+## 서버 `.env.example`
+
+```
+GCP_PROJECT=
+GCP_REGION=asia-northeast3
+GEMINI_LOCATION=
+GEMINI_MODEL=
+STORAGE_BUCKET=
+TASKS_QUEUE=analyze
+TASKS_SA_EMAIL=
+WORKER_URL=
+STAGE_CONF_MIN=0.7
+LOCAL=false          # 개발 PC에서만 true
+TZ=Asia/Seoul
+```
+
+## 서버 폴더
+
+```
+server/
+├─ app/
+│  ├─ main.py · auth.py · models.py · settings.py
+│  ├─ routers/      # cultivations.py, records.py, me.py, tasks.py
+│  └─ services/     # firestore.py, storage.py, queue.py, push.py, vision.py, gemini.py, stages.py
+├─ agent/
+│  ├─ state.py · graph.py · album_graph.py · fake.py · privacy.py
+│  ├─ nodes/        # 노드 하나 = 파일 하나
+│  └─ prompts/      # understand.txt, write_draft.txt, chapter.txt
+├─ config/          # roadmap_templates.json, thresholds.json, cover_weights.json
+├─ Dockerfile · pyproject.toml · deploy.sh · .env.example
+```
+
+## 푸시 (`/tasks/daily-push`)
+
+19:00 KST, `push_enabled=true`이고 `push_token`이 있는 사용자 중 오늘 가이드가 바뀌었거나(`display_step` 변경 또는 ④의 `guide_index` 변경) 마지막 기록이 3일 전 이상이면 "오늘의 가이드: …" 한 통. **Expo Push API**로 보낸다. 분석 완료 푸시는 없다.
+
+## 비용 메모
+
+Gemini·Vision은 기록당 소액, Cloud Run 최소 인스턴스 1개가 고정 비용의 대부분. 기록당 AI 비용은 `08-eval.md`에서 측정만 한다.

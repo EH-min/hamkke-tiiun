@@ -1,0 +1,124 @@
+# 05 · AI 에이전트 (LangGraph)
+
+원칙: **볼 수 있는 것은 AI, 정해진 것은 코드, 최종 결정은 부모.** Gemini는 두 번만 부른다 (1차 이해, 2차 글쓰기).
+
+## 일기 그래프 (`server/agent/graph.py`)
+
+```
+load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_retake → END
+                    │1장 이상
+                    ▼
+             understand_photos ─(mode=full이고 관련 사진 0장)─▶ request_retake(IRRELEVANT) → END
+                    │
+                    ▼
+               stage_gate ─(믿을 만함)─▶ match_roadmap ─┐
+                    │(아니오 또는 mode=free)            │
+                    └────────────────────────────────▶ write_draft ⇄ check_draft (최대 2회 다시)
+                                                         ▼
+                                                   select_cover → save_result → END
+```
+
+| mode | 동작 |
+|---|---|
+| `full` | 전체 실행 |
+| `free` | 관련성 분기, `stage_gate`, `match_roadmap`을 건너뜀. 품질 확인·초안·대표 사진은 함 |
+| `redraft` | `load_context` 후 저장된 `analysis`로 `write_draft`부터. `redraft_count += 1` |
+
+진행 표시: `load_context`·`check_quality` = `checking`, `understand_photos`·`stage_gate`·`match_roadmap` = `reading`, 나머지 = `writing`.
+
+## 노드 규칙
+
+| 노드 | 하는 일 |
+|---|---|
+| `load_context` | 기록·재배·템플릿·최근 저장 일기 2~3개 불러오기. 상태가 `analyzing`이 아니거나 `analysis_run`이 작업의 `run`과 다르면 종료 (`04-api.md` "분석 회차"). **최근 일기의 `final_text`는 `mask_child_name()`으로 `call_name`, `child_name`을 `{아이}`로 바꾼 뒤에만 쓴다** (저장된 일기엔 실제 호칭이 들어 있으므로) |
+| `check_quality` | 사진마다 선명도(라플라시안 분산 → 0~1)와 밝기(0~1). 기준값은 `config/thresholds.json` → `BLURRY` / `TOO_DARK` / `TOO_BRIGHT`. Cloud Vision SafeSearch는 **VERY_LIKELY일 때만** `UNSAFE` |
+| `understand_photos` | Gemini 1차. 쓸 수 있는 사진 전체를 `gs://` 경로로 한 번에 보내 구조화 JSON 받기. Cloud Vision 얼굴 감지로 `child_emotion` 보완(기쁨·놀람 가능성만, 신원 인식 없음). 결과를 `analysis`에 저장 |
+| `stage_gate` | **기준 단계** = 이 기록의 `record_date`와 같거나 이전 날짜의 저장된 기록 중 가장 뒤 단계, 없으면 `plant` (지난 날짜 기록이 나중에 올라와도 그 날 기준으로 판단하기 위해서. 오늘 기록이면 사실상 `current_step`). 믿을 만함 = `stage_confidence ≥ STAGE_CONF_MIN`(기본 0.7) **그리고** 기준 단계보다 이전이 아님 **그리고** 기준 단계에서 두 단계 이상 점프가 아님. 칸 수를 셀 때 `wait`(② 싹 기다리기)는 빼고 센다: `plant → sprout`(첫 새싹)은 1칸이라 통과, `plant → leaf`는 2칸이라 보류. 보류하면 기록의 `step` = 기준 단계(그대로 유지)로 두고, 부모가 단계 칩으로 고칠 수 있다. 초안은 그대로 쓴다 |
+| `match_roadmap` | `GrowthStage → RoadmapStep`. `record_date == planted_at`이면 `plant`. 기록의 `step` 저장. 재배의 단계·달성일은 저장 시점(PATCH)의 재계산 함수가 확정 |
+| `write_draft` | Gemini 2차. 1차 JSON + 현재 단계 이름 + 최근 일기 + 말투로 3~4줄. 아이는 `{아이}`로만, 뒤 조사는 항상 가/는/를/와/랑 |
+| `check_draft` | 3~4줄인지, 1차 `activities`에 없는 활동이 들어갔는지 검사. 실패하면 다시 쓰기(최대 2회), 그래도 실패하면 통과한 문장만 |
+| `select_cover` | 점수 = 주인공(`config/cover_weights.json`: both 3 · plant 2 · child 1) + 좋은 표정 1 + 선명도. 동점이면 앞 순서 |
+| `save_result` | `{아이}` → `call_name` 치환, `status=draft` |
+| `request_retake` | `status=needs_retake`, `retake_reason`, `retake_tip` |
+
+**한 번만 저장**: `progress` 변경, `save_result`, `request_retake`, `failed` 기록은 모두 `services/firestore.py`의 `write_if_current(uid, rid, run, data)` 하나로 쓴다. 이 함수는 트랜잭션 안에서 `status == analyzing`이고 `analysis_run == run`일 때만 쓰고, 아니면 아무것도 안 하고 `False`를 돌려준다 (그러면 그래프를 멈춘다). 같은 작업이 두 번 와도, 이전 회차 작업이 늦게 끝나도 결과는 한 번만 저장된다.
+
+**오류 처리**: Gemini 안전 필터가 응답을 막으면 재시도하지 않고 `status=failed`, `error=AI_BLOCKED`. 그 밖의 예외는 `500`을 돌려 Cloud Tasks가 다시 시도하게 하고(최대 3번 시도, 처음 포함), 마지막 시도(요청 헤더 `X-CloudTasks-TaskRetryCount`가 2)에서도 실패하면 `failed`, `error=AI_ERROR`(제한 시간 초과면 `TIMEOUT`).
+
+## 단계 재계산 함수 (`server/app/services/stages.py`)
+
+저장(`PATCH`), 기록 삭제, 부모의 단계 수정 때마다 호출한다.
+1. 재배의 `saved` + `kind=roadmap` 기록을 `record_date` 순으로 읽는다
+2. 기록마다 단계 = 부모가 고친 값(`stage_source=parent`) 또는 기록의 `step`
+3. `plant`(① 씨앗 심기)는 기록이 없어도 **항상 `planted_at`에 달성**한 것으로 둔다 (재배 시작 = 심은 날). 나머지 단계별 달성일 = 그 단계 기록 중 가장 이른 `record_date`
+4. `current_step` = 달성한 단계 중 가장 뒤 (앞으로만). 건너뛴 단계(예: ② 기록 없이 ③ 달성)는 달성일 없이 "지나감"으로 둔다 (S5 "지나감 · 기록 없음")
+5. ④ 단계면 `guide_index` = (오늘 - ④ 달성일) / `guide_every_days`
+
+**화면에 보여줄 단계 `display_step(cultivation, today)`** (저장하지 않고 읽을 때 계산, 앱 홈·로드맵과 서버 푸시가 같은 규칙): `current_step == plant`이고 오늘이 `planted_at` 다음 날 이후면 `wait`(② 싹 기다리기), 아니면 `current_step`. ②는 사진으로 달성하는 단계가 아니라 기간이므로, 심은 다음 날부터 홈 가이드·질문이 ②로 바뀐다. `current_step`과 `step_done_at`에는 영향이 없다.
+
+## 1차 분석 출력 스키마
+
+```json
+{
+  "relevant_any": true,
+  "growth_stage": "leaf_growth",
+  "stage_confidence": 0.82,
+  "activities": ["observe", "thinning"],
+  "mood": "즐거움, 집중",
+  "photos": [
+    { "index": 0, "relevant": true, "subject": "both", "plant_closeup": false,
+      "description": "아이 손이 솎은 싹을 들고 있는 장면" }
+  ]
+}
+```
+
+**`prompts/understand.txt` 원칙**: 사진에 보이는 것만 · 틔운 기기, 씨앗 키트, 식물, 식물을 관찰하는 아이 중 하나라도 있으면 `relevant=true` · 초반 단계는 흙과 키트만 보이는 게 정상 · 틔운 조명 때문에 색이 달라 보일 수 있음 · 모르면 확신도를 낮춘다 · 아이가 누구인지 판단하지 않는다.
+
+**`prompts/write_draft.txt` 원칙**: 3~4줄 한국어 · 아이는 `{아이}`로만, 조사는 가/는/를/와/랑 · 1차 결과에 없는 활동·사실 금지 · 감정은 `mood` 범위 안에서 · 짧고 따뜻한 육아 일기 · 말투 `parent`(부모가 쓰는 일기) / `child`(아이가 쓰는 일기) · `kind=free`면 로드맵 언급 없이 사진 속 활동 중심.
+
+## 앨범 그래프 (`server/agent/album_graph.py`)
+
+1. `collect_records`: 저장된 기록을 단계별로. 기록 없는 단계는 빼고, `free` 기록은 수확 전이면 그 날짜에 해당하는 단계 챕터에, 수확 이후면 `extra`(번외 페이지)
+2. `pick_photos` (코드): 아이 보기 = 식물만 나온 사진 제외, 표정 + 선명도 최고 / 식물 보기 = 클로즈업 중 선명도 최고 / `plant_sequence` = 클로즈업 날짜순 (표지 효과용, 식물 보기 화면을 빼도 유지)
+3. `write_chapters` (Gemini): 챕터마다 두 시선의 짧은 글을 한 번에. 기록의 일기는 `mask_child_name()`을 거친 뒤 보낸다
+4. `make_cover`: 아이 = 첫날·마지막 날 아이 사진 / 식물 = 첫·마지막 클로즈업
+5. `save_album`: `status=done`
+
+**`mask_child_name(text, call_name, child_name)`** (`server/agent/privacy.py`): `call_name`을 먼저, 그다음 `child_name`을 `{아이}`로 바꾼다 ("하윤이가" → "{아이}가"). Gemini로 보내는 **모든 일기 글**은 이 함수를 거친다. 결과를 저장할 때 다시 `call_name`으로 치환한다.
+
+## 가짜 워커 (`server/agent/fake.py`, 2단계까지)
+
+진짜 워커와 같은 회차 확인(`write_if_current`)을 쓴다. `progress`를 checking → reading → writing으로 1초씩 바꾸고 `draft_text`에 고정 문장(`{아이}`를 `call_name`으로 치환), `cover_index=0`, `stage="leaf_growth"`, `step="leaf"`, `stage_source="ai"`, `status=draft`로 저장하고 `progress`는 지운다. 결과 모양은 `03-data-model.md` "문서 예시" ④와 같다.
+
+## 로드맵 템플릿 (`server/config/roadmap_templates.json` = `app/src/config/roadmapTemplates.json`)
+
+```json
+{
+  "kits": [
+    {
+      "kit_id": "cheongchima_lettuce",
+      "plant_name": "청치마상추",
+      "plant_type": "leafy",
+      "thinning": true,
+      "expected_days": { "sprout": [3, 7], "leaf": [7, 25], "harvest": [25, 32] },
+      "steps": {
+        "plant":   { "title": "① 씨앗 심기",   "guides": ["키트를 넣고 물과 영양제를 처음 넣어 보세요"],
+                     "questions": ["씨앗은 어떤 모양이야? 몇 개 들어 있을까?"] },
+        "wait":    { "title": "② 싹 기다리기", "guides": ["싹이 났을까? 하루 한 번 살짝 들여다봐요"],
+                     "questions": ["싹이 나오면 무슨 색일까?"] },
+        "sprout":  { "title": "③ 새싹 만나기", "guides": ["떡잎 모양을 보고 손가락과 크기를 비교해 봐요"],
+                     "questions": ["처음 나온 잎은 어떤 모양이야?"] },
+        "leaf":    { "title": "④ 잎이 자라요", "guides": ["약한 싹을 골라 솎아줘요", "잎이 몇 장인지 세어 봐요", "자를 대고 키를 재 봐요"],
+                     "questions": ["어떤 싹을 남겨 줄까? 왜?", "어제보다 잎이 몇 장 늘었을까?", "네 손가락이랑 누가 더 클까?"],
+                     "guide_every_days": 5 },
+        "harvest": { "title": "⑤ 수확",       "guides": ["수확해서 맛을 보세요"],
+                     "questions": ["직접 키운 상추는 무슨 맛이야?"] }
+      }
+    }
+  ]
+}
+```
+
+- **`questions`** = 아이에게 그대로 물어볼 질문 한 줄. `guides`와 같은 길이로 두고, 홈에는 `guides[i]`와 `questions[i]`를 같이 보여준다 (④는 `i = guide_index`, 나머지는 0). 단계는 저장 후 재계산된 `current_step`을 따르므로, 첫 새싹을 저장하면 홈 질문이 바로 ③으로 바뀐다. 문구는 기획 팀원이 다듬는다 (4~7세가 바로 답할 수 있는 짧은 질문)
+- 허브·화훼 키트는 같은 형식으로 **기획 팀원이 작성**. 기준: LG 씨앗키트 안내(엽채 약 4주 · 허브 4~7주 · 화훼 7~9주, 솎아주기는 싹 난 뒤 엽채 7~10일 · 허브 10~14일 · 화훼 14~21일). 루꼴라·비올라는 `thinning: false`
+- 날짜는 가이드 문구에만 쓴다: 예상 시기 전 "곧 새싹이 나올 거예요", 지나면 "조금 더 기다려 봐요"

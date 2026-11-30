@@ -1,0 +1,11 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+*.json.key
+service-account*.json
+node_modules/
+.expo/
+__pycache__/
+.venv/
+eval/images/
