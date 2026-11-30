@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { signOut } from '@/services/auth';
 
@@ -43,7 +44,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#f7faf5' },
   content: { padding: 20, gap: 16 },
-  title: { fontSize: 24, fontWeight: '700', color: '#1f3a28' },
+  title: { fontFamily: fonts.bold, fontSize: 24, color: '#1f3a28' },
   card: {
     backgroundColor: '#ffffff',
     borderRadius: 16,
@@ -52,7 +53,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: '#d9e4d6',
   },
-  cardTitle: { fontSize: 16, fontWeight: '600', color: '#1f3a28' },
-  link: { fontSize: 14, fontWeight: '600', color: '#2f7d4f', paddingVertical: 6 },
-  muted: { fontSize: 14, color: '#5f6f63' },
+  cardTitle: { fontFamily: fonts.semibold, fontSize: 16, color: '#1f3a28' },
+  link: { fontFamily: fonts.semibold, fontSize: 14, color: '#2f7d4f', paddingVertical: 6 },
+  muted: { fontFamily: fonts.regular, fontSize: 14, color: '#5f6f63' },
 });

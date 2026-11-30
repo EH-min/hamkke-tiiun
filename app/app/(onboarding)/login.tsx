@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button } from '@/components/Button';
+import { colors, fonts } from '@/config/theme';
 import { signInWithGoogle } from '@/services/auth';
 import { isFirebaseConfigured, missingConfigKeys } from '@/services/firebase';
 
@@ -46,42 +48,25 @@ export default function LoginScreen() {
             {notice.text}
           </Text>
         )}
-        <Pressable
+        <Button
+          label="Google로 계속하기"
+          loading={busy}
+          loadingLabel="로그인 중…"
+          disabled={!isFirebaseConfigured}
           onPress={onPress}
-          disabled={busy || !isFirebaseConfigured}
-          accessibilityRole="button"
-          accessibilityLabel="Google로 계속하기"
-          accessibilityState={{ disabled: busy || !isFirebaseConfigured, busy }}
-          style={({ pressed }) => [
-            styles.button,
-            (busy || !isFirebaseConfigured) && styles.buttonDisabled,
-            pressed && styles.buttonPressed,
-          ]}
-        >
-          {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.buttonText}>Google로 계속하기</Text>}
-        </Pressable>
+        />
       </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f7faf5', paddingHorizontal: 24 },
+  safe: { flex: 1, backgroundColor: colors.raised, paddingHorizontal: 24 },
   hero: { flex: 1, justifyContent: 'center', gap: 12 },
-  title: { fontSize: 36, fontWeight: '700', color: '#1f3a28' },
-  tagline: { fontSize: 16, lineHeight: 24, color: '#5f6f63' },
+  title: { fontFamily: fonts.bold, fontSize: 36, color: colors.text },
+  tagline: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, color: colors.textSub },
   actions: { paddingBottom: 24, gap: 12 },
-  notice: { fontSize: 14, lineHeight: 20, padding: 12, borderRadius: 12 },
-  info: { backgroundColor: '#eaf2e6', color: '#1f3a28' },
-  error: { backgroundColor: '#fdecea', color: '#8a1c13' },
-  button: {
-    minHeight: 52,
-    borderRadius: 14,
-    backgroundColor: '#2f7d4f',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  buttonDisabled: { backgroundColor: '#9db8a6' },
-  buttonPressed: { opacity: 0.85 },
-  buttonText: { fontSize: 16, fontWeight: '600', color: '#ffffff' },
+  notice: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, padding: 12, borderRadius: 12 },
+  info: { backgroundColor: colors.surface, color: colors.text },
+  error: { backgroundColor: colors.surface, color: colors.tomatoText, borderWidth: 1, borderColor: colors.tomatoDot },
 });
