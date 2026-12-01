@@ -5,14 +5,25 @@ import { Checkbox } from './Checkbox';
 import { Icon } from './Icon';
 
 // S3 씨앗 키트 카드 (Figma planting): 사진 + 이름 + 종류 + 체크박스. 선택하면 연한 초록 배경.
-export function KitCard({ kit, selected, onPress }: { kit: Kit; selected: boolean; onPress: () => void }) {
+export function KitCard({
+  kit,
+  selected,
+  onPress,
+  disabled,
+}: {
+  kit: Kit;
+  selected: boolean;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
   const photo = kitImage(kit.kit_id);
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="radio"
       accessibilityLabel={`${kit.plant_name}, ${plantTypeLabel(kit.plant_type)}`}
-      accessibilityState={{ selected, checked: selected }}
+      accessibilityState={{ selected, checked: selected, disabled }}
       style={[styles.card, { backgroundColor: selected ? colors.primarySoft : colors.raised }]}
     >
       {photo ? (
@@ -23,9 +34,7 @@ export function KitCard({ kit, selected, onPress }: { kit: Kit; selected: boolea
         </View>
       )}
       <View style={styles.text}>
-        <Text style={styles.name} numberOfLines={2}>
-          {kit.plant_name}
-        </Text>
+        <Text style={styles.name}>{kit.plant_name}</Text>
         <Text style={styles.type}>{plantTypeLabel(kit.plant_type)}</Text>
       </View>
       <Checkbox checked={selected} />

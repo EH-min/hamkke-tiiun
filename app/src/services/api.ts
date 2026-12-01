@@ -4,6 +4,14 @@ import { getFirebaseAuth } from './firebase';
 // 서버 주소는 app/.env의 EXPO_PUBLIC_API_BASE_URL. Cloud Run이 잠들어 있으면 첫 요청이 느려서 넉넉하게 기다린다.
 const BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL ?? '').replace(/\/+$/, '');
 const TIMEOUT_MS = 30_000;
+// 이 코드들은 연결 문제가 아니라 계정·세션이 무효라서 다시 로그인해야 한다 (Firebase Auth 오류 코드).
+const CREDENTIAL_CODES = new Set([
+  'auth/user-token-expired',
+  'auth/user-disabled',
+  'auth/user-not-found',
+  'auth/invalid-user-token',
+  'auth/requires-recent-login',
+]);
 
 export class ApiError extends Error {
   /** 서버가 준 코드(예: ACTIVE_EXISTS). 서버까지 못 갔으면 NETWORK, 주소가 없으면 NOT_CONFIGURED. */
@@ -20,9 +28,12 @@ async function request<T>(method: 'POST', path: string, body: unknown): Promise<
   if (!BASE_URL) throw new ApiError('NOT_CONFIGURED', 0, 'EXPO_PUBLIC_API_BASE_URL is empty');
   const user = getFirebaseAuth()?.currentUser;
   if (!user) throw new ApiError('UNAUTHENTICATED', 401, 'not signed in');
-  // 토큰이 만료돼 갱신해야 하는데 연결이 끊기면 여기서 실패한다. 서버 오류와 같은 형식(NETWORK)으로 바꿔 던진다.
-  const token = await user.getIdToken().catch(() => {
-    throw new ApiError('NETWORK', 0, 'could not get id token');
+  // 토큰을 갱신해야 하는데 실패한 경우: 연결 문제는 NETWORK, 다시 로그인해야 하는 문제는 UNAUTHENTICATED로 나눈다.
+  const token = await user.getIdToken().catch((e: unknown) => {
+    const code = (e as { code?: unknown } | null)?.code;
+    if (typeof code === 'string' && CREDENTIAL_CODES.has(code)) throw new ApiError('UNAUTHENTICATED', 401, code);
+    if (code === 'auth/network-request-failed' || code === 'auth/timeout') throw new ApiError('NETWORK', 0, code);
+    throw new ApiError('TOKEN_ERROR', 0, typeof code === 'string' ? code : 'unknown');
   });
 
   const controller = new AbortController();
