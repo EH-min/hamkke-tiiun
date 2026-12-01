@@ -40,6 +40,7 @@ export const type = {
   fieldLabel: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20 },
   fieldValue: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22 },
   fieldHelper: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
+  chipLabel: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20 },
   navLabel: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16 },
   navLabelBold: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 16 },
 } as const;

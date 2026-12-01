@@ -9,8 +9,8 @@ import { fonts } from '@/config/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-// 02-ux.md "앱을 켤 때 첫 화면": 로그인 안 됨 → S1, consent_at 없음 → S1-1.
-// TODO(docs): child_name 없음 → S2, 진행 중·지난 재배 없음 → S3 분기는 해당 화면을 만들 때 추가한다.
+// 02-ux.md "앱을 켤 때 첫 화면": 로그인 안 됨 → S1, consent_at 없음 → S1-1, child_name 없음 → S2.
+// TODO(docs): 진행 중·지난 재배 없음 → S3 분기는 S3를 만들 때 추가한다.
 function RootStack() {
   const { loading, user } = useAuth();
   const { loading: profileLoading, user: profile } = useUser(user?.uid);
@@ -31,11 +31,15 @@ function RootStack() {
   if (!ready) return null;
 
   const consented = !!profile?.consent_at;
+  const hasProfile = !!profile?.child_name;
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={!!user && consented}>
+      <Stack.Protected guard={!!user && consented && hasProfile}>
         <Stack.Screen name="(tabs)" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!user && consented && !hasProfile}>
+        <Stack.Screen name="(onboarding)/profile" />
       </Stack.Protected>
       <Stack.Protected guard={!!user && !consented}>
         <Stack.Screen name="(onboarding)/consent" />
