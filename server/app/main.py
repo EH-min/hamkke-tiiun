@@ -1,0 +1,42 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from app.firebase import get_firebase_app
+from app.routers.cultivations import router as cultivations_router
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    get_firebase_app()
+    yield
+
+
+app = FastAPI(title="Together Tiiun API", lifespan=lifespan)
+app.include_router(cultivations_router)
+
+
+@app.exception_handler(HTTPException)
+async def api_error_handler(_request: Request, exc: HTTPException) -> JSONResponse:
+    if isinstance(exc.detail, dict):
+        error = exc.detail
+    else:
+        error = {"code": "REQUEST_ERROR", "message": str(exc.detail)}
+    return JSONResponse(status_code=exc.status_code, content={"error": error}, headers=exc.headers)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(
+    _request: Request, _exc: RequestValidationError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content={"error": {"code": "INVALID_REQUEST", "message": "요청 형식이나 값을 확인해 주세요."}},
+    )
+
+
+@app.get("/health")
+def health_check() -> dict[str, str]:
+    return {"status": "ok"}

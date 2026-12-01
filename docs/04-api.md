@@ -11,7 +11,7 @@
 
 | 메서드 · 경로 | 요청 | 응답 | 규칙 |
 |---|---|---|---|
-| `POST /cultivations` | `{ kit_id, planted_at }` | `201 { cultivation_id }` | 진행 중인 재배가 있으면 `409 ACTIVE_EXISTS`. `users/{uid}.active_cultivation_id` 설정 |
+| `POST /cultivations` | `{ kit_id, planted_at }` | `201 { cultivation_id }` | 키트는 로드맵 템플릿에 등록된 `kit_id`만 허용. 진행 중인 재배가 있으면 `409 ACTIVE_EXISTS`. 사용자 문서가 없으면 `404 USER_NOT_FOUND`. `users/{uid}.active_cultivation_id` 설정 |
 | `POST /cultivations/{cid}/complete` | `{}` | `202` | 이미 `done`이고 앨범이 `failed`면 앨범만 `building`으로 되돌려 `build-album`을 다시 등록(다시 만들기). 앨범이 `building`·`done`이면 아무것도 안 하고 `202`. 처음이면 `status=done`, `harvested_at`, 앨범 문서 `building` 생성, `build-album` 작업 등록, `active_cultivation_id` 비움 |
 | `POST /records` | `{ record_id, record_date?, photos: [{ photo_id, path }] }` | `202 { record_id }` | **같은 `record_id`가 이미 있으면 그대로 `202`** (아래 "두 번 와도 안전하게"). 사진 1~5장, 경로가 `users/{uid}/records/{record_id}/` 아래인지 확인. `record_date`는 심은 날~오늘, 없으면 오늘. 문서 `analyzing` 생성 → `analyze-record`(`mode=full`) 등록 |
 | `PATCH /records/{rid}` | `{ final_text, cover_index, step? }` | `200` | `draft`, `failed`, **`saved`** 에서. `step`이 오면 `stage_source=parent`. `draft`·`failed`면 `usable=false` 사진 삭제 후 `status=saved`. `saved`면 글·대표 사진·단계만 고친다(`saved_at`은 그대로). 어느 경우든 단계 재계산 함수 실행. 앨범이 이미 만들어진 재배면 앨범은 다시 만들지 않는다 |
@@ -34,10 +34,35 @@
 ```json
 { "cultivation_id": "cul_7Hq2LmZ9" }
 ```
+서버는 `docs/05-agent.md`와 같은 공통 로드맵 템플릿을 키트에 맞게 조립하고 `{plant_name}`을 치환한다. 생육 단계와 별도로 `thinning_required` 또는 `support_required`가 정확히 `true`인 관리 일정만 재배 문서의 `schedule`에 저장한다. 앱은 `users/{uid}/cultivations/{cultivation_id}` 문서를 읽어 일정 전체를 표시한다. `false`와 미확인은 제외하며, 공식 날짜 근거가 없으므로 솎아주기·지지대 일정은 날짜 없이 저장한다. 응답 형식은 기존 `cultivation_id`만 반환한다.
+
+`kit_id`는 아래 17개 작물만 허용한다. 청치마상추의 기존 API ID `cheongchima_lettuce`는 유지하고 `crop_id`를 원본 `red_leaf_lettuce`에 연결한다. 나머지 `kit_id`는 원본 작물 ID와 같다. LPM/LPE 제품 코드는 API `kit_id`가 아니며, 템플릿의 `product_mappings`에서 별도로 조회한다. LPE03은 아래 17개 전체를 선택할 수 있는 미니용 키트다.
+
+| API `kit_id` | 원본 `crop_id` | 개별 제품 코드 |
+|---|---|---|
+| `cheongchima_lettuce` | `red_leaf_lettuce` | LPM41 |
+| `vitamin_greens` | `vitamin_greens` | LPM42 |
+| `dill` | `dill` | LPM43 |
+| `kale` | `kale` | LPM44 |
+| `romaine` | `romaine` | LPM45 |
+| `perilla` | `perilla` | LPM46 |
+| `butterhead_lettuce` | `butterhead_lettuce` | LPM47 |
+| `marigold_orange` | `marigold_orange` | LPM52 |
+| `marigold_yellow` | `marigold_yellow` | LPM53 |
+| `gazania_red` | `gazania_red` | LPM54 |
+| `snapdragon_pink` | `snapdragon_pink` | LPM55 |
+| `impatiens_white` | `impatiens_white` | LPM56 |
+| `osteospermum_white` | `osteospermum_white` | LPM57 |
+| `french_marigold_mix` | `french_marigold_mix` | LPM59 |
+| `cherry_tomato` | `cherry_tomato` | LPM60 |
+| `yellow_cherry_tomato` | `yellow_cherry_tomato` | LPM61 |
+| `sunflower` | `sunflower` | LPM62 |
+
 진행 중인 재배가 있으면 → `409`
 ```json
 { "error": { "code": "ACTIVE_EXISTS", "message": "진행 중인 재배가 있어요" } }
 ```
+요청 형식이나 날짜가 잘못되면 `422 INVALID_REQUEST`, 템플릿에 없는 `kit_id`면 `422 INVALID_KIT`, 로그인한 사용자의 Firestore 문서가 없으면 `404 USER_NOT_FOUND`를 반환한다. 인증 누락은 `401 UNAUTHENTICATED`, 유효하지 않은 ID 토큰은 `401 INVALID_TOKEN`이다.
 
 ### `POST /records` (S6 [다음], 사진 업로드가 끝난 뒤)
 

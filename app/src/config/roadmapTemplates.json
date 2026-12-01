@@ -1,0 +1,64 @@
+{
+  "common_template": {
+    "schedule_order": [
+      { "kind": "growth", "key": "plant" },
+      { "kind": "growth", "key": "wait" },
+      { "kind": "growth", "key": "sprout" },
+      { "kind": "management", "key": "thinning" },
+      { "kind": "management", "key": "support" },
+      { "kind": "growth", "key": "leaf" },
+      { "kind": "growth", "key": "harvest" }
+    ],
+    "growth_steps": {
+      "plant": { "title": "씨앗 심기", "guides": ["{plant_name} 키트를 심고 물과 영양제를 넣어 보세요."], "questions": ["씨앗은 어떤 모양이야?"] },
+      "wait": { "title": "싹 기다리기", "guides": ["싹이 나오는지 살펴봐요."], "questions": ["싹이 나오면 무슨 색일까?"] },
+      "sprout": { "title": "새싹 만나기", "guides": ["새싹의 모양과 색을 살펴봐요."], "questions": ["처음 나온 잎은 어떤 모양이야?"] },
+      "leaf": { "title": "잎이 자라요", "guides": ["잎이 몇 장인지 세어 봐요.", "자를 대고 키를 재 봐요."], "questions": ["잎이 몇 장일까?", "어제보다 얼마나 자랐을까?"] },
+      "harvest": { "title": "수확", "guides": ["수확 시기를 확인해요."], "questions": ["직접 키운 {plant_name}은 어떤 모습이야?"] }
+    },
+    "management_schedules": {
+      "thinning": { "title": "{plant_name} 솎아주기", "guides": ["솎아주기 안내가 필요한 작물이에요."], "questions": ["새싹의 변화를 살펴볼까?"] },
+      "support": { "title": "{plant_name} 지지대 살펴보기", "guides": ["지지대 안내가 필요한 작물이에요."], "questions": ["줄기가 잘 자라고 있는지 살펴볼까?"] }
+    },
+    "conditional_management": { "thinning": "thinning_required", "support": "support_required" }
+  },
+  "product_mappings": [
+    { "product_code": "LPM41", "kit_ids": ["cheongchima_lettuce"], "device_compatibility": "전제품용", "sales_status": "판매 중" },
+    { "product_code": "LPM42", "kit_ids": ["vitamin_greens"], "device_compatibility": "전제품용", "sales_status": "판매 중" },
+    { "product_code": "LPM43", "kit_ids": ["dill"], "device_compatibility": "전제품용", "sales_status": "판매 중" },
+    { "product_code": "LPM44", "kit_ids": ["kale"], "device_compatibility": "전제품용", "sales_status": "판매 중" },
+    { "product_code": "LPM45", "kit_ids": ["romaine"], "device_compatibility": "전제품용", "sales_status": "판매 중" },
+    { "product_code": "LPM46", "kit_ids": ["perilla"], "device_compatibility": "미니용", "sales_status": "판매 중" },
+    { "product_code": "LPM47", "kit_ids": ["butterhead_lettuce"], "device_compatibility": "미니용", "sales_status": "판매 중" },
+    { "product_code": "LPM52", "kit_ids": ["marigold_orange"], "device_compatibility": "전제품용", "sales_status": "판매 중" },
+    { "product_code": "LPM53", "kit_ids": ["marigold_yellow"], "device_compatibility": "전제품용", "sales_status": "판매 중" },
+    { "product_code": "LPM54", "kit_ids": ["gazania_red"], "device_compatibility": "전제품용", "sales_status": "판매 중" },
+    { "product_code": "LPM55", "kit_ids": ["snapdragon_pink"], "device_compatibility": "미니용", "sales_status": "판매 중" },
+    { "product_code": "LPM56", "kit_ids": ["impatiens_white"], "device_compatibility": "미니용", "sales_status": "판매 중" },
+    { "product_code": "LPM57", "kit_ids": ["osteospermum_white"], "device_compatibility": "미니용", "sales_status": "판매 중" },
+    { "product_code": "LPM59", "kit_ids": ["french_marigold_mix"], "device_compatibility": "미니용", "sales_status": "판매 중" },
+    { "product_code": "LPM60", "kit_ids": ["cherry_tomato"], "device_compatibility": "미니용", "sales_status": "판매 중" },
+    { "product_code": "LPM61", "kit_ids": ["yellow_cherry_tomato"], "device_compatibility": "미니용", "sales_status": "판매 중" },
+    { "product_code": "LPM62", "kit_ids": ["sunflower"], "device_compatibility": "미니용", "sales_status": "판매 중" },
+    { "product_code": "LPE03", "kit_ids": ["cheongchima_lettuce", "vitamin_greens", "dill", "kale", "romaine", "perilla", "butterhead_lettuce", "marigold_orange", "marigold_yellow", "gazania_red", "snapdragon_pink", "impatiens_white", "osteospermum_white", "french_marigold_mix", "cherry_tomato", "yellow_cherry_tomato", "sunflower"], "device_compatibility": "미니용", "sales_status": "판매 중" }
+  ],
+  "kits": [
+    { "kit_id": "cheongchima_lettuce", "crop_id": "red_leaf_lettuce", "plant_name": "청치마상추", "plant_type": "leafy", "expected_days": null, "thinning_required": true, "support_required": false },
+    { "kit_id": "vitamin_greens", "crop_id": "vitamin_greens", "plant_name": "비타민", "plant_type": "leafy", "expected_days": null, "thinning_required": true, "support_required": false },
+    { "kit_id": "dill", "crop_id": "dill", "plant_name": "딜", "plant_type": "herb", "expected_days": null, "thinning_required": false, "support_required": false },
+    { "kit_id": "kale", "crop_id": "kale", "plant_name": "케일", "plant_type": "leafy", "expected_days": null, "thinning_required": true, "support_required": false },
+    { "kit_id": "romaine", "crop_id": "romaine", "plant_name": "로메인", "plant_type": "leafy", "expected_days": null, "thinning_required": true, "support_required": false },
+    { "kit_id": "perilla", "crop_id": "perilla", "plant_name": "깻잎", "plant_type": "leafy", "expected_days": null, "thinning_required": true, "support_required": false },
+    { "kit_id": "butterhead_lettuce", "crop_id": "butterhead_lettuce", "plant_name": "버터헤드상추", "plant_type": "leafy", "expected_days": null, "thinning_required": true, "support_required": false },
+    { "kit_id": "marigold_orange", "crop_id": "marigold_orange", "plant_name": "메리골드(주황색)", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false },
+    { "kit_id": "marigold_yellow", "crop_id": "marigold_yellow", "plant_name": "메리골드(노란색)", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false },
+    { "kit_id": "gazania_red", "crop_id": "gazania_red", "plant_name": "가자니아(다홍색)", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false },
+    { "kit_id": "snapdragon_pink", "crop_id": "snapdragon_pink", "plant_name": "금어초(분홍색)", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false },
+    { "kit_id": "impatiens_white", "crop_id": "impatiens_white", "plant_name": "임파첸스(흰색)", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false },
+    { "kit_id": "osteospermum_white", "crop_id": "osteospermum_white", "plant_name": "오스테오스퍼멈(흰색)", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false },
+    { "kit_id": "french_marigold_mix", "crop_id": "french_marigold_mix", "plant_name": "천수국(혼합색)", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false },
+    { "kit_id": "cherry_tomato", "crop_id": "cherry_tomato", "plant_name": "방울토마토", "plant_type": "fruiting", "expected_days": null, "thinning_required": true, "support_required": true },
+    { "kit_id": "yellow_cherry_tomato", "crop_id": "yellow_cherry_tomato", "plant_name": "방울토마토(노란색)", "plant_type": "fruiting", "expected_days": null, "thinning_required": true, "support_required": true },
+    { "kit_id": "sunflower", "crop_id": "sunflower", "plant_name": "해바라기", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false }
+  ]
+}
