@@ -1,6 +1,6 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { colors, fonts } from '@/config/theme';
-import { Icon } from './Icon';
+import { Checkbox } from './Checkbox';
 
 // Figma 동의/체크박스: 24×24 선택·미선택 + 안내 문구 행.
 export function AgreeRow({ checked, onToggle, label }: { checked: boolean; onToggle: () => void; label: string }) {
@@ -12,7 +12,7 @@ export function AgreeRow({ checked, onToggle, label }: { checked: boolean; onTog
       accessibilityState={{ checked }}
       style={[styles.row, { backgroundColor: checked ? colors.primarySoft : colors.raised }]}
     >
-      <View style={[styles.box, checked ? styles.boxChecked : styles.boxUnchecked]}>{checked && <Icon name="check" size={18} />}</View>
+      <Checkbox checked={checked} />
       <Text style={styles.label}>{label}</Text>
     </Pressable>
   );
@@ -31,8 +31,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 16,
   },
-  box: { width: 24, height: 24, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-  boxChecked: { backgroundColor: colors.green700 },
-  boxUnchecked: { backgroundColor: colors.raised, borderWidth: 1, borderColor: colors.gray500 },
   label: { flex: 1, fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: colors.text },
 });
