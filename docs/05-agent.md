@@ -52,7 +52,7 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 2. 기록마다 단계 = 부모가 고친 값(`stage_source=parent`) 또는 기록의 `step`
 3. `plant`(① 씨앗 심기)는 기록이 없어도 **항상 `planted_at`에 달성**한 것으로 둔다 (재배 시작 = 심은 날). 나머지 단계별 달성일 = 그 단계 기록 중 가장 이른 `record_date`
 4. `current_step` = 달성한 단계 중 가장 뒤 (앞으로만). 건너뛴 단계(예: ② 기록 없이 ③ 달성)는 달성일 없이 "지나감"으로 둔다 (S5 "지나감 · 기록 없음")
-5. ④ 단계면 `guide_index` = (오늘 - ④ 달성일) / `guide_every_days`
+5. `leaf` 단계의 `guide_index`는 공식 근거가 있는 `guide_every_days`가 템플릿에 있을 때만 날짜로 계산한다. 주기가 없으면 `0`을 유지한다.
 
 **화면에 보여줄 단계 `display_step(cultivation, today)`** (저장하지 않고 읽을 때 계산, 앱 홈·로드맵과 서버 푸시가 같은 규칙): `current_step == plant`이고 오늘이 `planted_at` 다음 날 이후면 `wait`(② 싹 기다리기), 아니면 `current_step`. ②는 사진으로 달성하는 단계가 아니라 기간이므로, 심은 다음 날부터 홈 가이드·질문이 ②로 바뀐다. `current_step`과 `step_done_at`에는 영향이 없다.
 
@@ -94,31 +94,41 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 
 ```json
 {
+  "common_template": {
+    "schedule_order": [
+      { "kind": "growth", "key": "plant" }, { "kind": "growth", "key": "wait" },
+      { "kind": "growth", "key": "sprout" }, { "kind": "management", "key": "thinning" },
+      { "kind": "management", "key": "support" }, { "kind": "growth", "key": "leaf" },
+      { "kind": "growth", "key": "harvest" }
+    ],
+    "growth_steps": {
+      "plant": { "title": "씨앗 심기", "guides": ["{plant_name} 키트를 심고 물과 영양제를 넣어 보세요."], "questions": ["씨앗은 어떤 모양이야?"] },
+      "wait": { "title": "싹 기다리기", "guides": ["싹이 나오는지 살펴봐요."], "questions": ["싹이 나오면 무슨 색일까?"] },
+      "sprout": { "title": "새싹 만나기", "guides": ["새싹의 모양과 색을 살펴봐요."], "questions": ["처음 나온 잎은 어떤 모양이야?"] },
+      "leaf": { "title": "잎이 자라요", "guides": ["잎이 몇 장인지 세어 봐요.", "자를 대고 키를 재 봐요."], "questions": ["잎이 몇 장일까?", "어제보다 얼마나 자랐을까?"] },
+      "harvest": { "title": "수확", "guides": ["수확 시기를 확인해요."], "questions": ["직접 키운 {plant_name}은 어떤 모습이야?"] }
+    },
+    "management_schedules": {
+      "thinning": { "title": "{plant_name} 솎아주기", "guides": ["솎아주기 안내가 필요한 작물이에요."], "questions": ["새싹의 변화를 살펴볼까?"] },
+      "support": { "title": "{plant_name} 지지대 살펴보기", "guides": ["지지대 안내가 필요한 작물이에요."], "questions": ["줄기가 잘 자라고 있는지 살펴볼까?"] }
+    },
+    "conditional_management": { "thinning": "thinning_required", "support": "support_required" }
+  },
   "kits": [
     {
       "kit_id": "cheongchima_lettuce",
+      "crop_id": "red_leaf_lettuce",
       "plant_name": "청치마상추",
       "plant_type": "leafy",
-      "thinning": true,
-      "expected_days": { "sprout": [3, 7], "leaf": [7, 25], "harvest": [25, 32] },
-      "steps": {
-        "plant":   { "title": "① 씨앗 심기",   "guides": ["키트를 넣고 물과 영양제를 처음 넣어 보세요"],
-                     "questions": ["씨앗은 어떤 모양이야? 몇 개 들어 있을까?"] },
-        "wait":    { "title": "② 싹 기다리기", "guides": ["싹이 났을까? 하루 한 번 살짝 들여다봐요"],
-                     "questions": ["싹이 나오면 무슨 색일까?"] },
-        "sprout":  { "title": "③ 새싹 만나기", "guides": ["떡잎 모양을 보고 손가락과 크기를 비교해 봐요"],
-                     "questions": ["처음 나온 잎은 어떤 모양이야?"] },
-        "leaf":    { "title": "④ 잎이 자라요", "guides": ["약한 싹을 골라 솎아줘요", "잎이 몇 장인지 세어 봐요", "자를 대고 키를 재 봐요"],
-                     "questions": ["어떤 싹을 남겨 줄까? 왜?", "어제보다 잎이 몇 장 늘었을까?", "네 손가락이랑 누가 더 클까?"],
-                     "guide_every_days": 5 },
-        "harvest": { "title": "⑤ 수확",       "guides": ["수확해서 맛을 보세요"],
-                     "questions": ["직접 키운 상추는 무슨 맛이야?"] }
-      }
+      "expected_days": null,
+      "thinning_required": true,
+      "support_required": false
     }
   ]
 }
 ```
 
-- **`questions`** = 아이에게 그대로 물어볼 질문 한 줄. `guides`와 같은 길이로 두고, 홈에는 `guides[i]`와 `questions[i]`를 같이 보여준다 (④는 `i = guide_index`, 나머지는 0). 단계는 저장 후 재계산된 `current_step`을 따르므로, 첫 새싹을 저장하면 홈 질문이 바로 ③으로 바뀐다. 문구는 기획 팀원이 다듬는다 (4~7세가 바로 답할 수 있는 짧은 질문)
-- 허브·화훼 키트는 같은 형식으로 **기획 팀원이 작성**. 기준: LG 씨앗키트 안내(엽채 약 4주 · 허브 4~7주 · 화훼 7~9주, 솎아주기는 싹 난 뒤 엽채 7~10일 · 허브 10~14일 · 화훼 14~21일). 루꼴라·비올라는 `thinning: false`
-- 날짜는 가이드 문구에만 쓴다: 예상 시기 전 "곧 새싹이 나올 거예요", 지나면 "조금 더 기다려 봐요"
+- **`questions`** = 아이에게 그대로 물어볼 질문 한 줄. `guides`와 같은 길이로 두고, 홈에는 `guides[i]`와 `questions[i]`를 같이 보여준다 (`leaf`는 `i = guide_index`, 나머지는 0). 단계는 저장 후 재계산된 `current_step`을 따르며, 조건부 단계를 제외한 순서로 표시한다. 문구는 기획 팀원이 다듬는다 (4~7세가 바로 답할 수 있는 짧은 질문)
+- `growth_steps`는 생육 단계이고 `management_schedules`는 별도 관리 일정이다. 서버는 `schedule_order` 순서대로 공통 템플릿을 조립하고 `{plant_name}`을 실제 작물명으로 치환한다. `conditional_management`에 연결된 키트 필드가 정확히 `true`일 때만 관리 일정을 저장한다. `false`와 `null`(미확인)은 저장하지 않는다. 앱은 재배 문서의 `schedule`을 읽는다.
+- 틔운 미니 지원 키트는 딜만 `thinning_required: false`이고 나머지는 `true`; 방울토마토류만 `support_required: true`이고 나머지는 `false`다. 이 기준은 틔운 공식카페 관리 기준을 따른다. 날짜와 구체적인 조치 방법은 공식 근거가 확인된 경우에만 공통 템플릿에 기록한다. 현재 관리 일정에는 날짜를 두지 않는다.
+- `kits`는 판매 중이며 틔운 미니 호환이 확인된 원본 카탈로그의 17개 작물이다. 기존 API ID `cheongchima_lettuce`만 `crop_id: red_leaf_lettuce`로 연결하고, 나머지 `kit_id`는 원본 crop ID 그대로 사용한다. `expected_days`가 확인되지 않은 작물은 `null`로 둔다. LPM/LPE 제품 코드는 작물 ID와 분리한 `product_mappings`에 둔다. LPM 코드는 개별 키트, LPE03은 17개 작물 선택 옵션을 가리킨다.

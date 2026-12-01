@@ -19,11 +19,12 @@ Progress = Literal["checking", "reading", "writing"]
 RecordKind = Literal["roadmap", "free"]
 GrowthStage = Literal["no_sprout", "sprout", "leaf_growth", "harvest_bloom"]
 RoadmapStep = Literal["plant", "wait", "sprout", "leaf", "harvest"]
+ManagementScheduleType = Literal["thinning", "support"]
 Activity = Literal["plant", "water_nutrient", "thinning", "observe", "harvest_taste", "other"]
 RetakeReason = Literal["BLURRY", "TOO_DARK", "TOO_BRIGHT", "UNSAFE", "IRRELEVANT"]
 Subject = Literal["child", "plant", "both"]
 ChildEmotion = Literal["joy", "surprise", "neutral", "unknown"]
-PlantType = Literal["leafy", "herb", "flower"]
+PlantType = Literal["leafy", "herb", "flower", "fruiting"]
 Tone = Literal["parent", "child"]
 StageSource = Literal["ai", "parent", "date"]
 ErrorCode = Literal["AI_BLOCKED", "AI_ERROR", "TIMEOUT", "INTERNAL"]
@@ -50,7 +51,7 @@ Omittable = Annotated[T | SkipJsonSchema[None], Field(exclude_if=lambda value: v
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    @field_validator("*", mode="before")
+    @field_validator("*", mode="after")
     @classmethod
     def _reject_explicit_null(cls, value: object) -> object:
         if value is None:
@@ -70,8 +71,31 @@ class UserDoc(_Model):
     created_at: AwareDatetime
 
 
+class GrowthScheduleItem(_Model):
+    kind: Literal["growth"]
+    step: RoadmapStep
+    title: str
+    guides: list[str]
+    questions: list[str]
+
+
+class ManagementScheduleItem(_Model):
+    kind: Literal["management"]
+    management_type: ManagementScheduleType
+    title: str
+    guides: list[str]
+    questions: list[str]
+
+
+CultivationScheduleItem = Annotated[
+    GrowthScheduleItem | ManagementScheduleItem,
+    Field(discriminator="kind"),
+]
+
+
 class CultivationDoc(_Model):
     kit_id: str
+    crop_id: str
     plant_name: str
     plant_type: PlantType
     planted_at: KstDate
@@ -79,6 +103,7 @@ class CultivationDoc(_Model):
     current_step: RoadmapStep
     step_done_at: dict[RoadmapStep, KstDate]
     guide_index: int
+    schedule: list[CultivationScheduleItem]
     harvested_at: Omittable[KstDate] = None
     created_at: AwareDatetime
 

@@ -19,11 +19,12 @@ export type Progress = 'checking' | 'reading' | 'writing';
 export type RecordKind = 'roadmap' | 'free';
 export type GrowthStage = 'no_sprout' | 'sprout' | 'leaf_growth' | 'harvest_bloom';  // AI가 보는 모습
 export type RoadmapStep = 'plant' | 'wait' | 'sprout' | 'leaf' | 'harvest';          // 로드맵 ①~⑤
+export type ManagementScheduleType = 'thinning' | 'support';                       // 생육 단계와 별도인 관리 일정
 export type Activity = 'plant' | 'water_nutrient' | 'thinning' | 'observe' | 'harvest_taste' | 'other';
 export type RetakeReason = 'BLURRY' | 'TOO_DARK' | 'TOO_BRIGHT' | 'UNSAFE' | 'IRRELEVANT';
 export type Subject = 'child' | 'plant' | 'both';
 export type ChildEmotion = 'joy' | 'surprise' | 'neutral' | 'unknown';
-export type PlantType = 'leafy' | 'herb' | 'flower';
+export type PlantType = 'leafy' | 'herb' | 'flower' | 'fruiting';
 export type Tone = 'parent' | 'child';
 export type StageSource = 'ai' | 'parent' | 'date';
 export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL';
@@ -50,6 +51,7 @@ interface UserDoc {
 // users/{uid}/cultivations/{cid}
 interface CultivationDoc {
   kit_id: string;                  // roadmap_templates.json
+  crop_id: string;                 // 원본 작물 ID. API 호환 kit_id와 별도
   plant_name: string;
   plant_type: PlantType;
   planted_at: string;              // 'YYYY-MM-DD' KST
@@ -57,9 +59,28 @@ interface CultivationDoc {
   current_step: RoadmapStep;       // 저장된 기록에서 다시 계산
   step_done_at: Partial<Record<RoadmapStep, string>>;  // 달성일 = 그 단계 기록 중 가장 이른 record_date
   guide_index: number;             // ④ 안 가이드 순번
+  schedule: CultivationScheduleItem[]; // POST /cultivations에서 조립해 저장, 앱이 이 문서에서 읽음
   harvested_at?: string;
   created_at: Timestamp;
 }
+
+interface GrowthScheduleItem {
+  kind: 'growth';
+  step: RoadmapStep;
+  title: string;
+  guides: string[];
+  questions: string[];
+}
+
+interface ManagementScheduleItem {
+  kind: 'management';
+  management_type: ManagementScheduleType;
+  title: string;
+  guides: string[];
+  questions: string[];
+}
+
+type CultivationScheduleItem = GrowthScheduleItem | ManagementScheduleItem;
 
 // users/{uid}/records/{rid}
 interface RecordDoc {
@@ -147,6 +168,7 @@ interface AlbumDoc {
 ```json
 {
   "kit_id": "cheongchima_lettuce",
+  "crop_id": "red_leaf_lettuce",
   "plant_name": "청치마상추",
   "plant_type": "leafy",
   "planted_at": "2026-12-01",
@@ -154,9 +176,19 @@ interface AlbumDoc {
   "current_step": "plant",
   "step_done_at": { "plant": "2026-12-01" },
   "guide_index": 0,
+  "schedule": [
+    { "kind": "growth", "step": "plant", "title": "씨앗 심기", "guides": ["청치마상추 키트를 심고 물과 영양제를 넣어 보세요."], "questions": ["씨앗은 어떤 모양이야?"] },
+    { "kind": "growth", "step": "wait", "title": "싹 기다리기", "guides": ["싹이 나오는지 살펴봐요."], "questions": ["싹이 나오면 무슨 색일까?"] },
+    { "kind": "growth", "step": "sprout", "title": "새싹 만나기", "guides": ["새싹의 모양과 색을 살펴봐요."], "questions": ["처음 나온 잎은 어떤 모양이야?"] },
+    { "kind": "management", "management_type": "thinning", "title": "청치마상추 솎아주기", "guides": ["솎아주기 안내가 필요한 작물이에요."], "questions": ["새싹의 변화를 살펴볼까?"] },
+    { "kind": "growth", "step": "leaf", "title": "잎이 자라요", "guides": ["잎이 몇 장인지 세어 봐요.", "자를 대고 키를 재 봐요."], "questions": ["잎이 몇 장일까?", "어제보다 얼마나 자랐을까?"] },
+    { "kind": "growth", "step": "harvest", "title": "수확", "guides": ["수확 시기를 확인해요."], "questions": ["직접 키운 청치마상추는 어떤 모습이야?"] }
+  ],
   "created_at": "<Timestamp>"
 }
 ```
+
+`schedule`은 템플릿에서 조립한 앱 표시용 일정이다. `kind=growth` 항목만 `RoadmapStep` 진행·달성일 계산에 사용한다. `kind=management` 항목은 생육 단계나 `current_step`으로 취급하지 않는다. 관리 일정은 해당 `*_required` 값이 정확히 `true`인 경우에만 저장하며, `false` 또는 미확인은 제외한다. 공식 날짜 근거가 없어 현재 일정 항목에는 날짜를 저장하지 않는다.
 
 ### ③ `users/uid_demo01/records/Xk3pQ9aB2cD4eF6g` — `analyzing` (`POST /records` 직후)
 
