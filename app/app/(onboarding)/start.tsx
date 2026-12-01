@@ -9,10 +9,9 @@ import { MonthCalendar } from '@/components/MonthCalendar';
 import { colors, fonts } from '@/config/theme';
 import { ApiError, startCultivation } from '@/services/api';
 import { signOut } from '@/services/auth';
-import { useAuth } from '@/hooks/useAuth';
+import { useRefreshUser } from '@/hooks/useUser';
 import { formatDate, todayKst } from '@/services/kst';
 import { KITS } from '@/services/kits';
-import { refreshUser } from '@/services/user';
 
 // S3 재배 시작 (02-ux.md, 04-api.md): 씨앗 키트 선택 + 심은 날(기본 오늘) → POST /cultivations.
 // 성공하면 서버가 users/{uid}.active_cultivation_id를 채우고, users 문서 구독이 그걸 보고 루트 레이아웃이 홈으로 보낸다.
@@ -48,7 +47,7 @@ export default function StartScreen() {
   const [plantedAt, setPlantedAt] = useState(today);
   const [pickingDate, setPickingDate] = useState(false);
   const [draftDate, setDraftDate] = useState(today);
-  const { user } = useAuth();
+  const refreshUser = useRefreshUser();
   const [saving, setSaving] = useState(false);
   const locked = saving; // 요청을 보낸 뒤에는 화면의 선택과 서버에 저장되는 값이 달라지지 않게 잠근다
   const [error, setError] = useState<{ message: string; needsLogin: boolean } | null>(null);
@@ -75,10 +74,10 @@ export default function StartScreen() {
   }, [created]);
 
   async function onRecheck() {
-    if (!user || checking) return;
+    if (checking) return;
     setChecking(true);
     try {
-      await refreshUser(user.uid);
+      await refreshUser(); // 읽어 온 문서가 사용자 상태에 반영되면 루트 레이아웃이 홈으로 보낸다.
     } catch {
       // 아직 연결이 안 되면 안내를 그대로 둔다. 다시 누를 수 있다.
     } finally {

@@ -1,4 +1,4 @@
-import { doc, getDocFromServer, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import type { UserDoc } from '@/types/user';
 import { toCallName } from './callName';
 import { getFirebaseDb } from './firebase';
@@ -25,12 +25,4 @@ export async function saveProfile(uid: string, input: { childName: string; child
     tone: 'parent',
     push_enabled: true,
   });
-}
-
-// S3: 재배 생성(201) 뒤 users 문서 구독이 늦을 때, 서버에서 문서를 다시 읽어 구독을 갱신시킨다.
-// 재배 생성 요청(POST /cultivations)은 다시 보내지 않는다.
-export async function refreshUser(uid: string): Promise<void> {
-  const db = getFirebaseDb();
-  if (!db) throw new Error('firebase-not-configured');
-  await getDocFromServer(doc(db, 'users', uid));
 }

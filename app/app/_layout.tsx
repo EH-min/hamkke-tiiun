@@ -4,7 +4,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
-import { useUser } from '@/hooks/useUser';
+import { RefreshUserContext, useUser } from '@/hooks/useUser';
 import { fonts } from '@/config/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -14,7 +14,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 // 지난 재배(cultivations 목록) 확인은 홈·앨범을 만들 때 추가한다. 지금은 진행 중 재배(active_cultivation_id)만 본다.
 function RootStack() {
   const { loading, user } = useAuth();
-  const { loading: profileLoading, user: profile } = useUser(user?.uid);
+  const { loading: profileLoading, user: profile, refresh } = useUser(user?.uid);
   const [fontsLoaded, fontError] = useFonts({
     [fonts.regular]: require('../assets/fonts/Pretendard-Regular.otf'),
     [fonts.medium]: require('../assets/fonts/Pretendard-Medium.otf'),
@@ -36,24 +36,26 @@ function RootStack() {
   const hasCultivation = !!profile?.active_cultivation_id;
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={!!user && consented && hasProfile && hasCultivation}>
-        <Stack.Screen name="(tabs)" />
-      </Stack.Protected>
-      <Stack.Protected guard={!!user && consented && hasProfile && !hasCultivation}>
-        <Stack.Screen name="(onboarding)/start" />
-      </Stack.Protected>
-      <Stack.Protected guard={!!user && consented && !hasProfile}>
-        <Stack.Screen name="(onboarding)/profile" />
-      </Stack.Protected>
-      <Stack.Protected guard={!!user && !consented}>
-        <Stack.Screen name="(onboarding)/consent" />
-        <Stack.Screen name="(onboarding)/privacy" />
-      </Stack.Protected>
-      <Stack.Protected guard={!user}>
-        <Stack.Screen name="(onboarding)/login" />
-      </Stack.Protected>
-    </Stack>
+    <RefreshUserContext.Provider value={refresh}>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Protected guard={!!user && consented && hasProfile && hasCultivation}>
+          <Stack.Screen name="(tabs)" />
+        </Stack.Protected>
+        <Stack.Protected guard={!!user && consented && hasProfile && !hasCultivation}>
+          <Stack.Screen name="(onboarding)/start" />
+        </Stack.Protected>
+        <Stack.Protected guard={!!user && consented && !hasProfile}>
+          <Stack.Screen name="(onboarding)/profile" />
+        </Stack.Protected>
+        <Stack.Protected guard={!!user && !consented}>
+          <Stack.Screen name="(onboarding)/consent" />
+          <Stack.Screen name="(onboarding)/privacy" />
+        </Stack.Protected>
+        <Stack.Protected guard={!user}>
+          <Stack.Screen name="(onboarding)/login" />
+        </Stack.Protected>
+      </Stack>
+    </RefreshUserContext.Provider>
   );
 }
 
