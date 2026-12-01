@@ -5,7 +5,6 @@ export const colors = {
   primarySoft: '#f0f9f3',
   green700: '#1a7f35',
   green800: '#156029',
-  primary: '#28b14c', // 선택 칩 (role/primary)
   brandPrimary: '#17803f',
   text: '#1d2520',
   textSub: '#657269',

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
@@ -16,6 +16,7 @@ import type { UserDoc } from '@/types/user';
 // S2 아이 프로필 (02-ux.md, 06-app.md): 부르는 이름(애칭 가능) + 나이 4·5·6·7살, 호칭 미리보기.
 // TODO(docs): 저장 뒤에는 S3 재배 시작으로 가야 한다. S3를 만들면 루트 레이아웃에 분기를 추가한다.
 const AGES: UserDoc['child_age'][] = [4, 5, 6, 7];
+const SLOW_SAVE_MS = 6000;
 
 function saveErrorMessage(error: unknown): string {
   const code = (error as { code?: unknown } | null)?.code;
@@ -30,6 +31,18 @@ export default function ProfileScreen() {
   const [age, setAge] = useState<UserDoc['child_age'] | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+
+  // Firestore updateDoc는 연결이 끊기면 실패하지 않고 서버 응답을 기다린다. 저장이 길어지면 안내를 보여 준다.
+  // 대기 중인 쓰기는 연결이 돌아오면 반영될 수 있어서 saving은 유지하고(중복 제출 차단) 서버가 받아 준 뒤에만 이동한다.
+  useEffect(() => {
+    if (!saving) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_SAVE_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [saving]);
 
   const trimmed = name.trim();
   const canSubmit = trimmed.length > 0 && age !== null;
@@ -66,6 +79,7 @@ export default function ProfileScreen() {
             helper="실명 대신 애칭도 괜찮아요"
             value={name}
             onChangeText={setName}
+            disabled={saving}
             autoCorrect={false}
             returnKeyType="done"
           />
@@ -75,7 +89,7 @@ export default function ProfileScreen() {
           <Text style={styles.ageLabel}>나이</Text>
           <View style={styles.chips} accessibilityRole="radiogroup">
             {AGES.map((a) => (
-              <Chip key={a} label={`${a}살`} selected={age === a} onPress={() => setAge(a)} />
+              <Chip key={a} label={`${a}살`} selected={age === a} onPress={() => setAge(a)} disabled={saving} />
             ))}
           </View>
         </View>
@@ -92,6 +106,11 @@ export default function ProfileScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
+        {saving && slow && (
+          <Text style={styles.notice} accessibilityRole="alert" accessibilityLiveRegion="polite">
+            연결되면 저장을 계속해요. 인터넷 연결을 확인해 주세요.
+          </Text>
+        )}
         {error && (
           <Text style={styles.error} accessibilityRole="alert">
             {error}
@@ -112,7 +131,7 @@ const styles = StyleSheet.create({
   field: { marginTop: 32 },
   ageBlock: { marginTop: 28 },
   ageLabel: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: colors.text },
-  chips: { marginTop: 6, flexDirection: 'row', gap: 24 },
+  chips: { marginTop: 6, flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },
   preview: {
     marginTop: 34,
     minHeight: 82,
@@ -129,5 +148,14 @@ const styles = StyleSheet.create({
   previewTitle: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 22, color: colors.green800 },
   previewBody: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.textSub },
   footer: { paddingHorizontal: 24, paddingBottom: 16, gap: 14 },
+  notice: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 19,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    color: colors.text,
+  },
   error: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.tomatoText },
 });
