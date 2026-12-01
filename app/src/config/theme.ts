@@ -5,6 +5,7 @@ export const colors = {
   primarySoft: '#f0f9f3',
   green700: '#1a7f35',
   green800: '#156029',
+  primary: '#28b14c', // 선택 칩 (role/primary)
   brandPrimary: '#17803f',
   text: '#1d2520',
   textSub: '#657269',
@@ -40,6 +41,7 @@ export const type = {
   fieldLabel: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20 },
   fieldValue: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22 },
   fieldHelper: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
+  chipLabel: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20 },
   navLabel: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16 },
   navLabelBold: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 16 },
 } as const;

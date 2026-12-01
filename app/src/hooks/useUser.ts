@@ -15,9 +15,14 @@ export function useUser(uid: string | undefined): { loading: boolean; user: Part
     if (!uid || !db) return;
     return onSnapshot(
       doc(db, 'users', uid),
-      // 기본 값(serverTimestamps 'none')을 쓴다: 방금 쓴 consent_at은 서버가 받아 줄 때까지 null이라,
-      // 저장이 거절되면 화면이 먼저 넘어가 버리지 않고 동의 화면에서 오류를 보여 줄 수 있다.
-      (s) => setSnap({ uid, user: s.exists() ? (s.data() as Partial<UserDoc>) : null }),
+      // 서버가 아직 받지 않은 내 쓰기(동의·프로필 저장 직후)는 이동 기준으로 쓰지 않는다.
+      // 저장이 거절되면 화면이 먼저 넘어가 버리지 않고 그 화면에서 오류를 보여 줄 수 있다.
+      // 서버가 받아 주면 메타데이터 변경 알림이 와서 그때 이동한다.
+      { includeMetadataChanges: true },
+      (s) => {
+        if (s.metadata.hasPendingWrites) return;
+        setSnap({ uid, user: s.exists() ? (s.data() as Partial<UserDoc>) : null });
+      },
       () => setSnap({ uid, user: null }),
     );
   }, [uid]);
