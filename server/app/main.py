@@ -6,6 +6,8 @@ from fastapi.responses import JSONResponse
 
 from app.firebase import get_firebase_app
 from app.routers.cultivations import router as cultivations_router
+from app.routers.records import router as records_router
+from app.routers.tasks import router as tasks_router
 
 
 @asynccontextmanager
@@ -16,6 +18,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Together Tiiun API", lifespan=lifespan)
 app.include_router(cultivations_router)
+app.include_router(records_router)
+app.include_router(tasks_router)
 
 
 @app.exception_handler(HTTPException)

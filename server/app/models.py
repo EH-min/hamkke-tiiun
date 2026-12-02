@@ -198,10 +198,9 @@ UploadBatch = Annotated[list[UploadedPhoto], Field(min_length=1, max_length=5)]
 
 
 class CreateRecordRequest(_Model):
-    record_id: str
+    record_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
     record_date: Omittable[KstDate] = None
     photos: UploadBatch
-
 
 class CreateRecordResponse(_Model):
     record_id: str
@@ -209,7 +208,7 @@ class CreateRecordResponse(_Model):
 
 class SaveRecordRequest(_Model):
     final_text: str
-    cover_index: int
+    cover_index: int = Field(ge=0)
     step: Omittable[RoadmapStep] = None
 
 

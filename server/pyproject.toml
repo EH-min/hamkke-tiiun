@@ -9,8 +9,11 @@ requires-python = ">=3.11"
 dependencies = [
   "fastapi",
   "firebase-admin",
+  "google-auth",
+  "google-cloud-tasks",
   "google-cloud-firestore",
   "pydantic>=2",
+  "tzdata",
   "uvicorn",
 ]
 

@@ -13,8 +13,8 @@
 |---|---|---|---|
 | `POST /cultivations` | `{ kit_id, planted_at }` | `201 { cultivation_id }` | 키트는 로드맵 템플릿에 등록된 `kit_id`만 허용. 진행 중인 재배가 있으면 `409 ACTIVE_EXISTS`. 사용자 문서가 없으면 `404 USER_NOT_FOUND`. `users/{uid}.active_cultivation_id` 설정 |
 | `POST /cultivations/{cid}/complete` | `{}` | `202` | 이미 `done`이고 앨범이 `failed`면 앨범만 `building`으로 되돌려 `build-album`을 다시 등록(다시 만들기). 앨범이 `building`·`done`이면 아무것도 안 하고 `202`. 처음이면 `status=done`, `harvested_at`, 앨범 문서 `building` 생성, `build-album` 작업 등록, `active_cultivation_id` 비움 |
-| `POST /records` | `{ record_id, record_date?, photos: [{ photo_id, path }] }` | `202 { record_id }` | **같은 `record_id`가 이미 있으면 그대로 `202`** (아래 "두 번 와도 안전하게"). 사진 1~5장, 경로가 `users/{uid}/records/{record_id}/` 아래인지 확인. `record_date`는 심은 날~오늘, 없으면 오늘. 문서 `analyzing` 생성 → `analyze-record`(`mode=full`) 등록 |
-| `PATCH /records/{rid}` | `{ final_text, cover_index, step? }` | `200` | `draft`, `failed`, **`saved`** 에서. `step`이 오면 `stage_source=parent`. `draft`·`failed`면 `usable=false` 사진 삭제 후 `status=saved`. `saved`면 글·대표 사진·단계만 고친다(`saved_at`은 그대로). 어느 경우든 단계 재계산 함수 실행. 앨범이 이미 만들어진 재배면 앨범은 다시 만들지 않는다 |
+| `POST /records` | `{ record_id, record_date?, photos: [{ photo_id, path }] }` | `202 { record_id }` | 사용자의 `active_cultivation_id`가 가리키는 활성 재배에 저장. **같은 `record_id`가 이미 있으면 그대로 `202`** (아래 "두 번 와도 안전하게"). 사진 1~5장, 경로는 `users/{uid}/records/{record_id}/{photo_id}.jpg` 또는 `.png`와 정확히 일치해야 한다. `record_date`는 심은 날~오늘(KST), 없으면 오늘. 문서 `analyzing` 생성 → `analyze-record`(`mode=full`) 등록. 재배가 없으면 `409 NO_ACTIVE_CULTIVATION`, 사용자 문서가 없으면 `404 USER_NOT_FOUND` |
+| `PATCH /records/{rid}` | `{ final_text, cover_index, step? }` | `200` (본문 없음) | `draft`, `failed`, **`saved`** 에서. `cover_index`는 사용 가능한 사진 목록의 0부터 시작하는 인덱스. `step`이 오면 `stage_source=parent`; 자유 기록에는 단계 지정 불가. `draft`·`failed`면 `usable=false` 사진을 Storage와 문서에서 삭제한 뒤 `status=saved`. `saved`면 글·대표 사진·단계만 고친다(`saved_at`은 그대로). 어느 경우든 저장된 roadmap 기록 기준으로 단계와 달성일 재계산. 앨범이 이미 만들어진 재배면 앨범은 다시 만들지 않는다 |
 | `POST /records/{rid}/retry` | `{ expected_run, photos? }` | `202` | `failed`, `needs_retake`, 또는 **멈춘 `analyzing`(`updated_at` 5분 넘게 그대로)** 에서만. 사진이 오면 교체하고 이전 사진 삭제. `mode=full` |
 | `POST /records/{rid}/free` | `{ expected_run }` | `202` | `needs_retake` + `retake_reason=IRRELEVANT`에서만. `kind=free`, `mode=free` |
 | `POST /records/{rid}/redraft` | `{ expected_run }` | `202` | `draft`이고 `redraft_count<3`일 때만. `mode=redraft` |
@@ -81,13 +81,15 @@
 ```
 - 가운데 촬영 버튼으로 연 오늘 기록이면 `record_date`를 빼도 된다 (서버가 오늘 KST로 채움)
 - 응답에 결과는 없다. 앱은 `router.replace('/record/Xk3pQ9aB2cD4eF6g')` 후 Firestore 문서를 구독해 `analyzing` → `draft`를 본다
+- 활성 재배가 없으면 `409 { "error": { "code": "NO_ACTIVE_CULTIVATION", ... } }`. 날짜가 심은 날~오늘 범위를 벗어나면 `422 INVALID_RECORD_DATE`, 사진 경로가 로그인 UID·기록 ID·사진 ID와 맞지 않으면 `422 INVALID_PHOTO_PATH`다.
+- 사용자 문서가 없으면 `404 USER_NOT_FOUND`, 작업 등록이 실패하면 `503 TASK_ENQUEUE_FAILED`다. 같은 ID가 이미 `analyzing`이면 같은 회차 작업만 다시 등록하고, 다른 상태면 추가 작업 없이 `202`를 반환한다.
 
 ### `PATCH /records/{rid}` (S7 [저장])
 
 ```json
 { "final_text": "하윤이가 오늘 틔운을 가만히 들여다봤어요. 잎이 어제보다 조금 커진 것 같다며 손가락을 대 봤어요. \"엄마, 내 손톱만 해!\" 내일은 잎이 몇 장인지 같이 세어 보기로 했어요.", "cover_index": 0 }
 ```
-부모가 단계 칩을 고쳤을 때만 `"step": "sprout"`처럼 `step`을 더한다. → `200` (본문 없음). 문서는 `03-data-model.md` 예시 ⑤가 된다.
+부모가 단계 칩을 고쳤을 때만 `"step": "sprout"`처럼 `step`을 더한다. 대표 사진 인덱스는 `usable != false` 사진만 남긴 배열을 기준으로 한다. 저장할 수 없는 상태는 `409 RECORD_NOT_SAVABLE`, 없는 기록·재배는 `404`, 범위를 벗어난 대표 사진은 `422 INVALID_COVER_INDEX`, unusable 사진 정리 실패는 `503 PHOTO_CLEANUP_FAILED`다. → `200` (본문 없음). 문서는 `03-data-model.md` 예시 ⑤가 된다.
 
 ### `POST /records/{rid}/redraft` (S7 [다시 쓰기])
 
@@ -122,6 +124,8 @@ async def enqueue(task: str, payload: dict, name: str | None = None):
         cloud_tasks.create_task(url=f"{WORKER_URL}/tasks/{task}", payload=payload, oidc=TASKS_SA_EMAIL,
                                 name=name)  # analyze-record면 f"rec-{record_id}-{run}". ALREADY_EXISTS는 성공으로 처리
 ```
+
+기록 분석은 로컬(`LOCAL=true`)에서 가짜 워커를 백그라운드로 실행한다. 배포 환경(`LOCAL=false`)은 Cloud Tasks의 `analyze` 큐에 작업을 등록하며, Cloud Run의 `/tasks/analyze-record`는 OIDC 토큰의 발급 서비스 계정과 audience를 확인한다. 분석 등록 실패는 `503 TASK_ENQUEUE_FAILED`; 동일 회차 작업이 이미 있으면 성공으로 취급한다.
 
 ## 같은 작업이 두 번 와도 안전하게 (분석 회차)
 

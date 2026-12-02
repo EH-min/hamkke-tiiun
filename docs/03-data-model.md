@@ -190,6 +190,8 @@ interface AlbumDoc {
 
 `schedule`은 템플릿에서 조립한 앱 표시용 일정이다. `kind=growth` 항목만 `RoadmapStep` 진행·달성일 계산에 사용한다. `kind=management` 항목은 생육 단계나 `current_step`으로 취급하지 않는다. 관리 일정은 해당 `*_required` 값이 정확히 `true`인 경우에만 저장하며, `false` 또는 미확인은 제외한다. 공식 날짜 근거가 없어 현재 일정 항목에는 날짜를 저장하지 않는다.
 
+`current_step`과 `step_done_at`은 `status=saved`인 `kind=roadmap` 기록만으로 다시 계산한다. 각 단계의 달성일은 그 단계로 저장된 기록 중 가장 이른 `record_date`이며, 자유 기록은 생육 단계 계산에서 제외한다.
+
 ### ③ `users/uid_demo01/records/Xk3pQ9aB2cD4eF6g` — `analyzing` (`POST /records` 직후)
 
 ```json
@@ -280,7 +282,7 @@ analyzing ─(updated_at 5분 넘게 그대로 → 다시 시도: POST /records/
 
 ## Storage
 
-- 경로: `users/{uid}/records/{rid}/{photo_id}.jpg` (`photo_id`는 앱이 만드는 무작위 id, 덮어쓰기 없음)
+- 경로: `users/{uid}/records/{rid}/{photo_id}.jpg` 또는 `.png` (`photo_id`는 앱이 만드는 무작위 id, 덮어쓰기 없음). 경로 확장자와 Storage `contentType`을 일치시킨다.
 - `rid`는 앱이 Firestore 자동 id로 먼저 만든다 → 업로드 → `POST /records`
 - 재촬영으로 교체된 사진, 저장 시 `usable=false` 사진, 삭제된 기록의 사진은 서버가 삭제
 - 앱 안에서는 다운로드 URL로 표시하되 **외부로 내보내지 않는다**
@@ -322,7 +324,8 @@ service firebase.storage {
       allow read: if request.auth.uid == uid;
       allow create: if request.auth.uid == uid
         && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType == 'image/jpeg';
+        && (request.resource.contentType == 'image/jpeg'
+          || request.resource.contentType == 'image/png');
       allow update, delete: if false;
     }
   }
