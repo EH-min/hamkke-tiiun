@@ -25,6 +25,7 @@ class AlbumState(TypedDict, total=False):
     uid: str
     cultivation_id: str
     build_id: str
+    harvested_at: str
     active: bool
     records: list[dict[str, Any]]
     grouped_records: dict[str, list[dict[str, Any]]]
@@ -102,6 +103,7 @@ def load_context(state: AlbumState) -> dict[str, Any]:
     return {
         "active": True,
         "records": records,
+        "harvested_at": str(cultivation.get("harvested_at") or ""),
     }
 
 
@@ -111,33 +113,44 @@ def collect_records(state: AlbumState) -> dict[str, Any]:
         record for record in records
         if record.get("kind", "roadmap") == "roadmap" and record.get("step") in STEP_ORDER
     ]
-    harvest_dates = [
-        str(record.get("record_date", ""))
-        for record in roadmap if record.get("step") == "harvest"
-    ]
-    harvest_date = min(harvest_dates) if harvest_dates else None
+    harvest_date = state.get("harvested_at") or None
+    if not harvest_date:  # 예전 데이터 대비: 수확일이 없으면 AI가 처음 수확으로 본 날
+        harvest_dates = [
+            str(record.get("record_date", ""))
+            for record in roadmap if record.get("step") == "harvest"
+        ]
+        harvest_date = min(harvest_dates) if harvest_dates else None
     grouped: dict[str, list[dict[str, Any]]] = {}
 
     for record in records:
         step = record.get("step")
-        if record.get("kind", "roadmap") == "free":
-            record_date = str(record.get("record_date", ""))
-            if harvest_date and record_date > harvest_date:
-                step = "extra"
-            else:
-                prior = [item for item in roadmap if str(item.get("record_date", "")) <= record_date]
-                step = max(
-                    prior,
-                    key=lambda item: (
-                        str(item.get("record_date", "")),
-                        STEP_ORDER.get(str(item.get("step", "")), -1),
-                    ),
-                    default={"step": "plant"},
-                ).get("step", "plant")
+        record_date = str(record.get("record_date", ""))
+        if harvest_date and record_date > harvest_date:
+            step = "extra"
+        elif record.get("kind", "roadmap") == "free" or step not in STEP_ORDER:
+            prior = [item for item in roadmap if str(item.get("record_date", "")) <= record_date]
+            step = max(
+                prior,
+                key=lambda item: (
+                    str(item.get("record_date", "")),
+                    STEP_ORDER.get(str(item.get("step", "")), -1),
+                ),
+                default={"step": "plant"},
+            ).get("step", "plant")
         if step in STEP_ORDER:
             grouped.setdefault(str(step), []).append(record)
 
-    return {"grouped_records": grouped}
+    if not grouped:
+        _write_if_building(
+            state,
+            {
+                "status": "failed",
+                "dispatch_status": firestore.DELETE_FIELD,
+                "dispatch_lease_until": firestore.DELETE_FIELD,
+            },
+        )
+        return {"grouped_records": {}, "active": False}
+    return {"grouped_records": grouped, "active": True}
 
 
 def write_chapters(state: AlbumState) -> dict[str, Any]:
@@ -281,7 +294,11 @@ def _builder():
     graph.add_node("save_album", save_album)
     graph.set_entry_point("load_context")
     graph.add_conditional_edges("load_context", _after_load, {"collect": "collect_records", "end": END})
-    graph.add_edge("collect_records", "write_chapters")
+    graph.add_conditional_edges(
+        "collect_records",
+        lambda s: "write" if s.get("active") else "end",
+        {"write": "write_chapters", "end": END},
+    )
     graph.add_edge("write_chapters", "assemble_album")
     graph.add_edge("assemble_album", "save_album")
     return graph.compile()

@@ -63,7 +63,11 @@ def _unique_photo_refs(items: list[dict[str, str] | str]) -> list[dict[str, str]
 
 
 def _invalidate_album_in_transaction(
-    transaction: Any, user_ref: Any, cultivation_id: str | None
+    transaction: Any,
+    user_ref: Any,
+    cultivation_id: str | None,
+    record_id: str | None = None,
+    photo_paths: set[str] | None = None,
 ) -> None:
     if not cultivation_id:
         return
@@ -71,6 +75,30 @@ def _invalidate_album_in_transaction(
     snapshot = album_ref.get(transaction=transaction)
     if not snapshot.exists:
         return
+    album = snapshot.to_dict() or {}
+
+    # 완성된 앨범: 지운 기록과 그 사진 참조만 뺀다. 날짜와 글은 그대로 둔다 (02-ux S11)
+    if album.get("status") == "done" and record_id:
+        paths = photo_paths or set()
+        chapters = []
+        for chapter in album.get("chapters", []):
+            chapter = {**chapter, "record_ids": [i for i in chapter.get("record_ids", []) if i != record_id]}
+            for key in ("child_photo", "plant_photo"):
+                if chapter.get(key) in paths:
+                    chapter.pop(key)
+            chapters.append(chapter)
+        updates: dict[str, Any] = {
+            "chapters": chapters,
+            "plant_sequence": [p for p in (album.get("plant_sequence") or []) if p not in paths],
+        }
+        for key in ("cover_child", "cover_plant"):
+            cover = album.get(key) or {}
+            if cover.get("first") in paths or cover.get("last") in paths:
+                updates[key] = firestore.DELETE_FIELD
+        transaction.update(album_ref, updates)
+        return
+
+    # 만드는 중인 앨범: 지금처럼 무효로 만들어 다시 만들게 한다
     transaction.update(album_ref, {
         "status": "failed",
         "build_id": uuid4().hex,
@@ -866,7 +894,11 @@ def delete_record(
             raise _error("RECORD_DELETE_IN_PROGRESS", "Record deletion is in progress.", 409)
         if record.get("status") == "saved":
             _invalidate_album_in_transaction(
-                transaction, user_ref, record.get("cultivation_id")
+                transaction,
+                user_ref,
+                record.get("cultivation_id"),
+                rid,
+                {str(p.get("path")) for p in record.get("photos", []) if isinstance(p, dict)},
             )
         transaction.update(
             record_ref,
@@ -943,7 +975,11 @@ def delete_record(
 
         if current.get("status") == "saved":
             _invalidate_album_in_transaction(
-                transaction, user_ref, str(cultivation_id) if cultivation_id else None
+                transaction,
+                user_ref,
+                str(cultivation_id) if cultivation_id else None,
+                rid,
+                {str(p.get("path")) for p in current.get("photos", []) if isinstance(p, dict)},
             )
         transaction.delete(record_ref)
         if progress is not None:
