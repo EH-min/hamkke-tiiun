@@ -10,12 +10,13 @@ import { ListRow } from '@/components/ListRow';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useAlbum, useCultivation, usePastCultivations } from '@/hooks/useCultivation';
+import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
 import { signOut } from '@/services/auth';
 import { displayStep, plantedDay, stepGuide, stepHeadline, stepIcon, stepNumber, stepTitle } from '@/services/cultivation';
 import { DUMMY_DRAFT_ARRIVED, dummyRecentRecords } from '@/services/dummyRecords';
 import { kitImage } from '@/services/kits';
-import { formatMonthDay, todayKst } from '@/services/kst';
+import { formatMonthDay } from '@/services/kst';
 import type { CultivationDoc } from '@/types/cultivation';
 
 // S4 홈 (02-ux.md). 재배 카드와 오늘의 가이드는 재배 문서에서 만든다.
@@ -45,22 +46,21 @@ export default function HomeScreen() {
           <Text style={styles.empty}>재배 정보를 불러오지 못했어요. 잠시 후 다시 열어 주세요.</Text>
         ) : null}
 
-        {/* TODO(docs): 로그아웃은 S12 마이로 옮긴다. 마이가 생기기 전까지 개발 빌드에서만 보인다. */}
-        {__DEV__ && (
-          <Pressable onPress={() => signOut()} accessibilityRole="button" accessibilityLabel="로그아웃">
-            <Text style={styles.devLink}>로그아웃 (개발용)</Text>
-          </Pressable>
-        )}
+        {/* TODO(docs): 로그아웃은 S12 마이로 옮기고 이 링크는 지운다. 마이가 생기기 전까지 세션을 끝낼 방법으로 모든 빌드에 둔다. */}
+        <Pressable onPress={() => signOut()} accessibilityRole="button" accessibilityLabel="로그아웃">
+          <Text style={styles.devLink}>로그아웃</Text>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 function ActiveHome({ cultivation, who }: { cultivation: CultivationDoc; who: string }) {
-  const today = todayKst();
+  const today = useToday();
   const step = displayStep(cultivation, today);
   const guide = stepGuide(cultivation, step);
-  const records = dummyRecentRecords(cultivation, step, who);
+  // 더미 기록은 개발 빌드의 미리보기에서만 보인다. 기록 구독이 연결되기 전 일반 빌드에는 최근 기록 영역을 두지 않는다.
+  const records = __DEV__ ? dummyRecentRecords(cultivation, step, who) : [];
   const draft = DUMMY_DRAFT_ARRIVED; // TODO(docs): 저장 안 된 draft 기록이 있을 때 (records 구독)
   const title = stepTitle(cultivation, step) ?? '';
 
@@ -100,18 +100,20 @@ function ActiveHome({ cultivation, who }: { cultivation: CultivationDoc; who: st
       {/* ④ 단계 이후 노출 (02-ux.md) */}
       {stepNumber(step) >= 4 && <Button label="수확했어요" variant="secondary" onPress={todo} />}
 
-      <View style={styles.recent}>
-        <Text style={styles.sectionTitle}>최근 기록</Text>
-        {records.length === 0 ? (
-          <Text style={styles.empty}>아직 남긴 기록이 없어요.</Text>
-        ) : (
-          <View style={styles.rows}>
-            {records.map((r) => (
-              <ListRow key={r.id} title={r.title} subtitle={r.subtitle} image={r.image} onPress={todo} />
-            ))}
-          </View>
-        )}
-      </View>
+      {__DEV__ && (
+        <View style={styles.recent}>
+          <Text style={styles.sectionTitle}>최근 기록</Text>
+          {records.length === 0 ? (
+            <Text style={styles.empty}>아직 남긴 기록이 없어요.</Text>
+          ) : (
+            <View style={styles.rows}>
+              {records.map((r) => (
+                <ListRow key={r.id} title={r.title} subtitle={r.subtitle} image={r.image} onPress={todo} />
+              ))}
+            </View>
+          )}
+        </View>
+      )}
     </>
   );
 }

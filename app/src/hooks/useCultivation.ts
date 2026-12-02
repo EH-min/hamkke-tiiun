@@ -23,7 +23,7 @@ export function useCultivation(uid: string | undefined, cid: string | undefined)
   }, [uid, cid, key]);
 
   const loading = !!key && snap?.key !== key;
-  return { loading, cultivation: loading ? null : (snap?.data ?? null) };
+  return { loading, cultivation: key && !loading ? (snap?.data ?? null) : null };
 }
 
 // 끝난 재배(status=done) 목록, 최근에 수확한 순. 진행 중 재배가 없을 때 홈에 [새 재배 시작]을 보일지 정하는 데 쓴다.
@@ -34,15 +34,20 @@ export function usePastCultivations(uid: string | undefined, enabled: boolean): 
   useEffect(() => {
     const db = uid && enabled ? getFirebaseDb() : null;
     if (!uid || !db) return;
-    return onSnapshot(
+    const unsubscribe = onSnapshot(
       query(collection(db, 'users', uid, 'cultivations'), where('status', '==', 'done')),
       (s) => {
         const items = s.docs.map((d) => ({ id: d.id, data: d.data() as CultivationDoc }));
-        items.sort((a, b) => (b.data.harvested_at ?? '').localeCompare(a.data.harvested_at ?? ''));
+        // harvested_at은 날짜만이라 같은 날이면 만든 시각(created_at) 내림차순으로 가린다.
+        items.sort((a, b) => (b.data.harvested_at ?? '').localeCompare(a.data.harvested_at ?? '') || b.data.created_at.toMillis() - a.data.created_at.toMillis());
         setSnap({ uid, items });
       },
       () => setSnap({ uid, items: [] }),
     );
+    return () => {
+      unsubscribe();
+      setSnap(null); // 다시 켜졌을 때 이전 결과를 현재 결과로 오해하지 않게 한다
+    };
   }, [uid, enabled]);
 
   const loading = !!uid && enabled && snap?.uid !== uid;

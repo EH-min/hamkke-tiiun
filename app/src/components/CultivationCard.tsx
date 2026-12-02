@@ -71,7 +71,7 @@ const styles = StyleSheet.create({
   pillText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 17, color: colors.green800 },
   step: { marginTop: 7, marginLeft: 14, fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   divider: { height: 1, marginTop: 3, marginHorizontal: 14, backgroundColor: colors.line },
-  links: { flexDirection: 'row', paddingLeft: 9, gap: 7 },
-  link: { width: 142, height: 36, paddingHorizontal: 5, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  links: { flexDirection: 'row', paddingHorizontal: 9, gap: 7 },
+  link: { flex: 1, height: 36, paddingHorizontal: 5, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   linkText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.text },
 });
