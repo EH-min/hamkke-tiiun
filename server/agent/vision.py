@@ -81,6 +81,7 @@ def sanitize_image(image_bytes: bytes, path: str) -> bytes:
     image_format = "PNG" if path.lower().endswith(".png") else "JPEG"
     with Image.open(io.BytesIO(image_bytes)) as source:
         image = ImageOps.exif_transpose(source).copy()
+    image.info.pop("icc_profile", None)
     if image_format == "JPEG" and image.mode not in {"RGB", "L"}:
         image = image.convert("RGB")
     output = io.BytesIO()
