@@ -37,12 +37,12 @@ export default function PrivacyScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingHorizontal: 24, paddingTop: 14, paddingBottom: 16 },
-  title: { fontFamily: fonts.bold, fontSize: 24, lineHeight: 33, color: colors.text },
-  sections: { marginTop: 18, gap: 14 },
-  section: { gap: 14 },
-  sectionTitle: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 23, color: colors.text },
-  sectionBody: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: colors.textSub },
-  footer: { paddingHorizontal: 24, paddingBottom: 16 },
+  safe: { flex: 1, backgroundColor: colors.raised },
+  content: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 16 },
+  title: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 34, color: colors.text },
+  sections: { marginTop: 24, gap: 24 },
+  section: { gap: 7, paddingBottom: 14 },
+  sectionTitle: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 25, color: colors.text },
+  sectionBody: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.textSub },
+  footer: { paddingHorizontal: 24, paddingTop: 10, paddingBottom: 10 },
 });

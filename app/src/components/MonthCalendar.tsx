@@ -5,7 +5,7 @@ import { parseDate, toDateString } from '@/services/kst';
 import { Icon } from './Icon';
 
 // S3 심은 날 달력 (Figma planting-date): 월 달력 한 장. maxDate보다 뒤 날짜는 고를 수 없다.
-// TODO(docs): 이전·다음 달 버튼은 Figma에 없다. 월초에 지난달 날짜를 골라야 해서 추가했으니 디자인 확인이 필요하다.
+// TODO(docs): Figma 연월 옆 ▾(연월 직접 고르기)는 동작이 정해지지 않아 그리지 않았다.
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 type Props = { selected: string; maxDate: string; onSelect: (date: string) => void };
@@ -34,12 +34,12 @@ export function MonthCalendar({ selected, maxDate, onSelect }: Props) {
   return (
     <View style={styles.card}>
       <View style={styles.header}>
+        <Pressable onPress={() => move(-1)} accessibilityRole="button" accessibilityLabel="이전 달" style={styles.nav}>
+          <Icon name="back" size={20} />
+        </Pressable>
         <Text style={styles.title} accessibilityRole="header">
           {view.year}년 {view.month}월
         </Text>
-        <Pressable onPress={() => move(-1)} accessibilityRole="button" accessibilityLabel="이전 달" style={styles.nav}>
-          <Icon name="back" />
-        </Pressable>
         <Pressable
           onPress={() => canNext && move(1)}
           disabled={!canNext}
@@ -49,7 +49,7 @@ export function MonthCalendar({ selected, maxDate, onSelect }: Props) {
           style={[styles.nav, !canNext && styles.navDisabled]}
         >
           <View style={styles.flip}>
-            <Icon name="back" />
+            <Icon name="back" size={20} />
           </View>
         </Pressable>
       </View>
@@ -79,12 +79,9 @@ export function MonthCalendar({ selected, maxDate, onSelect }: Props) {
                 accessibilityState={{ selected: isSelected, disabled }}
                 style={styles.cell}
               >
-                {isSelected && (
-                  <View style={styles.selectedCircle}>
-                    <Icon name="date-selected" size={37} />
-                  </View>
-                )}
-                <Text style={[styles.day, isSelected && styles.daySelected, disabled && styles.dayDisabled]}>{day}</Text>
+                <View style={[styles.dayBox, isSelected && styles.dayBoxSelected]}>
+                  <Text style={[styles.day, isSelected && styles.daySelected, disabled && styles.dayDisabled]}>{day}</Text>
+                </View>
               </Pressable>
             );
           })}
@@ -95,35 +92,18 @@ export function MonthCalendar({ selected, maxDate, onSelect }: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    minHeight: 350,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.raised,
-    paddingHorizontal: 15,
-    paddingTop: 11,
-    paddingBottom: 12,
-  },
-  header: { height: 38, flexDirection: 'row', alignItems: 'center' },
-  title: { flex: 1, fontFamily: fonts.bold, fontSize: 19, lineHeight: 26, color: colors.text },
-  nav: { width: 40, height: 38, alignItems: 'center', justifyContent: 'center' },
+  card: { borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised, padding: 10, gap: 2 },
+  header: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { fontFamily: fonts.bold, fontSize: 19, lineHeight: 27, color: colors.text },
+  nav: { width: 46, height: 48, alignItems: 'center', justifyContent: 'center' },
   navDisabled: { opacity: 0.3 },
   flip: { transform: [{ rotate: '180deg' }] },
-  row: { flexDirection: 'row' },
-  weekday: {
-    flex: 1,
-    marginTop: 20,
-    marginBottom: 4,
-    textAlign: 'center',
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.textSub,
-  },
-  cell: { flex: 1, height: 41, alignItems: 'center', justifyContent: 'center' },
-  selectedCircle: { position: 'absolute' },
-  day: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 19, color: colors.text },
+  row: { flexDirection: 'row', gap: 2 },
+  weekday: { flex: 1, height: 30, textAlign: 'center', textAlignVertical: 'center', fontFamily: fonts.medium, fontSize: 13, lineHeight: 30, color: colors.textSub },
+  cell: { flex: 1, height: 43 },
+  dayBox: { flex: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  dayBoxSelected: { backgroundColor: colors.green700 },
+  day: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 22, color: colors.text },
   daySelected: { fontFamily: fonts.bold, color: colors.onPrimary },
   dayDisabled: { opacity: 0.35 },
 });

@@ -19,11 +19,11 @@ export function toDateString(year: number, month: number, day: number): string {
   return `${year}-${pad(month)}-${pad(day)}`;
 }
 
-/** 화면 표시용 '2026.11.30' (오늘이면 ' · 오늘'을 붙인다) */
+/** 화면 표시용 '2026년 11월 30일' (오늘이면 '오늘 · '을 앞에 붙인다) */
 export function formatDate(date: string): string {
   const { year, month, day } = parseDate(date);
-  const text = `${year}.${pad(month)}.${pad(day)}`;
-  return date === todayKst() ? `${text} · 오늘` : text;
+  const text = `${year}년 ${month}월 ${day}일`;
+  return date === todayKst() ? `오늘 · ${text}` : text;
 }
 
 /** 두 날짜 'YYYY-MM-DD' 사이의 일수 (to - from). 달력 날짜끼리 세므로 시간대와 상관없다. */
