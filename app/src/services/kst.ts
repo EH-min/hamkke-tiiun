@@ -33,8 +33,8 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / 86_400_000);
 }
 
-/** 홈 목록용 '12.04' */
+/** 홈 표시용 '12월 4일' */
 export function formatMonthDay(date: string): string {
   const { month, day } = parseDate(date);
-  return `${pad(month)}.${pad(day)}`;
+  return `${month}월 ${day}일`;
 }

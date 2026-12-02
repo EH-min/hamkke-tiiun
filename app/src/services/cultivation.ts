@@ -33,3 +33,15 @@ export function stepGuide(c: Pick<CultivationDoc, 'schedule' | 'guide_index'>, s
   const question = item.questions[i] ?? item.questions[0];
   return guide ? { guide, question: question ?? '' } : null;
 }
+
+// TODO(docs): 오늘의 가이드 큰 제목은 새 시안(S4)에만 있고 템플릿(schedule)에는 없다. 문구가 정해지면 템플릿으로 옮긴다.
+const HEADLINE: Partial<Record<RoadmapStep, string>> = {
+  plant: '오늘은 씨앗을 심어요',
+  wait: '오늘은 싹이 나왔을까요?',
+  sprout: '오늘은 새싹을 살펴봐요',
+  leaf: '오늘은 잎을 세어 봐요',
+};
+export const stepHeadline = (step: RoadmapStep, title: string) => HEADLINE[step] ?? `오늘은 ${title}`;
+
+/** 재배 카드 단계 그림 (iconXml 키). 시안에 수확 그림은 없어 잎 그림을 쓴다. */
+export const stepIcon = (step: RoadmapStep) => `step-${step === 'harvest' ? 'leaf' : step}` as const;

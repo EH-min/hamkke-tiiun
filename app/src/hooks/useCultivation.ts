@@ -1,6 +1,7 @@
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import { getFirebaseDb } from '@/services/firebase';
+import type { AlbumDoc } from '@/types/album';
 import type { CultivationDoc } from '@/types/cultivation';
 
 type One = { key: string; data: CultivationDoc | null };
@@ -46,4 +47,22 @@ export function usePastCultivations(uid: string | undefined, enabled: boolean): 
 
   const loading = !!uid && enabled && snap?.uid !== uid;
   return { loading, past: enabled && snap && snap.uid === uid ? snap.items : [] };
+}
+
+// users/{uid}/albums/{cid} 구독 (문서 id = 재배 id). 앨범이 없거나 읽지 못하면 album은 null이다.
+export function useAlbum(uid: string | undefined, cid: string | undefined): AlbumDoc | null {
+  const [snap, setSnap] = useState<{ key: string; data: AlbumDoc | null } | null>(null);
+  const key = uid && cid ? `${uid}/${cid}` : '';
+
+  useEffect(() => {
+    const db = key ? getFirebaseDb() : null;
+    if (!uid || !cid || !db) return;
+    return onSnapshot(
+      doc(db, 'users', uid, 'albums', cid),
+      (s) => setSnap({ key, data: s.exists() ? (s.data() as AlbumDoc) : null }),
+      () => setSnap({ key, data: null }),
+    );
+  }, [uid, cid, key]);
+
+  return snap?.key === key ? snap.data : null;
 }

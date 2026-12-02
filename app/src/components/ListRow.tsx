@@ -1,7 +1,8 @@
 import { Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { colors, fonts } from '@/config/theme';
+import { Chevron } from './Icon';
 
-// Figma S4 최근 기록·지난 앨범 행: 사진 52 + 제목 + 보조 줄 + ›. 높이 68.
+// Figma S4 최근 기록 행: 사진 55 + 일기 첫 줄(한 줄 말줄임) + "날짜 · 단계 이름" + 꺾쇠. 높이 71, 아래 구분선.
 export function ListRow({ title, subtitle, image, onPress }: { title: string; subtitle: string; image: ImageSourcePropType | null; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${subtitle}`} style={styles.row}>
@@ -14,30 +15,19 @@ export function ListRow({ title, subtitle, image, onPress }: { title: string; su
           {subtitle}
         </Text>
       </View>
-      <Text style={styles.chevron} importantForAccessibility="no">
-        ›
-      </Text>
+      <View style={styles.chevron}>
+        <Chevron />
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    height: 68,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingLeft: 8,
-    paddingRight: 16,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.raised,
-  },
-  photo: { width: 52, height: 52, borderRadius: 12 },
+  row: { height: 71, flexDirection: 'row', alignItems: 'flex-start', gap: 13, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: colors.line },
+  photo: { width: 55, height: 55, marginTop: 3, borderRadius: 8 },
   photoEmpty: { backgroundColor: colors.surface },
-  texts: { flex: 1 },
+  texts: { flex: 1, marginTop: 7 },
   title: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 21, color: colors.text },
-  subtitle: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, color: colors.textSub },
-  chevron: { fontFamily: fonts.medium, fontSize: 19, lineHeight: 26, color: colors.green800 },
+  subtitle: { marginTop: 6, fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  chevron: { marginTop: 21 },
 });

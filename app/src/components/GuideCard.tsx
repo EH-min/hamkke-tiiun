@@ -2,24 +2,35 @@ import { StyleSheet, Text, View } from 'react-native';
 import { colors, fonts } from '@/config/theme';
 import { Button } from './Button';
 
-// Figma S4 "오늘의 가이드" 카드: 가이드 한 줄 + 아이와 해볼 질문 한 줄 + [지금 찍기] (02-ux.md).
-export function GuideCard({ guide, question, onCapture }: { guide: string; question: string; onCapture: () => void }) {
+// Figma S4 "오늘의 가이드": 머리글 + 큰 제목 + 가이드 한 줄 + 아이와 해볼 질문(왼쪽 막대) + [첫 사진 찍기 / 지금 찍기] (02-ux.md).
+type Props = { headline: string; guide: string; question: string; buttonLabel: string; onCapture: () => void };
+
+export function GuideCard({ headline, guide, question, buttonLabel, onCapture }: Props) {
   return (
     <View style={styles.card} accessibilityLabel="오늘의 가이드">
-      <Text style={styles.header}>오늘의 가이드</Text>
+      <Text style={styles.header}>아이와 오늘 해볼 일</Text>
+      <Text style={styles.headline}>{headline}</Text>
       <Text style={styles.guide}>{guide}</Text>
-      {!!question && <Text style={styles.question}>{question}</Text>}
+      {!!question && (
+        <View style={styles.question}>
+          <View style={styles.bar} />
+          <Text style={styles.questionText}>{`“${question}”`}</Text>
+        </View>
+      )}
       <View style={styles.button}>
-        <Button label="지금 찍기" onPress={onCapture} />
+        <Button label={buttonLabel} onPress={onCapture} />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: colors.primarySoft, borderRadius: 20, paddingTop: 13, paddingHorizontal: 17, paddingBottom: 17 },
-  header: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18, color: colors.green800 },
-  guide: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 19, color: colors.text, marginTop: 7 },
-  question: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 22, color: colors.green800, marginTop: 10 },
-  button: { marginTop: 25 },
+  card: { backgroundColor: colors.warm, borderRadius: 12, paddingTop: 12, paddingHorizontal: 15, paddingBottom: 8 },
+  header: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 19, color: colors.green800 },
+  headline: { marginTop: 4, fontFamily: fonts.bold, fontSize: 25, lineHeight: 34, color: colors.text },
+  guide: { marginTop: 6, fontFamily: fonts.regular, fontSize: 14, lineHeight: 22, color: colors.textSub },
+  question: { marginTop: 16, height: 36, justifyContent: 'center' },
+  bar: { position: 'absolute', left: 0, top: 7, width: 2, height: 21, borderRadius: 1, backgroundColor: colors.green800 },
+  questionText: { marginLeft: 10, fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.textSub },
+  button: { marginTop: 4 },
 });
