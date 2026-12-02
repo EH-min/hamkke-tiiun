@@ -396,7 +396,13 @@ def save_record(
             album_snapshot = (
                 user_ref.collection("albums").document(cultivation_id).get(transaction=transaction)
             )
-            if (album_snapshot.to_dict() or {}).get("status") == "building":
+            album = album_snapshot.to_dict() or {}
+            lease_until = album.get("dispatch_lease_until")
+            if (
+                album.get("status") == "building"
+                and isinstance(lease_until, datetime)
+                and lease_until > now
+            ):
                 return "album_building"
 
         record_query = (

@@ -92,7 +92,7 @@
 ```json
 { "final_text": "하윤이가 오늘 틔운을 가만히 들여다봤어요. 잎이 어제보다 조금 커진 것 같다며 손가락을 대 봤어요. \"엄마, 내 손톱만 해!\" 내일은 잎이 몇 장인지 같이 세어 보기로 했어요.", "cover_index": 0 }
 ```
-부모가 단계 칩을 고쳤을 때만 `"step": "sprout"`처럼 `step`을 더한다. 대표 사진 인덱스는 `usable != false` 사진만 남긴 배열을 기준으로 한다. 저장할 수 없는 상태는 `409 RECORD_NOT_SAVABLE`, 수확 후 앨범을 만드는 중(`building`)에 저장된 기록을 수정하면 `409 ALBUM_BUILDING`, 없는 기록·재배는 `404`, 범위를 벗어난 대표 사진은 `422 INVALID_COVER_INDEX`, unusable 사진 정리 실패는 `503 PHOTO_CLEANUP_FAILED`다. → `200` (본문 없음). 문서는 `03-data-model.md` 예시 ⑤가 된다.
+부모가 단계 칩을 고쳤을 때만 `"step": "sprout"`처럼 `step`을 더한다. 대표 사진 인덱스는 `usable != false` 사진만 남긴 배열을 기준으로 한다. 저장할 수 없는 상태는 `409 RECORD_NOT_SAVABLE`, 수확 후 앨범이 `building`이고 작업 기한(`dispatch_lease_until`)이 남아 있을 때 저장된 기록을 수정하면 `409 ALBUM_BUILDING`, 없는 기록·재배는 `404`, 범위를 벗어난 대표 사진은 `422 INVALID_COVER_INDEX`, unusable 사진 정리 실패는 `503 PHOTO_CLEANUP_FAILED`다. → `200` (본문 없음). 문서는 `03-data-model.md` 예시 ⑤가 된다.
 
 ### `POST /records/{rid}/redraft` (S7 [다시 쓰기])
 
