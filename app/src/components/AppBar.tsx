@@ -42,7 +42,7 @@ export function AppBar({ title, step, variant = 'tab', onBack, onRightPress }: P
         <View style={styles.title} />
       )}
       {step && (
-        <View style={styles.steps} accessibilityLabel={`가입 진행 ${step}/3`}>
+        <View style={styles.steps} accessible accessibilityLabel={`가입 진행 ${step}/3`}>
           {[1, 2, 3].map((n) => (
             <View key={n} style={[styles.stepBar, { backgroundColor: n < step ? colors.gray700 : n === step ? colors.green700 : colors.line }]} />
           ))}

@@ -142,14 +142,15 @@ export default function StartScreen() {
   }
 
   if (mode === 'manual') {
-    const date = toDateString(Number(ymd.y), Number(ymd.m), Number(ymd.d));
-    const p = parseDate(date);
-    // 달력에 없는 날(2월 30일 등)과 오늘 이후는 고를 수 없다.
-    const valid = ymd.y.length === 4 && p.year === Number(ymd.y) && p.month === Number(ymd.m) && p.day === Number(ymd.d) &&
-      new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDate() === p.day && date <= today;
+    const [y, m, d] = [Number(ymd.y), Number(ymd.m), Number(ymd.d)];
+    const date = toDateString(y, m, d);
+    // Date.UTC는 13월·0월·2월 30일을 다음 달·해로 넘기므로, 변환한 연·월·일이 입력과 모두 같아야 한다. 오늘 이후도 고를 수 없다.
+    const dt = new Date(Date.UTC(y, m - 1, d));
     const complete = ymd.y.length === 4 && ymd.m.length > 0 && ymd.d.length > 0;
-    const field = (label: string, key: 'y' | 'm' | 'd', max: number, width: number) => (
-      <View style={{ width }}>
+    const valid =
+      complete && dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d && date <= today;
+    const field = (label: string, key: 'y' | 'm' | 'd', max: number) => (
+      <View style={{ flex: 1 }}>
         <TextField
           label={label}
           value={ymd[key]}
@@ -166,9 +167,9 @@ export default function StartScreen() {
           <Text style={styles.titleSmall}>심은 날을 직접 입력해요</Text>
           <Text style={styles.subtitle}>연도, 월, 일을 숫자로 입력해 주세요.</Text>
           <View style={styles.ymd}>
-            {field('연도', 'y', 4, 96)}
-            {field('월', 'm', 2, 96)}
-            {field('일', 'd', 2, 96)}
+            {field('연도', 'y', 4)}
+            {field('월', 'm', 2)}
+            {field('일', 'd', 2)}
           </View>
           {complete && !valid && (
             <Text style={styles.error} accessibilityRole="alert">
