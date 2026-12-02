@@ -18,7 +18,7 @@
 | `POST /records/{rid}/retry` | `{ expected_run, photos? }` | `202` | Accepts `failed`, `needs_retake`, or stale `analyzing`. A request for an already accepted run returns `202` before replacement upload validation; the transaction rechecks the run and record incarnation before changing data. When replacing photos, commits generation-qualified old objects to `photo_cleanup_pending` with the new run, rejects reuse of a generation still pending cleanup, then cleans before dispatch. Stale `free`/`redraft` runs keep their operation mode and stored analysis; failed redrafts cannot replace photos. |
 | `POST /records/{rid}/free` | `{ expected_run }` | `202` | `needs_retake` + `retake_reason=IRRELEVANT`에서만. `kind=free`, `mode=free` |
 | `POST /records/{rid}/redraft` | `{ expected_run }` | `202` | roadmap/free `draft`이고 `redraft_count<3`일 때만. `mode=redraft`; 기록 종류에 맞춰 필드를 저장 |
-| `DELETE /records/{rid}` | ? | `204` | Claims deletion in Firestore first, which blocks saves, retries, and worker writes; `delete_claim` serializes concurrent DELETE calls and the final transaction verifies the same record incarnation. It deletes only the exact photo generations referenced by the record, then deletes the record and recalculates cultivation progress in one transaction. Claims expire after five minutes, so a later DELETE can recover an interrupted or unfinalized operation. If the cultivation album exists, deletion invalidates its build and clears derived chapters/covers; call completion again to rebuild it. |
+| `DELETE /records/{rid}` | ? | `204` | Claims deletion in Firestore first, which blocks saves, retries, and worker writes; `delete_claim` serializes concurrent DELETE calls and the final transaction verifies the same record incarnation. It deletes only the exact photo generations referenced by the record, then deletes the record and recalculates cultivation progress in one transaction. Claims expire after five minutes, so a later DELETE can recover an interrupted or unfinalized operation. 앨범이 `building`이면 무효화(`failed`)하고, `done`이면 지운 기록 ID와 그 사진 참조만 빼고 날짜·글은 유지한다. 표지 사진이 한 장만 지워지면 남은 사진을 단일 표지로 쓴다. |
 | `DELETE /me` | — | `202` | 사진·기록·재배·앨범·사용자 문서 삭제, Firebase 계정 삭제 |
 
 ## 요청 예시 (첫 흐름)
@@ -92,7 +92,7 @@
 ```json
 { "final_text": "하윤이가 오늘 틔운을 가만히 들여다봤어요. 잎이 어제보다 조금 커진 것 같다며 손가락을 대 봤어요. \"엄마, 내 손톱만 해!\" 내일은 잎이 몇 장인지 같이 세어 보기로 했어요.", "cover_index": 0 }
 ```
-부모가 단계 칩을 고쳤을 때만 `"step": "sprout"`처럼 `step`을 더한다. 대표 사진 인덱스는 `usable != false` 사진만 남긴 배열을 기준으로 한다. 저장할 수 없는 상태는 `409 RECORD_NOT_SAVABLE`, 없는 기록·재배는 `404`, 범위를 벗어난 대표 사진은 `422 INVALID_COVER_INDEX`, unusable 사진 정리 실패는 `503 PHOTO_CLEANUP_FAILED`다. → `200` (본문 없음). 문서는 `03-data-model.md` 예시 ⑤가 된다.
+부모가 단계 칩을 고쳤을 때만 `"step": "sprout"`처럼 `step`을 더한다. 대표 사진 인덱스는 `usable != false` 사진만 남긴 배열을 기준으로 한다. 저장할 수 없는 상태는 `409 RECORD_NOT_SAVABLE`, 수확 후 앨범이 `building`이고 작업 기한(`dispatch_lease_until`)이 남아 있을 때 저장된 기록을 수정하면 `409 ALBUM_BUILDING`, 앨범이 `building`인데 작업 기한이 없거나 지났으면 수정을 허용하고 같은 트랜잭션에서 앨범을 `failed`로 바꿔 기존 작업을 무효화한다(사용자는 [다시 만들기]), 없는 기록·재배는 `404`, 범위를 벗어난 대표 사진은 `422 INVALID_COVER_INDEX`, unusable 사진 정리 실패는 `503 PHOTO_CLEANUP_FAILED`다. → `200` (본문 없음). 문서는 `03-data-model.md` 예시 ⑤가 된다.
 
 ### `POST /records/{rid}/redraft` (S7 [다시 쓰기])
 

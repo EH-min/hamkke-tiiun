@@ -9,7 +9,7 @@ from google.cloud import vision
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
-from app.models import Activity, GrowthStage
+from app.models import Activity, CareSign, ChangeKind, GrowthStage
 from app.services.gemini import get_gemini_client, get_gemini_model
 from google.genai import types
 
@@ -25,10 +25,25 @@ class PhotoObservation(BaseModel):
     description: str = Field(max_length=240)
 
 
+class ChangeAnalysis(BaseModel):
+    kind: ChangeKind
+    text: str = Field(min_length=1, max_length=80)
+    confidence: float = Field(ge=0, le=1)
+
+
+class CareNoteAnalysis(BaseModel):
+    sign: CareSign
+    text: str = Field(min_length=1, max_length=120)
+    confidence: float = Field(ge=0, le=1)
+
+
 class PhotoAnalysis(BaseModel):
     relevant_any: bool
     growth_stage: GrowthStage
     stage_confidence: float = Field(ge=0, le=1)
+    stage_reason: str = Field(min_length=1, max_length=80)
+    change: ChangeAnalysis | None = None
+    care_note: CareNoteAnalysis | None = None
     activities: list[Activity]
     photos: list[PhotoObservation]
 
@@ -128,21 +143,35 @@ def understand_photos(
     photos: list[dict],
     plant_name: str,
     image_bytes: dict[int, bytes],
+    comparison_photo: dict | None = None,
+    comparison_image_bytes: bytes | None = None,
 ) -> PhotoAnalysis:
     prompt_path = Path(__file__).resolve().parent / "prompts" / "understand.txt"
     prompt = prompt_path.read_text(encoding="utf-8").format(plant_name=plant_name)
-    contents = [
-        types.Part.from_bytes(
-            data=image_bytes[photo["index"]],
-            mime_type="image/png" if photo["path"].lower().endswith(".png") else "image/jpeg",
-        )
-        for photo in photos
-    ]
-    contents.extend(
-        [
-            prompt,
-            "Photo indices in order: " + ", ".join(str(photo["index"]) for photo in photos),
-        ]
+    contents: list[object] = [prompt]
+    for photo in photos:
+        contents.extend([
+            f"Current photo, index {photo['index']}:",
+            types.Part.from_bytes(
+                data=image_bytes[photo["index"]],
+                mime_type="image/png" if photo["path"].lower().endswith(".png") else "image/jpeg",
+            ),
+        ])
+    if comparison_photo is not None and comparison_image_bytes is not None:
+        contents.extend([
+            f"Previous saved record photo, date {comparison_photo['record_date']}; use it only to compare plant growth, not as a current photo:",
+            types.Part.from_bytes(
+                data=comparison_image_bytes,
+                mime_type=(
+                    "image/png"
+                    if comparison_photo["path"].lower().endswith(".png")
+                    else "image/jpeg"
+                ),
+            ),
+        ])
+    contents.append(
+        "Return photo observations only for current photos, with their supplied indices. "
+        "The previous record photo is not part of the current photos."
     )
     try:
         response = get_gemini_client().models.generate_content(
