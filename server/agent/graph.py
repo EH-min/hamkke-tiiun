@@ -5,11 +5,9 @@ from pathlib import Path
 from typing import Any, TypedDict
 from zoneinfo import ZoneInfo
 
-from google.api_core.exceptions import NotFound
 from google.cloud import firestore
 from google.cloud import vision
 from langgraph.graph import END, StateGraph
-from PIL import UnidentifiedImageError
 
 from app.firestore import get_firestore_client
 from app.models import GrowthStage
@@ -152,11 +150,10 @@ def _comparison_photo(user_ref: Any, record: dict[str, Any]) -> dict[str, Any] |
 
     previous_date, previous_id, previous = max(previous_records, key=lambda item: (item[0], item[1]))
     photos = [photo for photo in previous.get("photos", []) if photo.get("usable") is True]
-    selected = next((photo for photo in photos if photo.get("plant_closeup") is True), None)
-    if selected is None:
-        cover_index = previous.get("cover_index")
-        if isinstance(cover_index, int) and 0 <= cover_index < len(photos):
-            selected = photos[cover_index]
+    selected = next((
+        photo for photo in photos
+        if photo.get("plant_closeup") is True and photo.get("subject") == "plant"
+    ), None)
     if selected is None or not selected.get("path"):
         return None
     selected_generation = selected.get("generation")
@@ -219,9 +216,6 @@ def load_context(state: AgentState) -> dict:
     recent: list[str] = []
     record["record_id"] = state["record_id"]
     photos = list(record.get("photos", []))
-    comparison_photo = None
-    if state["mode"] == "full" and record.get("kind", "roadmap") == "roadmap":
-        comparison_photo = _comparison_photo(user_ref, record)
     analysis = dict(record.get("analysis") or {})
     analysis.pop("care_note", None)
     stored_change = analysis.get("change")
@@ -292,30 +286,31 @@ def check_quality(state: AgentState) -> dict:
         if reason is None:
             images[index] = image_bytes
     comparison_image_bytes = None
-    comparison_photo = state.get("comparison_photo")
+    comparison_photo = None
+    if images and state["mode"] == "full" and state.get("record", {}).get("kind", "roadmap") == "roadmap":
+        try:
+            user_ref = get_firestore_client().collection("users").document(state["uid"])
+            comparison_photo = _comparison_photo(user_ref, state["record"])
+        except Exception:
+            comparison_photo = None
     if comparison_photo is not None:
         generation = comparison_photo.get("generation")
-        if generation is None:
-            comparison_photo = None
-        else:
+        if generation is not None:
             try:
                 previous_bytes = bucket.blob(
                     comparison_photo["path"], generation=int(generation)
                 ).download_as_bytes()
-            except NotFound:
-                comparison_photo = None
-            else:
-                try:
-                    sanitized_previous = sanitize_image(
-                        previous_bytes, comparison_photo["path"]
-                    )
-                except (UnidentifiedImageError, OSError):
-                    comparison_photo = None
+                sanitized_previous = sanitize_image(
+                    previous_bytes, comparison_photo["path"]
+                )
+                if not assess_safe_search(client, sanitized_previous):
+                    comparison_image_bytes = sanitized_previous
                 else:
-                    if assess_safe_search(client, sanitized_previous):
-                        comparison_photo = None
-                    else:
-                        comparison_image_bytes = sanitized_previous
+                    comparison_photo = None
+            except Exception:
+                comparison_photo = None
+        else:
+            comparison_photo = None
     return {
         "photos": assessed,
         "image_bytes": images,
@@ -331,13 +326,26 @@ def understand_photos_node(state: AgentState) -> dict:
     if not usable:
         return {"usable_photos": [], "retake_reason": "BLURRY"}
     image_bytes = state.get("image_bytes", {})
-    analysis_model = understand_photos(
-        photos=usable,
-        plant_name=state["plant_name"],
-        image_bytes=image_bytes,
-        comparison_photo=state.get("comparison_photo"),
-        comparison_image_bytes=state.get("comparison_image_bytes"),
-    )
+    comparison_photo = state.get("comparison_photo")
+    comparison_image_bytes = state.get("comparison_image_bytes")
+    try:
+        analysis_model = understand_photos(
+            photos=usable,
+            plant_name=state["plant_name"],
+            image_bytes=image_bytes,
+            comparison_photo=comparison_photo,
+            comparison_image_bytes=comparison_image_bytes,
+        )
+    except SafetyBlockedError:
+        if comparison_photo is None or comparison_image_bytes is None:
+            raise
+        comparison_photo = None
+        comparison_image_bytes = None
+        analysis_model = understand_photos(
+            photos=usable,
+            plant_name=state["plant_name"],
+            image_bytes=image_bytes,
+        )
     analysis = analysis_model.model_dump(mode="json", exclude_none=True)
     care_note = analysis.pop("care_note", None)
     thresholds = quality_thresholds()
@@ -356,7 +364,7 @@ def understand_photos_node(state: AgentState) -> dict:
         analysis.pop("change", None)
         analysis.pop("stage_reason", None)
         care_note = None
-    if state.get("comparison_photo") is None:
+    if comparison_photo is None:
         analysis.pop("change", None)
     by_index = {item.index: item.model_dump(mode="json") for item in analysis_model.photos}
     photos = []
@@ -387,7 +395,13 @@ def understand_photos_node(state: AgentState) -> dict:
     ]
     emotions = {item.get("child_emotion") for item in photos}
     analysis["mood"] = ", ".join(item for item in ("joy", "surprise") if item in emotions)
-    return {"analysis": analysis, "care_note": care_note, "photos": photos}
+    return {
+        "analysis": analysis,
+        "care_note": care_note,
+        "photos": photos,
+        "comparison_photo": comparison_photo,
+        "comparison_image_bytes": comparison_image_bytes,
+    }
 
 
 def stage_gate(state: AgentState) -> dict:
