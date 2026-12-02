@@ -12,3 +12,5 @@ export type PlantType = 'leafy' | 'herb' | 'flower' | 'fruiting';
 export type Tone = 'parent' | 'child';
 export type StageSource = 'ai' | 'parent' | 'date';
 export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL';
+export type ChangeKind = 'sprouted' | 'more_leaves' | 'grew' | 'flowered' | 'similar';
+export type CareSign = 'brown_tips' | 'yellowing' | 'drooping' | 'white_spots';

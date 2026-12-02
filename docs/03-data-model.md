@@ -28,6 +28,8 @@ export type PlantType = 'leafy' | 'herb' | 'flower' | 'fruiting';
 export type Tone = 'parent' | 'child';
 export type StageSource = 'ai' | 'parent' | 'date';
 export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL';
+export type ChangeKind = 'sprouted' | 'more_leaves' | 'grew' | 'flowered' | 'similar';  // 지난 기록 대비 변화
+export type CareSign = 'brown_tips' | 'yellowing' | 'drooping' | 'white_spots';  // 관찰 메모 신호
 ```
 
 `GrowthStage` → `RoadmapStep`: `no_sprout`→`wait` (심은 날 기록은 `plant`) · `sprout`→`sprout` · `leaf_growth`→`leaf` · `harvest_bloom`→`harvest`
@@ -95,17 +97,36 @@ interface RecordDoc {
   final_text?: string;
   stage?: GrowthStage;
   stage_confidence?: number;       // 0~1
+  stage_reason?: string;           // AI가 단계를 그렇게 본 이유 한 줄 (05-agent.md). stage_gate가 보류하면 없음
   stage_source?: StageSource;
   step?: RoadmapStep;              // free면 없음
   activities?: Activity[];
   mood?: string;
   retake_reason?: RetakeReason;
   retake_tip?: string;
+  change?: RecordChange;           // 지난 기록과 비교. kind=roadmap이고 비교할 지난 사진이 있을 때만 (05-agent.md)
+  care_note?: CareNote;            // 관찰 메모. kind=roadmap이고 확신도가 CARE_NOTE_CONF_MIN 이상일 때만 (05-agent.md)
   redraft_count: number;           // 0~3
   analysis_run: number;            // 분석 회차. 새 분석을 시작할 때마다 +1 (처음 1). 작업 이름·워커 저장 확인에 씀 (04-api.md)
   error?: ErrorCode;
   analysis?: object;               // 1차 분석 원본 JSON (다시 쓰기용, 앱은 읽지 않음)
   created_at: Timestamp; updated_at: Timestamp; saved_at?: Timestamp;
+}
+
+interface RecordChange {
+  prev_record_id: string;          // 비교한 지난 기록
+  prev_record_date: string;        // 'YYYY-MM-DD' KST
+  prev_photo_path: string;         // 비교에 쓴 지난 사진 Storage 경로
+  photo_index: number;             // 이번 기록에서 비교에 쓴 사진
+  kind?: ChangeKind;               // kind·text·confidence는 셋 다 있거나 셋 다 없다
+  text?: string;                   // 한 줄, {아이} 없이. 확신도가 CHANGE_CONF_MIN 이상일 때만
+  confidence?: number;             // 0~1
+}
+
+interface CareNote {
+  sign: CareSign;                  // 보인 신호
+  text: string;                    // 한 줄, 보이는 모습만. 원인·처방·숫자·{아이} 없음
+  confidence: number;              // 0~1
 }
 
 interface Photo {
@@ -234,8 +255,14 @@ interface AlbumDoc {
 ```json
 {
   "stage_confidence": 0.82,
+  "stage_reason": "본잎이 늘었어요",
   "activities": ["observe"],
   "mood": "즐거움, 집중",
+  "change": {
+    "prev_record_id": "Pq8rS1tU3vW5xY7z", "prev_record_date": "2026-12-01",
+    "prev_photo_path": "users/uid_demo01/records/Pq8rS1tU3vW5xY7z/p_2b8c40.jpg",
+    "photo_index": 0, "kind": "grew", "text": "지난번보다 잎이 넓어졌어요", "confidence": 0.78
+  },
   "photos": [
     {
       "index": 0, "photo_id": "p_7f3a91",
