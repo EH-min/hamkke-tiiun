@@ -63,7 +63,11 @@ def _unique_photo_refs(items: list[dict[str, str] | str]) -> list[dict[str, str]
 
 
 def _invalidate_album_in_transaction(
-    transaction: Any, user_ref: Any, cultivation_id: str | None
+    transaction: Any,
+    user_ref: Any,
+    cultivation_id: str | None,
+    record_id: str | None = None,
+    photo_paths: set[str] | None = None,
 ) -> None:
     if not cultivation_id:
         return
@@ -71,6 +75,38 @@ def _invalidate_album_in_transaction(
     snapshot = album_ref.get(transaction=transaction)
     if not snapshot.exists:
         return
+    album = snapshot.to_dict() or {}
+
+    # 완성된 앨범: 지운 기록과 그 사진 참조만 뺀다. 날짜와 글은 그대로 둔다 (02-ux S11)
+    if album.get("status") == "done" and record_id:
+        paths = photo_paths or set()
+        chapters = []
+        for chapter in album.get("chapters", []):
+            chapter = {**chapter, "record_ids": [i for i in chapter.get("record_ids", []) if i != record_id]}
+            for key in ("child_photo", "plant_photo"):
+                if chapter.get(key) in paths:
+                    chapter.pop(key)
+            chapters.append(chapter)
+        updates: dict[str, Any] = {
+            "chapters": chapters,
+            "plant_sequence": [p for p in (album.get("plant_sequence") or []) if p not in paths],
+        }
+        for key in ("cover_child", "cover_plant"):
+            cover = album.get(key) or {}
+            first, last = cover.get("first"), cover.get("last")
+            if first not in paths and last not in paths:
+                continue
+            remaining = [p for p in (first, last) if p and p not in paths]
+            if key == "cover_plant" and not remaining:
+                remaining = updates["plant_sequence"][:1] + updates["plant_sequence"][-1:]
+            if remaining:
+                updates[key] = {"first": remaining[0], "last": remaining[-1]}
+            else:
+                updates[key] = firestore.DELETE_FIELD
+        transaction.update(album_ref, updates)
+        return
+
+    # 만드는 중인 앨범: 지금처럼 무효로 만들어 다시 만들게 한다
     transaction.update(album_ref, {
         "status": "failed",
         "build_id": uuid4().hex,
@@ -356,6 +392,15 @@ def save_record(
         if not cultivation_snapshot.exists:
             return "cultivation_not_found"
         cultivation = cultivation_snapshot.to_dict() or {}
+        stale_album_ref = None
+        if current_status == "saved" and cultivation.get("status") == "done":
+            album_ref = user_ref.collection("albums").document(cultivation_id)
+            album = album_ref.get(transaction=transaction).to_dict() or {}
+            if album.get("status") == "building":
+                lease_until = album.get("dispatch_lease_until")
+                if isinstance(lease_until, datetime) and lease_until > now:
+                    return "album_building"
+                stale_album_ref = album_ref  # 기한이 지났거나 없음: 기존 작업을 무효화한다
 
         record_query = (
             user_ref.collection("records")
@@ -419,6 +464,13 @@ def save_record(
         if not replaced and current_status == "saved":
             saved_records.append({**current, "status": "saved", "step": next_step, "_id": rid})
         progress = calculate_cultivation_progress(cultivation, saved_records)
+        if stale_album_ref is not None:
+            transaction.update(stale_album_ref, {
+                "status": "failed",
+                "build_id": uuid4().hex,
+                "dispatch_status": firestore.DELETE_FIELD,
+                "dispatch_lease_until": firestore.DELETE_FIELD,
+            })
         transaction.update(record_ref, updates)
         transaction.update(cultivation_ref, progress)
         return "saved"
@@ -440,6 +492,8 @@ def save_record(
         raise _error("PHOTO_GENERATION_PENDING", "정리 대기 중인 사진이 현재 기록에 포함되어 있습니다. 사진을 다시 확인해 주세요.", 409)
     if outcome == "invalid_cover_index":
         raise _error("INVALID_COVER_INDEX", "Select an available cover photo.", 422)
+    if outcome == "album_building":
+        raise _error("ALBUM_BUILDING", "앨범을 만드는 중이에요. 잠시 뒤 다시 저장해 주세요.", 409)
     if cleanup_paths:
         try:
             delete_photos(cleanup_paths)
@@ -866,7 +920,11 @@ def delete_record(
             raise _error("RECORD_DELETE_IN_PROGRESS", "Record deletion is in progress.", 409)
         if record.get("status") == "saved":
             _invalidate_album_in_transaction(
-                transaction, user_ref, record.get("cultivation_id")
+                transaction,
+                user_ref,
+                record.get("cultivation_id"),
+                rid,
+                {str(p.get("path")) for p in record.get("photos", []) if isinstance(p, dict)},
             )
         transaction.update(
             record_ref,
@@ -943,7 +1001,11 @@ def delete_record(
 
         if current.get("status") == "saved":
             _invalidate_album_in_transaction(
-                transaction, user_ref, str(cultivation_id) if cultivation_id else None
+                transaction,
+                user_ref,
+                str(cultivation_id) if cultivation_id else None,
+                rid,
+                {str(p.get("path")) for p in current.get("photos", []) if isinstance(p, dict)},
             )
         transaction.delete(record_ref)
         if progress is not None:
