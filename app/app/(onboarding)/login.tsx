@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button } from '@/components/Button';
-import { colors, fonts } from '@/config/theme';
+import { colors, fonts, type } from '@/config/theme';
 import { signInWithGoogle } from '@/services/auth';
 import { isFirebaseConfigured, missingConfigKeys } from '@/services/firebase';
 
@@ -29,8 +28,11 @@ export default function LoginScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.hero}>
-        <Text style={styles.title}>함께틔운</Text>
-        <Text style={styles.tagline}>아이와 함께 키운 식물이 하루하루 일기가 돼요</Text>
+        <View style={styles.brand}>
+          <Image source={require('../../assets/images/logo.png')} style={styles.logo} accessibilityIgnoresInvertColors />
+          <Text style={styles.name}>함께틔운</Text>
+        </View>
+        <Text style={styles.slogan}>{'아이와 함께 키운 식물이\n하루하루 일기가 돼요'}</Text>
       </View>
 
       <View style={styles.actions}>
@@ -48,13 +50,22 @@ export default function LoginScreen() {
             {notice.text}
           </Text>
         )}
-        <Button
-          label="Google로 계속하기"
-          loading={busy}
-          loadingLabel="로그인 중…"
-          disabled={!isFirebaseConfigured}
+        {/* Figma: 흰 알약 버튼 + Google 공식 G. 공통 버튼(주·보조·삭제)에 없는 모양이라 여기서만 그린다. */}
+        <Pressable
           onPress={onPress}
-        />
+          disabled={busy || !isFirebaseConfigured}
+          accessibilityRole="button"
+          accessibilityLabel="Google로 계속하기"
+          accessibilityState={{ disabled: busy || !isFirebaseConfigured, busy }}
+          style={({ pressed }) => [styles.google, (pressed || busy || !isFirebaseConfigured) && { backgroundColor: colors.surface }]}
+        >
+          {busy ? (
+            <ActivityIndicator size="small" color={colors.text} />
+          ) : (
+            <Image source={require('../../assets/images/google-g.png')} style={styles.g} accessibilityIgnoresInvertColors />
+          )}
+          <Text style={[type.buttonLabel, { color: colors.text }]}>{busy ? '로그인 중…' : 'Google로 계속하기'}</Text>
+        </Pressable>
       </View>
     </SafeAreaView>
   );
@@ -62,10 +73,24 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.raised, paddingHorizontal: 24 },
-  hero: { flex: 1, justifyContent: 'center', gap: 12 },
-  title: { fontFamily: fonts.bold, fontSize: 36, color: colors.text },
-  tagline: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, color: colors.textSub },
-  actions: { paddingBottom: 24, gap: 12 },
+  hero: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
+  brand: { alignItems: 'center', gap: 14 },
+  logo: { width: 76, height: 88 },
+  name: { fontFamily: fonts.bold, fontSize: 32, lineHeight: 40, color: colors.green800 },
+  slogan: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, color: colors.textSub, textAlign: 'center' },
+  actions: { paddingTop: 18, paddingBottom: 16, gap: 12 },
+  google: {
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 1,
+    borderColor: colors.gray300,
+    backgroundColor: colors.raised,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 11,
+  },
+  g: { width: 20, height: 20 },
   notice: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, padding: 12, borderRadius: 12 },
   info: { backgroundColor: colors.surface, color: colors.text },
   error: { backgroundColor: colors.surface, color: colors.tomatoText, borderWidth: 1, borderColor: colors.tomatoDot },

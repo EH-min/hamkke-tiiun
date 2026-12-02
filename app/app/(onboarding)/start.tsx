@@ -6,16 +6,18 @@ import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
 import { KitCard } from '@/components/KitCard';
 import { MonthCalendar } from '@/components/MonthCalendar';
+import { TextField } from '@/components/TextField';
 import { colors, fonts } from '@/config/theme';
 import { ApiError, startCultivation } from '@/services/api';
 import { signOut } from '@/services/auth';
 import { useRefreshUser } from '@/hooks/useUser';
-import { formatDate, todayKst } from '@/services/kst';
+import { formatDate, parseDate, todayKst, toDateString } from '@/services/kst';
 import { KITS } from '@/services/kits';
 
 // S3 재배 시작 (02-ux.md, 04-api.md): 씨앗 키트 선택 + 심은 날(기본 오늘) → POST /cultivations.
 // 성공하면 서버가 users/{uid}.active_cultivation_id를 채우고, users 문서 구독이 그걸 보고 루트 레이아웃이 홈으로 보낸다.
-// TODO(docs): 종류 안내("엽채류는 약 4주 뒤 수확해요")는 키트의 expected_days가 모두 null이라 아직 보여 주지 않는다.
+// TODO(docs): 수확 시기 안내는 키트의 expected_days가 모두 null이라 엽채류 문구("약 4주 뒤")만 종류로 보여 준다. 다른 종류 문구는 기획 확인 뒤 추가한다.
+// TODO(docs): 새 시안의 "날짜 직접 입력" 화면과 02-ux.md S3 날짜 선택 설명을 맞춘다.
 // TODO(docs): 다음 재배 때도 이 화면을 쓴다(06-app.md). 그때는 제목이 "첫 재배"가 아니어야 하는지 기획 확인이 필요하다.
 const SYNC_WAIT_MS = 6000;
 
@@ -43,10 +45,11 @@ function errorMessage(error: unknown): string {
 export default function StartScreen() {
   const router = useRouter();
   const today = todayKst();
-  const [kitId, setKitId] = useState<string | null>(null);
+  const [kitId, setKitId] = useState<string | null>(KITS[0]?.kit_id ?? null); // Figma: 첫 키트가 선택된 상태로 시작
   const [plantedAt, setPlantedAt] = useState(today);
-  const [pickingDate, setPickingDate] = useState(false);
+  const [mode, setMode] = useState<'kit' | 'calendar' | 'manual'>('kit');
   const [draftDate, setDraftDate] = useState(today);
+  const [ymd, setYmd] = useState({ y: '', m: '', d: '' });
   const refreshUser = useRefreshUser();
   const [saving, setSaving] = useState(false);
   const locked = saving; // 요청을 보낸 뒤에는 화면의 선택과 서버에 저장되는 값이 달라지지 않게 잠근다
@@ -56,15 +59,15 @@ export default function StartScreen() {
   const [waitingSync, setWaitingSync] = useState(false);
   const [checking, setChecking] = useState(false);
 
-  // 날짜 화면에서는 기기 뒤로 가기가 이 화면을 나가지 않고 키트 선택으로 돌아간다.
+  // 날짜 화면에서는 기기 뒤로 가기가 이 화면을 나가지 않고 한 단계 앞으로(직접 입력 → 달력 → 키트 선택) 돌아간다.
   useEffect(() => {
-    if (!pickingDate) return;
+    if (mode === 'kit') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setPickingDate(false);
+      setMode(mode === 'manual' ? 'calendar' : 'kit');
       return true;
     });
     return () => sub.remove();
-  }, [pickingDate]);
+  }, [mode]);
 
   // 201 이후 화면은 users 문서 구독이 active_cultivation_id를 보고 넘긴다. 늦어지면 안내와 [다시 확인]을 보여 준다.
   useEffect(() => {
@@ -102,25 +105,35 @@ export default function StartScreen() {
     }
   }
 
-  if (pickingDate) {
+  if (mode === 'calendar') {
+    const { month, day } = parseDate(draftDate);
     return (
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <AppBar title="심은 날" variant="detail" onBack={() => setPickingDate(false)} />
-        <ScrollView contentContainerStyle={styles.content}>
+        <AppBar title="심은 날" variant="detail" onBack={() => setMode('kit')} />
+        <ScrollView contentContainerStyle={[styles.content, { gap: 18 }]}>
           <View style={styles.intro}>
-            <Text style={styles.title}>심은 날을 선택해요</Text>
-            <Text style={styles.subtitle}>씨앗 키트를 심었던 날짜를 골라 주세요.</Text>
+            <Text style={styles.titleSmall}>언제 심었나요?</Text>
+            <Text style={styles.subtitle}>오늘 또는 이전 날짜를 선택해 주세요.</Text>
           </View>
-          <View style={styles.calendar}>
-            <MonthCalendar selected={draftDate} maxDate={today} onSelect={setDraftDate} />
-          </View>
+          <MonthCalendar selected={draftDate} maxDate={today} onSelect={setDraftDate} />
+          <Pressable
+            onPress={() => {
+              const p = parseDate(draftDate);
+              setYmd({ y: String(p.year), m: String(p.month), d: String(p.day) });
+              setMode('manual');
+            }}
+            accessibilityRole="button"
+            style={styles.textButton}
+          >
+            <Text style={styles.textButtonLabel}>날짜 직접 입력</Text>
+          </Pressable>
         </ScrollView>
         <View style={styles.footer}>
           <Button
-            label="날짜 선택"
+            label={`${month}월 ${day}일로 선택`}
             onPress={() => {
               setPlantedAt(draftDate);
-              setPickingDate(false);
+              setMode('kit');
             }}
           />
         </View>
@@ -128,44 +141,93 @@ export default function StartScreen() {
     );
   }
 
+  if (mode === 'manual') {
+    const date = toDateString(Number(ymd.y), Number(ymd.m), Number(ymd.d));
+    const p = parseDate(date);
+    // 달력에 없는 날(2월 30일 등)과 오늘 이후는 고를 수 없다.
+    const valid = ymd.y.length === 4 && p.year === Number(ymd.y) && p.month === Number(ymd.m) && p.day === Number(ymd.d) &&
+      new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDate() === p.day && date <= today;
+    const complete = ymd.y.length === 4 && ymd.m.length > 0 && ymd.d.length > 0;
+    const field = (label: string, key: 'y' | 'm' | 'd', max: number, width: number) => (
+      <View style={{ width }}>
+        <TextField
+          label={label}
+          value={ymd[key]}
+          onChangeText={(t) => setYmd((v) => ({ ...v, [key]: t.replace(/[^0-9]/g, '').slice(0, max) }))}
+          keyboardType="number-pad"
+          maxLength={max}
+        />
+      </View>
+    );
+    return (
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <AppBar title="심은 날" variant="detail" onBack={() => setMode('calendar')} />
+        <ScrollView contentContainerStyle={[styles.content, { gap: 14 }]} keyboardShouldPersistTaps="handled">
+          <Text style={styles.titleSmall}>심은 날을 직접 입력해요</Text>
+          <Text style={styles.subtitle}>연도, 월, 일을 숫자로 입력해 주세요.</Text>
+          <View style={styles.ymd}>
+            {field('연도', 'y', 4, 96)}
+            {field('월', 'm', 2, 96)}
+            {field('일', 'd', 2, 96)}
+          </View>
+          {complete && !valid && (
+            <Text style={styles.error} accessibilityRole="alert">
+              오늘까지의 날짜를 입력해 주세요.
+            </Text>
+          )}
+        </ScrollView>
+        <View style={styles.footer}>
+          <Button
+            label="입력한 날짜로 선택"
+            disabled={!valid}
+            onPress={() => {
+              setPlantedAt(date);
+              setMode('kit');
+            }}
+          />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const kit = KITS.find((k) => k.kit_id === kitId);
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       {/* 첫 재배라면 돌아갈 화면이 없어 로그인(S1)으로 나가고(로그아웃), 홈에서 새 재배를 시작할 때는 이전 화면으로 돌아간다. */}
-      <AppBar title="재배 시작" variant="detail" onBack={() => (router.canGoBack() ? router.back() : signOut())} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <AppBar variant="detail" step={3} onBack={() => (router.canGoBack() ? router.back() : signOut())} />
+      <ScrollView contentContainerStyle={[styles.content, { gap: 24 }]}>
         <View style={styles.intro}>
           <Text style={styles.title}>첫 재배를 시작해요</Text>
           <Text style={styles.subtitle}>씨앗 키트와 심은 날을 선택해 주세요.</Text>
         </View>
 
-        <Text style={styles.label}>씨앗 키트</Text>
-        <View style={styles.kits} accessibilityRole="radiogroup">
-          {KITS.map((kit) => (
-            <KitCard
-              key={kit.kit_id}
-              kit={kit}
-              selected={kitId === kit.kit_id}
-              onPress={() => setKitId(kit.kit_id)}
-              disabled={locked}
-            />
-          ))}
+        <View style={styles.section}>
+          <Text style={styles.label}>심은 날</Text>
+          <Pressable
+            onPress={() => {
+              setDraftDate(plantedAt);
+              setMode('calendar');
+            }}
+            disabled={locked}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: locked }}
+            accessibilityLabel={`심은 날 ${formatDate(plantedAt)}, 눌러서 바꾸기`}
+            style={styles.dateRow}
+          >
+            <Text style={styles.dateText}>{formatDate(plantedAt)}</Text>
+            <Text style={styles.chevron}>›</Text>
+          </Pressable>
         </View>
 
-        <Text style={[styles.label, styles.dateLabel]}>심은 날</Text>
-        <Pressable
-          onPress={() => {
-            setDraftDate(plantedAt);
-            setPickingDate(true);
-          }}
-          disabled={locked}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: locked }}
-          accessibilityLabel={`심은 날 ${formatDate(plantedAt)}, 눌러서 바꾸기`}
-          style={styles.dateRow}
-        >
-          <Text style={styles.dateText}>{formatDate(plantedAt)}</Text>
-          <Text style={styles.chevron}>›</Text>
-        </Pressable>
+        <View style={styles.section}>
+          <Text style={styles.label}>씨앗 키트 {KITS.length}개</Text>
+          <View style={styles.kits} accessibilityRole="radiogroup">
+            {KITS.map((k) => (
+              <KitCard key={k.kit_id} kit={k} selected={kitId === k.kit_id} onPress={() => setKitId(k.kit_id)} disabled={locked} />
+            ))}
+          </View>
+          {kit?.plant_type === 'leafy' && <Text style={styles.helper}>엽채류는 약 4주 뒤 수확해요.</Text>}
+        </View>
       </ScrollView>
 
       <View style={styles.footer}>
@@ -190,30 +252,33 @@ export default function StartScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingHorizontal: 24, paddingTop: 15, paddingBottom: 24 },
+  safe: { flex: 1, backgroundColor: colors.raised },
+  content: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24 },
   intro: { gap: 8 },
-  title: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 38, color: colors.text },
-  subtitle: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: colors.textSub },
-  label: { marginTop: 24, marginBottom: 5, fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: colors.text },
-  dateLabel: { marginTop: 35 },
-  kits: { gap: 12 },
-  calendar: { marginTop: 28 },
+  title: { fontFamily: fonts.bold, fontSize: 31, lineHeight: 38, color: colors.text },
+  titleSmall: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 35, color: colors.text },
+  subtitle: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.textSub },
+  section: { gap: 7 },
+  label: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22, color: colors.text },
+  kits: { gap: 8 },
+  helper: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.textSub },
   dateRow: {
-    height: 56,
-    borderRadius: 20,
+    height: 52,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.raised,
-    paddingLeft: 13,
-    paddingRight: 17,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  dateText: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, color: colors.text },
-  chevron: { fontFamily: fonts.semibold, fontSize: 22, lineHeight: 30, color: colors.green800 },
-  footer: { paddingHorizontal: 24, paddingBottom: 16, gap: 14 },
+  dateText: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22, color: colors.text },
+  chevron: { fontFamily: fonts.semibold, fontSize: 22, lineHeight: 32, color: colors.green800 },
+  textButton: { height: 48, alignItems: 'center', justifyContent: 'center' },
+  textButtonLabel: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22, color: colors.green800 },
+  ymd: { flexDirection: 'row', gap: 12 },
+  footer: { paddingHorizontal: 24, paddingTop: 10, paddingBottom: 10, gap: 14 },
   notice: {
     fontFamily: fonts.regular,
     fontSize: 13,
