@@ -7,8 +7,9 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import id_token
 
-from app.models import AnalyzeRecordTask
+from app.models import AnalyzeRecordTask, BuildAlbumTask
 from app.services.analysis import RetryableAnalysisError, process_analysis_job
+from app.services.albums import RetryableAlbumError, process_album_job
 
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -60,5 +61,21 @@ async def analyze_record_task(
         raise HTTPException(
             status_code=500,
             detail={"code": "ANALYSIS_RETRYABLE", "message": "Record analysis will be retried."},
+        ) from None
+    return Response(status_code=status.HTTP_200_OK)
+
+
+@router.post("/build-album", status_code=status.HTTP_200_OK)
+async def build_album_task(
+    task: BuildAlbumTask,
+    _caller: Annotated[None, Depends(require_task_caller)],
+    retry_count: Annotated[int, Header(alias="X-CloudTasks-TaskRetryCount")] = 0,
+) -> Response:
+    try:
+        await asyncio.to_thread(process_album_job, task.model_dump(), retry_count)
+    except RetryableAlbumError:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "ALBUM_RETRYABLE", "message": "Album generation will be retried."},
         ) from None
     return Response(status_code=status.HTTP_200_OK)

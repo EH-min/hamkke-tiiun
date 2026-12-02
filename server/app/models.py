@@ -226,6 +226,9 @@ class AlbumChapter(_Model):
 
 class AlbumDoc(_Model):
     status: Literal["building", "done", "failed"]
+    build_id: str
+    dispatch_status: Omittable[Literal["pending", "dispatched"]] = None
+    dispatch_lease_until: Omittable[AwareDatetime] = None
     cover_child: Omittable[AlbumCover] = None
     cover_plant: Omittable[AlbumCover] = None
     plant_sequence: Omittable[list[str]] = None
@@ -280,6 +283,7 @@ class AnalyzeRecordTask(_Model):
 class BuildAlbumTask(_Model):
     uid: str
     cultivation_id: str
+    build_id: str
 
 
 class EmptyRequest(_Model):

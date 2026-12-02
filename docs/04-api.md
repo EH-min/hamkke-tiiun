@@ -12,13 +12,13 @@
 | 메서드 · 경로 | 요청 | 응답 | 규칙 |
 |---|---|---|---|
 | `POST /cultivations` | `{ kit_id, planted_at }` | `201 { cultivation_id }` | 키트는 로드맵 템플릿에 등록된 `kit_id`만 허용. 진행 중인 재배가 있으면 `409 ACTIVE_EXISTS`. 사용자 문서가 없으면 `404 USER_NOT_FOUND`. `users/{uid}.active_cultivation_id` 설정 |
-| `POST /cultivations/{cid}/complete` | `{}` | `202` | 이미 `done`이고 앨범이 `failed`면 앨범만 `building`으로 되돌려 `build-album`을 다시 등록(다시 만들기). 앨범이 `building`·`done`이면 아무것도 안 하고 `202`. 처음이면 `status=done`, `harvested_at`, 앨범 문서 `building` 생성, `build-album` 작업 등록, `active_cultivation_id` 비움 |
+| `POST /cultivations/{cid}/complete` | `{}` | `202` (본문 없음) | 처음이면 `status=done`, KST `harvested_at`, 앨범 문서 `building` 생성, 새 `build_id`와 5분 dispatch lease 저장, 일치하는 `active_cultivation_id` 비움. 작업 등록 성공 시 `dispatch_status=dispatched`로 갱신한다. `building` 상태의 유효한 pending/dispatched lease가 있으면 no-op. 등록 실패는 pending으로 되돌리고 lease를 비워 재호출을 허용한다. lease 만료·failed·앨범 누락이면 새 `build_id`로 다시 등록한다. 오래된 build 작업은 새 build ID에 저장할 수 없다. 없는 재배는 `404 CULTIVATION_NOT_FOUND`, 잘못된 상태는 `409 INVALID_STATE`, 작업 등록 실패는 `503 TASK_ENQUEUE_FAILED` |
 | `POST /records` | `{ record_id, record_date?, photos: [{ photo_id, path }] }` | `202 { record_id }` | Requires `users/{uid}.consent_at`; otherwise `403 CONSENT_REQUIRED`. Existing IDs are handled before Storage object validation: an analyzing record resumes its existing task after pending photo cleanup; a deleting record returns `409 RECORD_DELETING`; any other existing record returns `202`. New records validate 1-5 uploaded JPEG/PNG objects, active cultivation, and KST record date before creating an analyzing document with a fresh `record_instance_id`; the server stores each object's Storage generation for safe cleanup. |
 | `PATCH /records/{rid}` | `{ final_text, cover_index, step? }` | `200` (empty body) | Accepts `draft`, `failed`, and `saved`. `cover_index` indexes usable photos; `step` sets `stage_source=parent` and is forbidden for free records. The transaction requires the initially read record incarnation, analysis run, and cultivation to still match. Legacy records without an incarnation return `409 RECORD_CHANGED`. It then saves the record and generation-qualified unusable-photo cleanup refs before Storage deletion. Cleanup failures return `503 PHOTO_CLEANUP_FAILED`; retries process pending refs. Recalculate saved roadmap progress; do not rebuild an existing album. |
 | `POST /records/{rid}/retry` | `{ expected_run, photos? }` | `202` | Accepts `failed`, `needs_retake`, or stale `analyzing`. A request for an already accepted run returns `202` before replacement upload validation; the transaction rechecks the run and record incarnation before changing data. When replacing photos, commits generation-qualified old objects to `photo_cleanup_pending` with the new run, rejects reuse of a generation still pending cleanup, then cleans before dispatch. Stale `free`/`redraft` runs keep their operation mode and stored analysis; failed redrafts cannot replace photos. |
 | `POST /records/{rid}/free` | `{ expected_run }` | `202` | `needs_retake` + `retake_reason=IRRELEVANT`에서만. `kind=free`, `mode=free` |
 | `POST /records/{rid}/redraft` | `{ expected_run }` | `202` | roadmap/free `draft`이고 `redraft_count<3`일 때만. `mode=redraft`; 기록 종류에 맞춰 필드를 저장 |
-| `DELETE /records/{rid}` | ? | `204` | Claims deletion in Firestore first, which blocks saves, retries, and worker writes; `delete_claim` serializes concurrent DELETE calls and the final transaction verifies the same record incarnation. It deletes only the exact photo generations referenced by the record, then deletes the record and recalculates cultivation progress in one transaction. Claims expire after five minutes, so a later DELETE can recover an interrupted or unfinalized operation. |
+| `DELETE /records/{rid}` | ? | `204` | Claims deletion in Firestore first, which blocks saves, retries, and worker writes; `delete_claim` serializes concurrent DELETE calls and the final transaction verifies the same record incarnation. It deletes only the exact photo generations referenced by the record, then deletes the record and recalculates cultivation progress in one transaction. Claims expire after five minutes, so a later DELETE can recover an interrupted or unfinalized operation. If the cultivation album exists, deletion invalidates its build and clears derived chapters/covers; call completion again to rebuild it. |
 | `DELETE /me` | — | `202` | 사진·기록·재배·앨범·사용자 문서 삭제, Firebase 계정 삭제 |
 
 ## 요청 예시 (첫 흐름)
@@ -113,7 +113,7 @@
 | 경로 | 요청 | 호출자 | 하는 일 |
 |---|---|---|---|
 | `POST /tasks/analyze-record` | `{ uid, record_id, record_instance_id, mode, run }` | Cloud Tasks | 일기 그래프 실행 (`05-agent.md`) |
-| `POST /tasks/build-album` | `{ uid, cultivation_id }` | Cloud Tasks | 앨범 그래프 실행 |
+| `POST /tasks/build-album` | `{ uid, cultivation_id, build_id }` | Cloud Tasks | 현재 `build_id`의 `building` 앨범만 처리·저장. named task로 중복 등록을 막고 오래된 작업 결과는 폐기 |
 | `POST /tasks/daily-push` | `{}` | Cloud Scheduler 19:00 KST | 가이드 푸시 (Expo Push API) |
 | `POST /tasks/cleanup` | `{}` | Cloud Scheduler 03:00 KST | (여유 되면) 저장 안 된 7일 지난 기록 삭제 |
 
@@ -129,6 +129,8 @@ async def enqueue(task: str, payload: dict, name: str | None = None):
 ```
 
 기록 분석은 로컬(`LOCAL=true`)에서 LangGraph 워커를 백그라운드로 실행한다. 실제 분석을 끄고 예시 결과를 쓰려면 로컬에서만 `LOCAL_FAKE_ANALYSIS=true`로 설정한다. 배포 환경(`LOCAL=false`)은 Cloud Tasks의 `analyze` 큐에 작업을 등록하며, Cloud Run의 `/tasks/analyze-record`는 OIDC 토큰의 발급 서비스 계정과 audience를 확인한다. Cloud Tasks 재시도 횟수를 분석 워커에 전달하고, 마지막 실패는 `failed`로 저장한다. 분석 등록 실패는 `503 TASK_ENQUEUE_FAILED`; 동일 회차 작업이 이미 있으면 성공으로 취급한다.
+
+앨범 생성은 로컬에서 같은 백그라운드 실행 경로를, 배포 환경에서 별도 `album` 큐(`TASKS_ALBUM_QUEUE`)를 사용한다. 작업 이름은 `album-{build_id}`다. 마지막 재시도 실패나 처리할 저장 기록이 없는 경우 현재 build만 `failed`로 바꾼다. 완료 API는 5분 dispatch lease가 만료되면 새 build ID로 재등록하며, 기존 worker의 쓰기는 세대 검사에서 거부한다.
 
 ## 같은 작업이 두 번 와도 안전하게 (분석 회차)
 

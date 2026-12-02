@@ -62,6 +62,28 @@ def _unique_photo_refs(items: list[dict[str, str] | str]) -> list[dict[str, str]
     return result
 
 
+def _invalidate_album_in_transaction(
+    transaction: Any, user_ref: Any, cultivation_id: str | None
+) -> None:
+    if not cultivation_id:
+        return
+    album_ref = user_ref.collection("albums").document(cultivation_id)
+    snapshot = album_ref.get(transaction=transaction)
+    if not snapshot.exists:
+        return
+    transaction.update(album_ref, {
+        "status": "failed",
+        "build_id": uuid4().hex,
+        "dispatch_status": firestore.DELETE_FIELD,
+        "dispatch_lease_until": firestore.DELETE_FIELD,
+        "chapters": [],
+        "cover_child": firestore.DELETE_FIELD,
+        "cover_plant": firestore.DELETE_FIELD,
+        "plant_sequence": firestore.DELETE_FIELD,
+        "done_at": firestore.DELETE_FIELD,
+    })
+
+
 def _require_consent(uid: str) -> None:
     user_ref = get_firestore_client().collection("users").document(uid)
     snapshot = user_ref.get()
@@ -842,6 +864,10 @@ def delete_record(
             raise _error("PHOTO_CLEANUP_IN_PROGRESS", "Photo cleanup is in progress. Retry shortly.", 409)
         if _claim_is_active(record, "delete_claim", now):
             raise _error("RECORD_DELETE_IN_PROGRESS", "Record deletion is in progress.", 409)
+        if record.get("status") == "saved":
+            _invalidate_album_in_transaction(
+                transaction, user_ref, record.get("cultivation_id")
+            )
         transaction.update(
             record_ref,
             {
@@ -915,6 +941,10 @@ def delete_record(
             ]
             progress = calculate_cultivation_progress(cultivation, remaining_records)
 
+        if current.get("status") == "saved":
+            _invalidate_album_in_transaction(
+                transaction, user_ref, str(cultivation_id) if cultivation_id else None
+            )
         transaction.delete(record_ref)
         if progress is not None:
             transaction.update(cultivation_ref, progress)
