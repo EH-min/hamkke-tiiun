@@ -80,12 +80,15 @@ def inspect_image(image_bytes: bytes) -> tuple[float, float]:
 def sanitize_image(image_bytes: bytes, path: str) -> bytes:
     image_format = "PNG" if path.lower().endswith(".png") else "JPEG"
     with Image.open(io.BytesIO(image_bytes)) as source:
-        image = ImageOps.exif_transpose(source).copy()
-    image.info.pop("icc_profile", None)
-    if image_format == "JPEG" and image.mode not in {"RGB", "L"}:
-        image = image.convert("RGB")
+        image = ImageOps.exif_transpose(source)
+        if image.mode == "P":
+            image = image.convert("RGBA" if image_format == "PNG" else "RGB")
+        elif image_format == "JPEG" and image.mode not in {"RGB", "L"}:
+            image = image.convert("RGB")
+        # 픽셀 배열로 새 이미지를 만들어 EXIF·PNG 텍스트 청크·ICC 프로필 등 메타데이터를 남기지 않는다.
+        clean = Image.fromarray(np.asarray(image))
     output = io.BytesIO()
-    image.save(output, format=image_format)
+    clean.save(output, format=image_format)
     return output.getvalue()
 
 
