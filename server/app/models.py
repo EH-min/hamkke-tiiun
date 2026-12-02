@@ -27,7 +27,7 @@ ChildEmotion = Literal["joy", "surprise", "neutral", "unknown"]
 PlantType = Literal["leafy", "herb", "flower", "fruiting"]
 Tone = Literal["parent", "child"]
 StageSource = Literal["ai", "parent", "date"]
-ErrorCode = Literal["AI_BLOCKED", "AI_ERROR", "TIMEOUT", "INTERNAL"]
+ErrorCode = Literal["AI_BLOCKED", "AI_ERROR", "TIMEOUT", "INTERNAL", "CONSENT_REQUIRED"]
 ChangeKind = Literal["sprouted", "more_leaves", "grew", "flowered", "similar"]
 CareSign = Literal["brown_tips", "yellowing", "drooping", "white_spots"]
 
@@ -117,6 +117,7 @@ class UploadedPhoto(_Model):
 
 class Photo(UploadedPhoto):
     index: int
+    generation: Omittable[str] = None
     usable: Omittable[bool] = None
     reason: Omittable[RetakeReason] = None
     relevant: Omittable[bool] = None
@@ -153,11 +154,19 @@ class CareNote(_Model):
 
 class RecordDoc(_Model):
     cultivation_id: str
+    record_instance_id: Omittable[str] = None
     kind: RecordKind
     record_date: KstDate
     status: RecordStatus
+    analysis_mode: Omittable[Literal["full", "free", "redraft"]] = None
+    delete_pending: bool = False
+    delete_claim: Omittable[str] = None
     progress: Omittable[Progress] = None
     photos: list[Photo] = Field(min_length=1, max_length=5)
+    photo_cleanup_pending: Omittable[list[dict[str, str]]] = None
+    photo_cleanup_claim: Omittable[str] = None
+    photo_cleanup_claim_until: Omittable[AwareDatetime] = None
+    delete_claim_until: Omittable[AwareDatetime] = None
     cover_index: Omittable[int] = None
     draft_text: Omittable[str] = None
     final_text: Omittable[str] = None
@@ -238,10 +247,9 @@ UploadBatch = Annotated[list[UploadedPhoto], Field(min_length=1, max_length=5)]
 
 
 class CreateRecordRequest(_Model):
-    record_id: str
+    record_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
     record_date: Omittable[KstDate] = None
     photos: UploadBatch
-
 
 class CreateRecordResponse(_Model):
     record_id: str
@@ -249,7 +257,7 @@ class CreateRecordResponse(_Model):
 
 class SaveRecordRequest(_Model):
     final_text: str
-    cover_index: int
+    cover_index: int = Field(ge=0)
     step: Omittable[RoadmapStep] = None
 
 
@@ -264,6 +272,7 @@ class RetryRecordRequest(AnalysisRunRequest):
 class AnalyzeRecordTask(_Model):
     uid: str
     record_id: str
+    record_instance_id: str
     mode: Literal["full", "free", "redraft"]
     run: AnalysisRun
 

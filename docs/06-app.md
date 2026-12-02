@@ -65,7 +65,7 @@ S2 저장 시 `child_name`과 `call_name`을 함께 저장하고, 화면에 "하
 ## 업로드 순서 (`services/upload.ts`)
 
 1. `rid = doc(collection(db, 'users', uid, 'records')).id` (문서는 만들지 않음)
-2. 사진마다 축소·다시 저장 → `photo_id` 무작위 생성 → `users/{uid}/records/{rid}/{photo_id}.jpg` 업로드. **2~3장씩 동시에** 올린다 (한 장씩은 느리고, 5장 한꺼번에는 약한 네트워크에서 실패가 는다)
+2. 사진마다 축소·다시 저장 → `photo_id` 무작위 생성 → JPEG 출력은 `users/{uid}/records/{rid}/{photo_id}.jpg`, PNG 출력은 `.png` 경로로 업로드한다. 파일 확장자와 `contentType`을 일치시킨다. **2~3장씩 동시에** 올린다 (한 장씩은 느리고, 5장 한꺼번에는 약한 네트워크에서 실패가 는다)
 3. `POST /records { record_id: rid, record_date, photos }` (올라간 사진만)
 4. `router.replace('/record/' + rid)` → S7이 `useRecord(rid)`로 구독
 
