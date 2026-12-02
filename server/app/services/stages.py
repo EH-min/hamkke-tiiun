@@ -20,7 +20,8 @@ def calculate_cultivation_progress(
         if record.get("status") != "saved" or record.get("kind", "roadmap") != "roadmap":
             continue
         step = record.get("step") or STAGE_TO_STEP.get(record.get("stage"))
-        if step not in STEP_ORDER:
+        # wait(② 싹 기다리기)는 기간 기반 표시 단계라 달성일·current_step에 넣지 않는다 (05-agent.md).
+        if step == "wait" or step not in STEP_ORDER:
             continue
         record_date = str(record.get("record_date", ""))[:10]
         if record_date and (step not in step_dates or record_date < step_dates[step]):
