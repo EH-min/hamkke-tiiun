@@ -78,7 +78,7 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 
 ## 앨범 그래프 (`server/agent/album_graph.py`)
 
-1. `collect_records`: 저장된 기록을 단계별로. 기록 없는 단계는 빼고, `free` 기록은 수확 전이면 그 날짜에 해당하는 단계 챕터에, 수확 이후면 `extra`(번외 페이지)
+1. `collect_records`: 저장된 기록을 단계별로. 챕터마다 `first_date`·`last_date`(그 챕터 기록의 가장 이른·늦은 `record_date`)를 함께 저장. 기록 없는 단계는 빼고, `free` 기록은 수확 전이면 그 날짜에 해당하는 단계 챕터에, 수확 이후면 `extra`(번외 페이지)
 2. `pick_photos` (코드): 아이 보기 = 식물만 나온 사진 제외, 표정 + 선명도 최고 / 식물 보기 = 클로즈업 중 선명도 최고 / `plant_sequence` = 클로즈업 날짜순 (표지 효과용, 식물 보기 화면을 빼도 유지)
 3. `write_chapters` (Gemini): 프로필 변경 전 이름이 남을 수 있는 저장 일기 텍스트는 보내지 않는다. 구조화된 단계 정보와 사진만 사용한다.
 4. `make_cover`: 아이 = 첫날·마지막 날 아이 사진 / 식물 = 첫·마지막 클로즈업

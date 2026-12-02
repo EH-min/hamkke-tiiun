@@ -178,10 +178,18 @@ class AlbumCover(_Model):
 class AlbumChapter(_Model):
     step: RoadmapStep | Literal["extra"]
     record_ids: list[str]
+    first_date: KstDate
+    last_date: KstDate
     child_photo: Omittable[str] = None
     child_text: Omittable[str] = None
     plant_photo: Omittable[str] = None
     plant_text: Omittable[str] = None
+
+    @model_validator(mode="after")
+    def _validate_dates(self) -> Self:
+        if self.first_date > self.last_date:
+            raise ValueError("first_date must not be after last_date")
+        return self
 
 
 class AlbumDoc(_Model):
