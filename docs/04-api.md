@@ -12,7 +12,7 @@
 | 메서드 · 경로 | 요청 | 응답 | 규칙 |
 |---|---|---|---|
 | `POST /cultivations` | `{ kit_id, planted_at }` | `201 { cultivation_id }` | 키트는 로드맵 템플릿에 등록된 `kit_id`만 허용. 진행 중인 재배가 있으면 `409 ACTIVE_EXISTS`. 사용자 문서가 없으면 `404 USER_NOT_FOUND`. `users/{uid}.active_cultivation_id` 설정 |
-| `POST /cultivations/{cid}/complete` | `{}` | `202` | 이미 `done`이고 앨범이 `failed`면 앨범만 `building`으로 되돌려 `build-album`을 다시 등록(다시 만들기). 앨범이 `building`·`done`이면 아무것도 안 하고 `202`. 처음이면 `status=done`, `harvested_at`, 앨범 문서 `building` 생성, `build-album` 작업 등록, `active_cultivation_id` 비움 |
+| `POST /cultivations/{cid}/complete` | `{}` | `202` (본문 없음) | 처음이면 `status=done`, KST `harvested_at`, 앨범 문서 `building` 생성, `build-album` 작업 등록, 일치하는 `active_cultivation_id` 비움. 이미 `done`이고 앨범이 `failed` 또는 없는 경우 앨범 생성을 다시 등록한다. 앨범이 `building`·`done`이면 아무것도 하지 않고 `202`. 없는 재배는 `404 CULTIVATION_NOT_FOUND`, 잘못된 상태는 `409 INVALID_STATE`, 작업 등록 실패는 `503 TASK_ENQUEUE_FAILED` |
 | `POST /records` | `{ record_id, record_date?, photos: [{ photo_id, path }] }` | `202 { record_id }` | Requires `users/{uid}.consent_at`; otherwise `403 CONSENT_REQUIRED`. Existing IDs are handled before Storage object validation: an analyzing record resumes its existing task after pending photo cleanup; a deleting record returns `409 RECORD_DELETING`; any other existing record returns `202`. New records validate 1-5 uploaded JPEG/PNG objects, active cultivation, and KST record date before creating an analyzing document with a fresh `record_instance_id`; the server stores each object's Storage generation for safe cleanup. |
 | `PATCH /records/{rid}` | `{ final_text, cover_index, step? }` | `200` (empty body) | Accepts `draft`, `failed`, and `saved`. `cover_index` indexes usable photos; `step` sets `stage_source=parent` and is forbidden for free records. The transaction requires the initially read record incarnation, analysis run, and cultivation to still match. Legacy records without an incarnation return `409 RECORD_CHANGED`. It then saves the record and generation-qualified unusable-photo cleanup refs before Storage deletion. Cleanup failures return `503 PHOTO_CLEANUP_FAILED`; retries process pending refs. Recalculate saved roadmap progress; do not rebuild an existing album. |
 | `POST /records/{rid}/retry` | `{ expected_run, photos? }` | `202` | Accepts `failed`, `needs_retake`, or stale `analyzing`. A request for an already accepted run returns `202` before replacement upload validation; the transaction rechecks the run and record incarnation before changing data. When replacing photos, commits generation-qualified old objects to `photo_cleanup_pending` with the new run, rejects reuse of a generation still pending cleanup, then cleans before dispatch. Stale `free`/`redraft` runs keep their operation mode and stored analysis; failed redrafts cannot replace photos. |
@@ -113,7 +113,7 @@
 | 경로 | 요청 | 호출자 | 하는 일 |
 |---|---|---|---|
 | `POST /tasks/analyze-record` | `{ uid, record_id, record_instance_id, mode, run }` | Cloud Tasks | 일기 그래프 실행 (`05-agent.md`) |
-| `POST /tasks/build-album` | `{ uid, cultivation_id }` | Cloud Tasks | 앨범 그래프 실행 |
+| `POST /tasks/build-album` | `{ uid, cultivation_id }` | Cloud Tasks | `building` 앨범만 처리하고 완료 저장 시에도 상태를 다시 확인. 작업 이름을 지정하지 않는 단일 앨범 작업 |
 | `POST /tasks/daily-push` | `{}` | Cloud Scheduler 19:00 KST | 가이드 푸시 (Expo Push API) |
 | `POST /tasks/cleanup` | `{}` | Cloud Scheduler 03:00 KST | (여유 되면) 저장 안 된 7일 지난 기록 삭제 |
 
@@ -129,6 +129,8 @@ async def enqueue(task: str, payload: dict, name: str | None = None):
 ```
 
 기록 분석은 로컬(`LOCAL=true`)에서 LangGraph 워커를 백그라운드로 실행한다. 실제 분석을 끄고 예시 결과를 쓰려면 로컬에서만 `LOCAL_FAKE_ANALYSIS=true`로 설정한다. 배포 환경(`LOCAL=false`)은 Cloud Tasks의 `analyze` 큐에 작업을 등록하며, Cloud Run의 `/tasks/analyze-record`는 OIDC 토큰의 발급 서비스 계정과 audience를 확인한다. Cloud Tasks 재시도 횟수를 분석 워커에 전달하고, 마지막 실패는 `failed`로 저장한다. 분석 등록 실패는 `503 TASK_ENQUEUE_FAILED`; 동일 회차 작업이 이미 있으면 성공으로 취급한다.
+
+앨범 생성도 로컬에서는 같은 백그라운드 실행 경로를, 배포 환경에서는 `analyze` 큐를 사용한다. `build-album` 작업은 고정 이름을 지정하지 않으며, 마지막 재시도 실패나 처리할 저장 기록이 없는 경우 앨범 상태를 `failed`로 바꾼다. `POST /cultivations/{cid}/complete`를 다시 호출하면 실패했거나 누락된 앨범 작업을 다시 등록한다.
 
 ## 같은 작업이 두 번 와도 안전하게 (분석 회차)
 

@@ -41,7 +41,7 @@ def _track_local_task(task: asyncio.Task[None], record_id: str) -> None:
         error = done.exception()
         if error is not None:
             logger.error(
-                "Local record analysis failed for record %s (%s)",
+                "Local background task failed for %s (%s)",
                 record_id,
                 type(error).__name__,
             )
@@ -50,17 +50,15 @@ def _track_local_task(task: asyncio.Task[None], record_id: str) -> None:
 
 
 def _create_cloud_task(
-    payload: dict[str, object], name: str, project: str, location: str,
-    queue: str, service_account: str, worker_url: str,
+    payload: dict[str, object], name: str | None, endpoint: str,
+    project: str, location: str, queue: str, service_account: str, worker_url: str,
 ) -> None:
     client = _get_cloud_tasks_client()
     parent = client.queue_path(project, location, queue)
-    task_name = client.task_path(project, location, queue, name)
     task = {
-        "name": task_name,
         "http_request": {
             "http_method": tasks_v2.HttpMethod.POST,
-            "url": f"{worker_url}/tasks/analyze-record",
+            "url": f"{worker_url}{endpoint}",
             "headers": {"Content-Type": "application/json"},
             "body": json.dumps(payload).encode("utf-8"),
             "oidc_token": {
@@ -69,7 +67,33 @@ def _create_cloud_task(
             },
         },
     }
+    if name is not None:
+        task["name"] = client.task_path(project, location, queue, name)
     client.create_task(request={"parent": parent, "task": task})
+
+
+async def _enqueue_cloud_task(
+    payload: dict[str, object], *, name: str | None, endpoint: str
+) -> None:
+    project = get_setting("GCP_PROJECT") or get_setting("GOOGLE_CLOUD_PROJECT")
+    location = get_setting("GCP_REGION", default="asia-northeast3")
+    queue = get_setting("TASKS_QUEUE", default="analyze")
+    service_account = get_setting("TASKS_SA_EMAIL")
+    worker_url = get_setting("WORKER_URL").rstrip("/")
+    if not all((project, location, queue, service_account, worker_url)):
+        raise RuntimeError("Cloud Tasks configuration is incomplete")
+
+    await asyncio.to_thread(
+        _create_cloud_task,
+        payload,
+        name,
+        endpoint,
+        project,
+        location,
+        queue,
+        service_account,
+        worker_url,
+    )
 
 
 async def enqueue_analyze_record(payload: dict[str, object], *, name: str) -> None:
@@ -85,24 +109,18 @@ async def enqueue_analyze_record(payload: dict[str, object], *, name: str) -> No
         _track_local_task(task, str(payload.get("record_id", "unknown")))
         return
 
-    project = get_setting("GCP_PROJECT") or get_setting("GOOGLE_CLOUD_PROJECT")
-    location = get_setting("GCP_REGION", default="asia-northeast3")
-    queue = get_setting("TASKS_QUEUE", default="analyze")
-    service_account = get_setting("TASKS_SA_EMAIL")
-    worker_url = get_setting("WORKER_URL").rstrip("/")
-    if not all((project, location, queue, service_account, worker_url)):
-        raise RuntimeError("Cloud Tasks configuration is incomplete")
-
     try:
-        await asyncio.to_thread(
-            _create_cloud_task,
-            payload,
-            name,
-            project,
-            location,
-            queue,
-            service_account,
-            worker_url,
-        )
+        await _enqueue_cloud_task(payload, name=name, endpoint="/tasks/analyze-record")
     except AlreadyExists:
         return
+
+
+async def enqueue_build_album(payload: dict[str, object]) -> None:
+    if is_local():
+        from app.services.albums import run_local_album
+
+        task = asyncio.create_task(run_local_album(payload))
+        _track_local_task(task, str(payload.get("cultivation_id", "unknown")))
+        return
+
+    await _enqueue_cloud_task(payload, name=None, endpoint="/tasks/build-album")

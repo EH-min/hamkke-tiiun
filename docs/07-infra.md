@@ -33,7 +33,7 @@
 - [ ] 서비스 계정 ① **Cloud Run 실행용**: Firestore, Storage, Vertex AI, Cloud Vision, Cloud Tasks 작업 생성, Secret 읽기 권한
 - [ ] 서비스 계정 ② **Tasks·Scheduler 호출용**: Cloud Run 호출(Invoker) 권한
 - [ ] Vertex AI가 Storage 사진(`gs://`)을 읽을 수 있는지 확인
-- [ ] Cloud Tasks 큐 `analyze` (서울, 최대 시도 3 = 처음 포함 3번)
+- [ ] Cloud Tasks 큐 `analyze` (서울, 기록 분석·앨범 생성 공용, 최대 시도 3 = 처음 포함 3번)
 - [ ] Cloud Run 서비스: 서울, 요청 제한 시간 120초 이상, **최소 인스턴스 1**, 실행 서비스 계정 ①
 - [ ] Cloud Scheduler: `daily-push` 매일 19:00 KST, (여유 되면) `cleanup` 매일 03:00 KST, OIDC = 서비스 계정 ②
 - [ ] Secret Manager: Expo 푸시 액세스 토큰 등 비밀 값
