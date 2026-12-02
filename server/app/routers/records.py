@@ -244,7 +244,9 @@ async def create_record(
         raise _error("INVALID_RECORD_DATE", "기록 날짜는 심은 날부터 오늘까지여야 합니다.", 422)
     if outcome == "deleting":
         raise _error("RECORD_DELETING", "Record deletion is in progress.", 409)
-    if outcome in ("created", "enqueue_existing"):
+    if outcome == "enqueue_existing":
+        return await _resume_analysis(uid, request.record_id, result["record"], True)
+    if outcome == "created":
         await _enqueue_record_analysis(uid, request.record_id, result["record"])
     return CreateRecordResponse(record_id=request.record_id)
 
@@ -265,6 +267,10 @@ def save_record(
         raise _error("RECORD_NOT_FOUND", "기록을 찾을 수 없습니다.", 404)
     initial_data = initial.to_dict() or {}
     initial_status = initial_data.get("status")
+    initial_run = int(initial_data.get("analysis_run", 0))
+    initial_instance_id = initial_data.get("record_instance_id")
+    if not initial_instance_id:
+        raise _error("RECORD_CHANGED", "기록 버전을 확인할 수 없습니다. 새로고침 후 다시 시도해 주세요.", 409)
     if initial_data.get("delete_pending") is True:
         raise _error("RECORD_DELETING", "Record deletion is in progress.", 409)
     if initial_status not in ("draft", "failed", "saved"):
@@ -291,6 +297,12 @@ def save_record(
         if not record_snapshot.exists:
             return "not_found"
         current = record_snapshot.to_dict() or {}
+        if (
+            current.get("record_instance_id") != initial_instance_id
+            or int(current.get("analysis_run", 0)) != initial_run
+            or current.get("cultivation_id") != initial_data.get("cultivation_id")
+        ):
+            return "record_changed"
         if current.get("delete_pending") is True:
             return "deleting"
         if _claim_is_active(current, "photo_cleanup_claim", now):
@@ -300,8 +312,15 @@ def save_record(
             (str(photo["path"]), str(photo.get("generation") or ""))
             for photo in current_photos if photo.get("usable") is not False
         }
+        pending_cleanup = _unique_photo_refs(current.get("photo_cleanup_pending") or [])
+        if any(
+            (photo["path"], photo["generation"]) in retained
+            or (not photo["generation"] and any(path == photo["path"] for path, _ in retained))
+            for photo in pending_cleanup
+        ):
+            return "photo_generation_pending"
         candidates = _unique_photo_refs([
-            *(current.get("photo_cleanup_pending") or []),
+            *pending_cleanup,
             *(photo for photo in current_photos if photo.get("usable") is False),
         ])
         cleanup_paths = [
@@ -385,6 +404,8 @@ def save_record(
     outcome = save_once(client.transaction())
     if outcome == "not_found":
         raise _error("RECORD_NOT_FOUND", "기록을 찾을 수 없습니다.", 404)
+    if outcome == "record_changed":
+        raise _error("RECORD_CHANGED", "기록이 변경되었습니다. 새로고침 후 다시 시도해 주세요.", 409)
     if outcome == "not_savable":
         raise _error("RECORD_NOT_SAVABLE", "현재 상태에서는 기록을 저장할 수 없습니다.", 409)
     if outcome == "cultivation_not_found":
@@ -393,6 +414,8 @@ def save_record(
         raise _error("RECORD_DELETING", "Record deletion is in progress.", 409)
     if outcome == "cleanup_in_progress":
         raise _error("PHOTO_CLEANUP_IN_PROGRESS", "Photo cleanup is in progress. Retry shortly.", 409)
+    if outcome == "photo_generation_pending":
+        raise _error("PHOTO_GENERATION_PENDING", "정리 대기 중인 사진이 현재 기록에 포함되어 있습니다. 사진을 다시 확인해 주세요.", 409)
     if outcome == "invalid_cover_index":
         raise _error("INVALID_COVER_INDEX", "Select an available cover photo.", 422)
     if cleanup_paths:
@@ -451,6 +474,35 @@ def _start_analysis(
     _require_consent(uid)
     client = get_firestore_client()
     record_ref = client.collection("users").document(uid).collection("records").document(rid)
+    preflight = record_ref.get()
+    if not preflight.exists:
+        raise _error("RECORD_NOT_FOUND", "기록을 찾을 수 없습니다.", 404)
+    preflight_record = preflight.to_dict() or {}
+    if int(preflight_record.get("analysis_run", 0)) > expected_run:
+        @firestore.transactional
+        def replay_accepted(transaction: Any) -> tuple[dict[str, Any], bool] | None:
+            snapshot = record_ref.get(transaction=transaction)
+            if not snapshot.exists:
+                raise _error("RECORD_NOT_FOUND", "기록을 찾을 수 없습니다.", 404)
+            current = snapshot.to_dict() or {}
+            if current.get("record_instance_id") != preflight_record.get("record_instance_id"):
+                raise _error("RECORD_CHANGED", "기록이 변경되었습니다. 새로고침 후 다시 시도해 주세요.", 409)
+            if int(current.get("analysis_run", 0)) <= expected_run:
+                return None
+            if current.get("delete_pending") is True:
+                raise _error("RECORD_DELETING", "Record deletion is in progress.", 409)
+            return current, current.get("status") == "analyzing"
+
+        replay = replay_accepted(client.transaction())
+        if replay is not None:
+            return replay
+    if (
+        mode == "retry"
+        and replacement_uploads is not None
+        and preflight_record.get("analysis_mode") == "redraft"
+        and preflight_record.get("status") in {"failed", "analyzing"}
+    ):
+        raise _error("INVALID_REQUEST", "초안 다시 쓰기 재시도에는 사진 교체를 지정할 수 없습니다.", 422)
     replacement_photos = (
         _validate_uploaded_photos(uid, rid, replacement_uploads)
         if replacement_uploads is not None
@@ -465,10 +517,14 @@ def _start_analysis(
             raise _error("RECORD_NOT_FOUND", "기록을 찾을 수 없습니다.", 404)
         record = snapshot.to_dict() or {}
         current_run = int(record.get("analysis_run", 0))
+        if record.get("record_instance_id") != preflight_record.get("record_instance_id"):
+            raise _error("RECORD_CHANGED", "기록이 변경되었습니다. 새로고침 후 다시 시도해 주세요.", 409)
+        if current_run > expected_run:
+            if record.get("delete_pending") is True:
+                raise _error("RECORD_DELETING", "Record deletion is in progress.", 409)
+            return record, record.get("status") == "analyzing"
         if _claim_is_active(record, "photo_cleanup_claim", now):
             raise _error("PHOTO_CLEANUP_IN_PROGRESS", "Photo cleanup is in progress. Retry shortly.", 409)
-        if current_run > expected_run:
-            return record, record.get("status") == "analyzing"
         if current_run != expected_run:
             raise _error("RUN_CONFLICT", "Record has changed. Refresh and try again.", 409)
         if record.get("delete_pending") is True:
@@ -491,6 +547,12 @@ def _start_analysis(
                 raise _error("PHOTOS_REQUIRED", "다시 찍은 사진을 먼저 업로드해 주세요.", 422)
             if stale and stale_operation == "redraft" and replacement_photos is not None:
                 raise _error("INVALID_REQUEST", "초안 다시 쓰기 복구에는 사진 교체를 지정할 수 없습니다.", 422)
+            if (
+                record_status == "failed"
+                and record.get("analysis_mode") == "redraft"
+                and replacement_photos is not None
+            ):
+                raise _error("INVALID_REQUEST", "초안 다시 쓰기 재시도에는 사진 교체를 지정할 수 없습니다.", 422)
         elif mode == "free":
             if record_status != "needs_retake" or record.get("retake_reason") != "IRRELEVANT":
                 raise _error("INVALID_STATE", "사진 관련성 때문에 재촬영이 필요한 경우에만 자유 기록으로 저장할 수 있습니다.", 409)
@@ -507,11 +569,25 @@ def _start_analysis(
             (photo["path"], photo["generation"])
             for photo in replacement_photos or []
         }
+        new_paths = {path for path, _ in new_refs}
+        pending_refs = {
+            (_photo_ref(item)["path"], _photo_ref(item)["generation"])
+            for item in record.get("photo_cleanup_pending", [])
+        }
+        if pending_refs & new_refs or any(
+            not generation and path in new_paths for path, generation in pending_refs
+        ):
+            raise _error(
+                "PHOTO_GENERATION_PENDING",
+                "이 사진은 정리 대기 중입니다. 다른 사진 경로로 다시 업로드해 주세요.",
+                409,
+            )
         cleanup_paths = [
             photo for photo in _unique_photo_refs([
                 *(record.get("photo_cleanup_pending") or []), *old_paths,
             ])
             if (photo["path"], photo["generation"]) not in new_refs
+            and not (not photo["generation"] and photo["path"] in new_paths)
         ]
         next_run = current_run + 1
         record_instance_id = str(record.get("record_instance_id") or uuid4().hex)
@@ -589,18 +665,22 @@ def _delete_and_clear_pending_photos(
             raise RuntimeError("photo cleanup already claimed")
         pending = list(current.get("photo_cleanup_pending") or [])
         pending_refs = _unique_photo_refs(pending)
-        referenced = {
+        referenced = [
             (str(photo.get("path", "")), str(photo.get("generation") or ""))
             for photo in current.get("photos", [])
-        }
+        ]
+        def is_referenced(photo: dict[str, str]) -> bool:
+            return any(
+                path == photo["path"]
+                and (not photo["generation"] or generation == photo["generation"])
+                for path, generation in referenced
+            )
         safe_paths = [
             _photo_ref(item) for item in paths
             if any(_same_photo_ref(_photo_ref(item), entry) for entry in pending_refs)
-            and (_photo_ref(item)["path"], _photo_ref(item)["generation"]) not in referenced
+            and not is_referenced(_photo_ref(item))
         ]
-        still_referenced = [item for item in paths if (
-            _photo_ref(item)["path"], _photo_ref(item)["generation"]
-        ) in referenced]
+        still_referenced = [item for item in paths if is_referenced(_photo_ref(item))]
         remaining = [
             item for item in pending
             if not any(_same_photo_ref(_photo_ref(item), _photo_ref(done)) for done in still_referenced)
@@ -674,6 +754,10 @@ async def _resume_analysis(
     record: dict[str, Any],
     should_enqueue: bool,
 ) -> CreateRecordResponse:
+    if not should_enqueue:
+        return CreateRecordResponse(record_id=rid)
+    if _claim_is_active(record, "photo_cleanup_claim", datetime.now(timezone.utc)):
+        return CreateRecordResponse(record_id=rid)
     cleanup_paths = record.get("photo_cleanup_pending") or []
     if cleanup_paths:
         try:

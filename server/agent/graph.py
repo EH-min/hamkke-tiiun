@@ -12,7 +12,7 @@ from langgraph.graph import END, StateGraph
 from app.firestore import get_firestore_client
 from app.models import GrowthStage
 from app.services.firestore import write_if_current
-from app.services.storage import get_storage_bucket
+from app.services.storage import get_storage_bucket, object_generation
 from agent.privacy import mask_child_name, restore_child_name
 from agent.vision import (
     SafetyBlockedError,
@@ -21,6 +21,7 @@ from agent.vision import (
     draft_diary,
     inspect_image,
     quality_thresholds,
+    sanitize_image,
     understand_photos,
 )
 
@@ -198,12 +199,14 @@ def check_quality(state: AgentState) -> dict:
     assessed = []
     images: dict[int, bytes] = {}
     for index, photo in enumerate(state.get("photos", [])):
-        generation = photo.get("generation")
+        generation = photo.get("generation") or object_generation(photo["path"])
         if not generation:
-            raise RuntimeError("Photo generation is required for safe analysis")
-        image_bytes = bucket.blob(
+            raise RuntimeError("Photo object is missing")
+        photo = {**photo, "generation": str(generation)}
+        downloaded = bucket.blob(
             photo["path"], generation=int(generation)
         ).download_as_bytes()
+        image_bytes = sanitize_image(downloaded, photo["path"])
         sharpness, brightness = inspect_image(image_bytes)
         reason = None
         if assess_safe_search(client, image_bytes):

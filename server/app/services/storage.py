@@ -29,9 +29,10 @@ def delete_photos(objects: list[dict[str, str]]) -> None:
         return
     for item in objects:
         path = item["path"]
-        generation = item.get("generation")
+        generation = item.get("generation") or object_generation(path)
         if not generation:
-            raise RuntimeError("Photo generation is required for safe cleanup")
+            # Nothing exists at this legacy path to remove.
+            continue
         try:
             blob = get_storage_bucket().blob(path)
             blob.delete(if_generation_match=int(generation))

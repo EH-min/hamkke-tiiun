@@ -77,6 +77,17 @@ def inspect_image(image_bytes: bytes) -> tuple[float, float]:
     return sharpness, brightness
 
 
+def sanitize_image(image_bytes: bytes, path: str) -> bytes:
+    image_format = "PNG" if path.lower().endswith(".png") else "JPEG"
+    with Image.open(io.BytesIO(image_bytes)) as source:
+        image = ImageOps.exif_transpose(source).copy()
+    if image_format == "JPEG" and image.mode not in {"RGB", "L"}:
+        image = image.convert("RGB")
+    output = io.BytesIO()
+    image.save(output, format=image_format)
+    return output.getvalue()
+
+
 def assess_safe_search(client: vision.ImageAnnotatorClient, image_bytes: bytes) -> bool:
     response = client.safe_search_detection(image=vision.Image(content=image_bytes))
     if response.error.message:
