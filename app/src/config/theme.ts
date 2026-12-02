@@ -10,6 +10,7 @@ export const colors = {
   textSub: '#657269',
   raised: '#ffffff',
   surface: '#f2f5f3',
+  warm: '#faf9f5', // 오늘의 가이드 카드 바탕
   line: '#e6eae7',
   gray300: '#d3d9d5',
   gray500: '#87928a',

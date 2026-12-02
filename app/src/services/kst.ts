@@ -25,3 +25,16 @@ export function formatDate(date: string): string {
   const text = `${year}년 ${month}월 ${day}일`;
   return date === todayKst() ? `오늘 · ${text}` : text;
 }
+
+/** 두 날짜 'YYYY-MM-DD' 사이의 일수 (to - from). 달력 날짜끼리 세므로 시간대와 상관없다. */
+export function daysBetween(from: string, to: string): number {
+  const a = parseDate(from);
+  const b = parseDate(to);
+  return Math.round((Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / 86_400_000);
+}
+
+/** 홈 표시용 '12월 4일' */
+export function formatMonthDay(date: string): string {
+  const { month, day } = parseDate(date);
+  return `${month}월 ${day}일`;
+}

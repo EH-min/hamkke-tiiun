@@ -1,59 +1,191 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { fonts } from '@/config/theme';
+import { AppBar } from '@/components/AppBar';
+import { Button } from '@/components/Button';
+import { CultivationCard } from '@/components/CultivationCard';
+import { GuideCard } from '@/components/GuideCard';
+import { Chevron } from '@/components/Icon';
+import { ListRow } from '@/components/ListRow';
+import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
+import { useAlbum, useCultivation, usePastCultivations } from '@/hooks/useCultivation';
+import { useToday } from '@/hooks/useToday';
+import { useUser } from '@/hooks/useUser';
 import { signOut } from '@/services/auth';
+import { displayStep, plantedDay, stepGuide, stepHeadline, stepIcon, stepNumber, stepTitle } from '@/services/cultivation';
+import { DUMMY_DRAFT_ARRIVED, dummyRecentRecords } from '@/services/dummyRecords';
+import { kitImage } from '@/services/kits';
+import { formatMonthDay } from '@/services/kst';
+import type { CultivationDoc } from '@/types/cultivation';
 
-// S4 홈 (02-ux.md). 지금은 데이터 연결 전의 빈 골격이다.
-// TODO(docs): 재배 카드·오늘의 가이드·최근 기록·초안 도착 배지는 users/cultivations/records 구독(useUser, useCultivation) 연결 때 채운다.
+// S4 홈 (02-ux.md). 재배 카드와 오늘의 가이드는 재배 문서에서 만든다.
+// TODO(docs): 이동 대상 화면(S5 로드맵, S13 그때와 지금, S6 촬영, S7 초안, S9 기록 상세, S10 재배 완료, S11 앨범)이 생기면 onPress를 연결한다.
+// TODO(docs): 가이드가 "조금 더 기다려 봐요"로 바뀌는 기준(예상 시기)은 템플릿에 날짜가 없어 아직 적용하지 않는다.
+// TODO(docs): 백엔드 PR #5(가족 활동 추천)와 가이드의 관계가 정해지면 가이드 출처를 바꾼다. 지금은 템플릿 schedule의 guides/questions다.
+// TODO(docs): 새 시안의 "첫 일기를 남겼어요"(씨앗 심은 날 첫 기록 뒤)와 "새 재배" 홈 상태는 기록 API·문서가 정해지면 만든다.
+const todo = () => {};
+
 export default function HomeScreen() {
   const { user } = useAuth();
+  const { user: profile } = useUser(user?.uid);
+  const activeId = profile?.active_cultivation_id;
+  const { loading, cultivation } = useCultivation(user?.uid, activeId);
+  const { past } = usePastCultivations(user?.uid, !activeId);
+  const who = profile?.call_name ?? '아이';
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>함께틔운</Text>
+      <AppBar title="함께틔운" />
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+        {cultivation ? (
+          <ActiveHome cultivation={cultivation} who={who} />
+        ) : !activeId && past[0] ? (
+          <PostHarvest uid={user?.uid} id={past[0].id} cultivation={past[0].data} who={who} />
+        ) : activeId && !loading ? (
+          <Text style={styles.empty}>재배 정보를 불러오지 못했어요. 잠시 후 다시 열어 주세요.</Text>
+        ) : null}
 
-        {/* TODO(docs): 로그아웃은 S12 마이로 옮긴다. S1 로그인 확인용 임시 표시. 이메일·이름은 화면에 쓰지 않는다. */}
-        <View style={styles.card} accessibilityLabel="로그인 상태">
-          <Text style={styles.cardTitle}>로그인됨</Text>
-          <Text style={styles.muted}>uid {user?.uid.slice(0, 6)}…</Text>
-          <Pressable onPress={() => signOut()} accessibilityRole="button" accessibilityLabel="로그아웃">
-            <Text style={styles.link}>로그아웃</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.card} accessibilityLabel="재배 카드">
-          <Text style={styles.cardTitle}>재배 카드</Text>
-          <Text style={styles.muted}>진행 중인 재배가 없어요</Text>
-        </View>
-
-        <View style={styles.card} accessibilityLabel="오늘의 가이드">
-          <Text style={styles.cardTitle}>오늘의 가이드</Text>
-          <Text style={styles.muted}>재배를 시작하면 오늘 볼 것을 알려드려요</Text>
-        </View>
-
-        <View style={styles.card} accessibilityLabel="최근 기록">
-          <Text style={styles.cardTitle}>최근 기록</Text>
-          <Text style={styles.muted}>아직 기록이 없어요</Text>
-        </View>
+        {/* TODO(docs): 로그아웃은 S12 마이로 옮기고 이 링크는 지운다. 마이가 생기기 전까지 세션을 끝낼 방법으로 모든 빌드에 둔다. */}
+        <Pressable onPress={() => signOut()} accessibilityRole="button" accessibilityLabel="로그아웃">
+          <Text style={styles.devLink}>로그아웃</Text>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
+function ActiveHome({ cultivation, who }: { cultivation: CultivationDoc; who: string }) {
+  const today = useToday();
+  const step = displayStep(cultivation, today);
+  const guide = stepGuide(cultivation, step);
+  // 더미 기록은 개발 빌드의 미리보기에서만 보인다. 기록 구독이 연결되기 전 일반 빌드에는 최근 기록 영역을 두지 않는다.
+  const records = __DEV__ ? dummyRecentRecords(cultivation, step, who) : [];
+  const draft = DUMMY_DRAFT_ARRIVED; // TODO(docs): 저장 안 된 draft 기록이 있을 때 (records 구독)
+  const title = stepTitle(cultivation, step) ?? '';
+
+  return (
+    <>
+      {draft && (
+        <Pressable onPress={todo} accessibilityRole="button" accessibilityLabel="초안 도착, 일기 이어 쓰기" style={styles.draft}>
+          <View style={styles.draftBar} />
+          <View style={styles.draftTexts}>
+            <Text style={styles.draftTitle}>초안 도착</Text>
+            <Text style={styles.draftSub}>일기 이어 쓰기</Text>
+          </View>
+          <Chevron />
+        </Pressable>
+      )}
+
+      {guide && (
+        <GuideCard
+          headline={stepHeadline(step, title)}
+          guide={guide.guide}
+          question={guide.question}
+          // 일반 빌드는 기록 구독 전이라 records가 항상 비어 있다. 실제 기록이 연결되기 전까지는 "지금 찍기"로 통일한다.
+          buttonLabel={__DEV__ && records.length === 0 ? '첫 사진 찍기' : '지금 찍기'}
+          onCapture={todo}
+        />
+      )}
+
+      <CultivationCard
+        icon={stepIcon(step)}
+        plantName={cultivation.plant_name}
+        subtitle={`${formatMonthDay(cultivation.planted_at)}에 심음 · ${plantedDay(cultivation, today)}일째`}
+        progress={stepNumber(step)}
+        stepName={title}
+        onRoadmap={todo}
+        onCompare={todo}
+      />
+
+      {/* ④ 단계 이후 노출 (02-ux.md) */}
+      {stepNumber(step) >= 4 && <Button label="수확했어요" variant="secondary" onPress={todo} />}
+
+      {__DEV__ && (
+        <View style={styles.recent}>
+          <Text style={styles.sectionTitle}>최근 기록</Text>
+          {records.length === 0 ? (
+            <Text style={styles.empty}>아직 남긴 기록이 없어요.</Text>
+          ) : (
+            <View style={styles.rows}>
+              {records.map((r) => (
+                <ListRow key={r.id} title={r.title} subtitle={r.subtitle} image={r.image} onPress={todo} />
+              ))}
+            </View>
+          )}
+        </View>
+      )}
+    </>
+  );
+}
+
+// 진행 중인 재배가 없고 지난 재배가 있을 때(수확 직후 포함): 가장 최근에 수확한 재배의 앨범 상태 + 새 재배 시작.
+// 둘 다 없을 때는 루트 레이아웃이 S3으로 보낸다.
+// TODO(docs): 앨범이 없거나 building인데 작업 기한(dispatch_lease_until)이 지난 경우("시간이 오래 걸리고 있어요")는 이 화면에서 아직 나누지 않는다.
+function PostHarvest({ uid, id, cultivation, who }: { uid?: string; id: string; cultivation: CultivationDoc; who: string }) {
+  const router = useRouter();
+  const status = useAlbum(uid, id)?.status ?? 'building';
+  const end = formatMonthDay(cultivation.harvested_at ?? cultivation.planted_at);
+  const photo = kitImage(cultivation.kit_id); // TODO(docs): 앨범 표지 사진(Storage) 연결 전까지 키트 사진을 쓴다
+  const text = {
+    building: { headline: '앨범을 만들고 있어요', sub: '사진과 일기를 모으고 있어요', helper: '완성되면 여기에서 펼쳐 볼 수 있어요.' },
+    done: { headline: '그림책 앨범이 완성됐어요', sub: `${formatMonthDay(cultivation.planted_at)} – ${end}`, helper: '' },
+    failed: { headline: '앨범을 만들지 못했어요', sub: '다시 만들 수 있어요', helper: '저장한 사진과 일기는 계속 볼 수 있어요.' },
+  }[status];
+
+  return (
+    <View>
+      <Text style={styles.harvestLine}>{`${cultivation.plant_name} · ${end} 수확`}</Text>
+      <Text style={styles.harvestHeadline}>{text.headline}</Text>
+
+      <Pressable onPress={todo} accessibilityRole="button" accessibilityLabel={`${who}의 ${cultivation.plant_name} 이야기, ${text.sub}`} style={styles.album}>
+        {photo ? (
+          <Image source={photo} style={styles.albumPhoto} accessibilityIgnoresInvertColors />
+        ) : (
+          <View style={[styles.albumPhoto, { backgroundColor: colors.surface }]} />
+        )}
+        <View style={styles.albumTexts}>
+          <Text style={styles.albumTitle}>{`${who}의 ${cultivation.plant_name} 이야기`}</Text>
+          <Text style={[styles.albumSub, status === 'failed' && { color: colors.tomatoText }]}>{text.sub}</Text>
+        </View>
+        <Chevron />
+      </Pressable>
+      {!!text.helper && <Text style={styles.helper}>{text.helper}</Text>}
+
+      <View style={styles.next}>
+        <Text style={styles.nextTitle}>다음 재배</Text>
+        <Button label="새 재배 시작" variant="secondary" onPress={() => router.push('/start')} />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f7faf5' },
-  content: { padding: 20, gap: 16 },
-  title: { fontFamily: fonts.bold, fontSize: 24, color: '#1f3a28' },
-  card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 16,
-    gap: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#d9e4d6',
-  },
-  cardTitle: { fontFamily: fonts.semibold, fontSize: 16, color: '#1f3a28' },
-  link: { fontFamily: fonts.semibold, fontSize: 14, color: '#2f7d4f', paddingVertical: 6 },
-  muted: { fontFamily: fonts.regular, fontSize: 14, color: '#5f6f63' },
+  safe: { flex: 1, backgroundColor: colors.raised },
+  scroll: { flex: 1, backgroundColor: colors.raised },
+  // 아래 40은 촬영 버튼이 하단 바 위로 겹치는 자리(30)와 여백이다.
+  content: { paddingTop: 16, paddingHorizontal: 24, paddingBottom: 40, gap: 15 },
+  empty: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
+  devLink: { fontFamily: fonts.regular, fontSize: 12, color: colors.textSub, paddingVertical: 12, textAlign: 'center' },
+
+  draft: { height: 49, borderRadius: 8, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 8, gap: 11 },
+  draftBar: { width: 3, height: 28, borderRadius: 1.5, backgroundColor: colors.green800 },
+  draftTexts: { flex: 1 },
+  draftTitle: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 21, color: colors.green800 },
+  draftSub: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 17, color: colors.textSub },
+
+  recent: { gap: 8 },
+  sectionTitle: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 24, color: colors.text },
+  rows: { gap: 5 },
+
+  harvestLine: { marginTop: 3, fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  harvestHeadline: { marginTop: 5, fontFamily: fonts.bold, fontSize: 27, lineHeight: 38, color: colors.text },
+  album: { marginTop: 26, height: 103, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised, flexDirection: 'row', alignItems: 'center', paddingLeft: 11, paddingRight: 12, gap: 11 },
+  albumPhoto: { width: 76, height: 76, borderRadius: 8 },
+  albumTexts: { flex: 1, gap: 10 },
+  albumTitle: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 22, color: colors.text },
+  albumSub: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  helper: { marginTop: 17, fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
+  next: { marginTop: 36, paddingTop: 21, borderTopWidth: 1, borderTopColor: colors.line, gap: 13 },
+  nextTitle: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 23, color: colors.text },
 });
