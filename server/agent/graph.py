@@ -10,7 +10,6 @@ from google.cloud import vision
 from langgraph.graph import END, StateGraph
 
 from app.firestore import get_firestore_client
-from app.models import GrowthStage
 from app.services.firestore import write_if_current
 from app.services.storage import get_storage_bucket, object_generation
 from agent.privacy import mask_child_name, restore_child_name
@@ -237,7 +236,6 @@ def load_context(state: AgentState) -> dict:
         "user": user,
         "template": template,
         "photos": photos,
-        "comparison_photo": comparison_photo,
         "recent_diaries": recent,
         "plant_name": template.get("plant_name", "등록한 식물"),
         "analysis": analysis,
