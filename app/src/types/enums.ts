@@ -11,4 +11,4 @@ export type ChildEmotion = 'joy' | 'surprise' | 'neutral' | 'unknown';
 export type PlantType = 'leafy' | 'herb' | 'flower' | 'fruiting';
 export type Tone = 'parent' | 'child';
 export type StageSource = 'ai' | 'parent' | 'date';
-export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL';
+export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL' | 'CONSENT_REQUIRED';

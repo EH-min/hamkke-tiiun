@@ -27,7 +27,7 @@ export type ChildEmotion = 'joy' | 'surprise' | 'neutral' | 'unknown';
 export type PlantType = 'leafy' | 'herb' | 'flower' | 'fruiting';
 export type Tone = 'parent' | 'child';
 export type StageSource = 'ai' | 'parent' | 'date';
-export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL';
+export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL' | 'CONSENT_REQUIRED';
 ```
 
 `GrowthStage` → `RoadmapStep`: `no_sprout`→`wait` (심은 날 기록은 `plant`) · `sprout`→`sprout` · `leaf_growth`→`leaf` · `harvest_bloom`→`harvest`
@@ -92,10 +92,12 @@ interface RecordDoc {
   analysis_mode?: "full" | "free" | "redraft";
   delete_pending?: boolean; // Blocks saves, retries, and worker writes during deletion
   delete_claim?: string; // Internal token serializing deletion attempts
+  delete_claim_until?: Timestamp; // Expiring claim lease; an expired operation can be resumed
   progress?: Progress;             // analyzing일 때만
   photos: Photo[]; // 1-5 photos in upload order
-  photo_cleanup_pending?: string[]; // Storage paths scheduled for deletion after save commit
+  photo_cleanup_pending?: { path: string; generation: string }[]; // Exact Storage object versions scheduled for deletion
   photo_cleanup_claim?: string; // Internal cleanup claim; blocks retries, saves, and deletion while paths are removed
+  photo_cleanup_claim_until?: Timestamp; // Expiring claim lease; stale cleanup can be resumed
   cover_index?: number;
   draft_text?: string;             // 호칭이 들어간 초안
   final_text?: string;
@@ -116,6 +118,7 @@ interface RecordDoc {
 
 interface Photo {
   index: number;
+  generation?: string; // Storage object generation captured before analysis; cleanup must match it
   photo_id: string;
   path: string;                    // Storage 경로
   usable?: boolean;
@@ -208,7 +211,7 @@ interface AlbumDoc {
   "status": "analyzing",
   "progress": "checking",
   "photos": [
-    { "index": 0, "photo_id": "p_7f3a91", "path": "users/uid_demo01/records/Xk3pQ9aB2cD4eF6g/p_7f3a91.jpg" }
+    { "index": 0, "photo_id": "p_7f3a91", "path": "users/uid_demo01/records/Xk3pQ9aB2cD4eF6g/p_7f3a91.jpg", "generation": "<Storage generation>" }
   ],
   "redraft_count": 0,
   "record_instance_id": "a1b2c3d4e5f6478899aabbccddeeff00",

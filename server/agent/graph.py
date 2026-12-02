@@ -141,6 +141,13 @@ def load_context(state: AgentState) -> dict:
     user_ref = get_firestore_client().collection("users").document(state["uid"])
     user_snapshot = user_ref.get()
     user = user_snapshot.to_dict() or {} if user_snapshot.exists else {}
+    if not user.get("consent_at"):
+        write_if_current(
+            state["uid"], state["record_id"], state["run"],
+            state["record_instance_id"], state["mode"],
+            {"status": "failed", "error": "CONSENT_REQUIRED"},
+        )
+        return {"active": False}
     cultivation_id = record.get("cultivation_id")
     cultivation_snapshot = user_ref.collection("cultivations").document(cultivation_id).get()
     if not cultivation_snapshot.exists:
@@ -191,7 +198,12 @@ def check_quality(state: AgentState) -> dict:
     assessed = []
     images: dict[int, bytes] = {}
     for index, photo in enumerate(state.get("photos", [])):
-        image_bytes = bucket.blob(photo["path"]).download_as_bytes()
+        generation = photo.get("generation")
+        if not generation:
+            raise RuntimeError("Photo generation is required for safe analysis")
+        image_bytes = bucket.blob(
+            photo["path"], generation=int(generation)
+        ).download_as_bytes()
         sharpness, brightness = inspect_image(image_bytes)
         reason = None
         if assess_safe_search(client, image_bytes):
@@ -330,7 +342,11 @@ def write_draft(state: AgentState) -> dict:
         analysis=analysis,
         tone=state.get("user", {}).get("tone", "parent"),
         step=step,
-        parent_context=state.get("parent_context", ""),
+        parent_context=mask_child_name(
+            state.get("parent_context", ""),
+            state.get("user", {}).get("call_name", ""),
+            state.get("user", {}).get("child_name", ""),
+        ),
         recent_diaries=state.get("recent_diaries", []),
         retry_feedback=state.get("draft_feedback", ""),
     )

@@ -24,12 +24,14 @@ export interface RecordDoc {
   delete_pending?: boolean;
   /** Internal token preventing concurrent deletion attempts. */
   delete_claim?: string;
+  delete_claim_until?: Timestamp;
   progress?: Progress;
   photos: Photo[];
   /** Storage paths queued for cleanup after the record save transaction. */
-  photo_cleanup_pending?: string[];
+  photo_cleanup_pending?: { path: string; generation: string }[];
   /** Internal token preventing photo replacement while pending paths are deleted. */
   photo_cleanup_claim?: string;
+  photo_cleanup_claim_until?: Timestamp;
   cover_index?: number;
   draft_text?: string;
   final_text?: string;
@@ -52,6 +54,7 @@ export interface RecordDoc {
 
 export interface Photo {
   index: number;
+  generation?: string;
   photo_id: string;
   path: string;
   usable?: boolean;

@@ -80,11 +80,11 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 
 1. `collect_records`: 저장된 기록을 단계별로. 기록 없는 단계는 빼고, `free` 기록은 수확 전이면 그 날짜에 해당하는 단계 챕터에, 수확 이후면 `extra`(번외 페이지)
 2. `pick_photos` (코드): 아이 보기 = 식물만 나온 사진 제외, 표정 + 선명도 최고 / 식물 보기 = 클로즈업 중 선명도 최고 / `plant_sequence` = 클로즈업 날짜순 (표지 효과용, 식물 보기 화면을 빼도 유지)
-3. `write_chapters` (Gemini): 챕터마다 두 시선의 짧은 글을 한 번에. 기록의 일기는 `mask_child_name()`을 거친 뒤 보낸다
+3. `write_chapters` (Gemini): 프로필 변경 전 이름이 남을 수 있는 저장 일기 텍스트는 보내지 않는다. 구조화된 단계 정보와 사진만 사용한다.
 4. `make_cover`: 아이 = 첫날·마지막 날 아이 사진 / 식물 = 첫·마지막 클로즈업
 5. `save_album`: `status=done`
 
-**`mask_child_name(text, call_name, child_name)`** (`server/agent/privacy.py`): 현재 확인된 이름은 긴 이름부터 `{아이}`로 바꾼다 ("하윤이가" → "{아이}가"). 현재 프로필 이름이 변경되기 전에 저장된 과거 일기는 옛 이름을 포함할 수 있어 Gemini 입력에 사용하지 않는다. 현재 생성한 초안은 이 함수로 이름을 가린 뒤 저장 전에 `call_name`으로 치환한다.
+**`mask_child_name(text, call_name, child_name)`** (`server/agent/privacy.py`): 현재 이름들의 겹치는 구간을 함께 `{아이}`로 바꾸고, 이미 있는 `{아이}` 표기는 보존한다. 보호자 메모와 현재 생성한 초안에 적용한다. 프로필 변경 전 이름이 남아 있을 수 있는 저장 일기 텍스트는 Gemini에 보내지 않는다.
 
 ## 가짜 워커 (`server/app/services/fake_worker.py`, 로컬 확인용)
 

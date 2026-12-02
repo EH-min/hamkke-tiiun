@@ -27,7 +27,7 @@ ChildEmotion = Literal["joy", "surprise", "neutral", "unknown"]
 PlantType = Literal["leafy", "herb", "flower", "fruiting"]
 Tone = Literal["parent", "child"]
 StageSource = Literal["ai", "parent", "date"]
-ErrorCode = Literal["AI_BLOCKED", "AI_ERROR", "TIMEOUT", "INTERNAL"]
+ErrorCode = Literal["AI_BLOCKED", "AI_ERROR", "TIMEOUT", "INTERNAL", "CONSENT_REQUIRED"]
 
 
 def _validate_calendar_date(value: str) -> str:
@@ -115,6 +115,7 @@ class UploadedPhoto(_Model):
 
 class Photo(UploadedPhoto):
     index: int
+    generation: Omittable[str] = None
     usable: Omittable[bool] = None
     reason: Omittable[RetakeReason] = None
     relevant: Omittable[bool] = None
@@ -137,8 +138,10 @@ class RecordDoc(_Model):
     delete_claim: Omittable[str] = None
     progress: Omittable[Progress] = None
     photos: list[Photo] = Field(min_length=1, max_length=5)
-    photo_cleanup_pending: Omittable[list[str]] = None
+    photo_cleanup_pending: Omittable[list[dict[str, str]]] = None
     photo_cleanup_claim: Omittable[str] = None
+    photo_cleanup_claim_until: Omittable[AwareDatetime] = None
+    delete_claim_until: Omittable[AwareDatetime] = None
     cover_index: Omittable[int] = None
     draft_text: Omittable[str] = None
     final_text: Omittable[str] = None

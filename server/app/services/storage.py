@@ -2,7 +2,7 @@ from functools import lru_cache
 import os
 
 from firebase_admin import storage
-from google.api_core.exceptions import NotFound
+from google.api_core.exceptions import NotFound, PreconditionFailed
 
 from app.firebase import get_firebase_app
 
@@ -15,17 +15,28 @@ def get_storage_bucket():
     return storage.bucket(name=bucket_name, app=get_firebase_app())
 
 
-def object_exists(path: str) -> bool:
-    return get_storage_bucket().blob(path).exists()
+def object_generation(path: str) -> str | None:
+    blob = get_storage_bucket().blob(path)
+    try:
+        blob.reload()
+    except NotFound:
+        return None
+    return str(blob.generation) if blob.generation is not None else None
 
 
-def delete_photos(paths: list[str]) -> None:
-    if not paths:
+def delete_photos(objects: list[dict[str, str]]) -> None:
+    if not objects:
         return
-    for path in paths:
+    for item in objects:
+        path = item["path"]
+        generation = item.get("generation")
+        if not generation:
+            raise RuntimeError("Photo generation is required for safe cleanup")
         try:
             blob = get_storage_bucket().blob(path)
-            blob.reload()
-            blob.delete(if_generation_match=blob.generation)
+            blob.delete(if_generation_match=int(generation))
         except NotFound:
+            pass
+        except PreconditionFailed:
+            # A newer object now occupies this path; never delete it as stale cleanup.
             pass
