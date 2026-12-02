@@ -27,7 +27,9 @@ ChildEmotion = Literal["joy", "surprise", "neutral", "unknown"]
 PlantType = Literal["leafy", "herb", "flower", "fruiting"]
 Tone = Literal["parent", "child"]
 StageSource = Literal["ai", "parent", "date"]
-ErrorCode = Literal["AI_BLOCKED", "AI_ERROR", "TIMEOUT", "INTERNAL"]
+ErrorCode = Literal["AI_BLOCKED", "AI_ERROR", "TIMEOUT", "INTERNAL", "CONSENT_REQUIRED"]
+ChangeKind = Literal["sprouted", "more_leaves", "grew", "flowered", "similar"]
+CareSign = Literal["brown_tips", "yellowing", "drooping", "white_spots"]
 
 
 def _validate_calendar_date(value: str) -> str:
@@ -62,7 +64,7 @@ class _Model(BaseModel):
 class UserDoc(_Model):
     child_name: str
     call_name: str
-    child_age: Literal[4, 5, 6, 7]
+    child_age: int = Field(ge=1, le=13)
     tone: Tone
     push_enabled: bool
     push_token: Omittable[str] = None
@@ -115,6 +117,7 @@ class UploadedPhoto(_Model):
 
 class Photo(UploadedPhoto):
     index: int
+    generation: Omittable[str] = None
     usable: Omittable[bool] = None
     reason: Omittable[RetakeReason] = None
     relevant: Omittable[bool] = None
@@ -126,24 +129,58 @@ class Photo(UploadedPhoto):
     description: Omittable[str] = None
 
 
+class RecordChange(_Model):
+    prev_record_id: str
+    prev_record_date: KstDate
+    prev_photo_path: str
+    photo_index: int = Field(ge=0, le=4)
+    kind: Omittable[ChangeKind] = None
+    text: Omittable[str] = None
+    confidence: Omittable[PhotoScore] = None
+
+    @model_validator(mode="after")
+    def _validate_result_fields(self) -> Self:
+        present = [self.kind is not None, self.text is not None, self.confidence is not None]
+        if any(present) and not all(present):
+            raise ValueError("kind, text and confidence must be set together")
+        return self
+
+
+class CareNote(_Model):
+    sign: CareSign
+    text: str = Field(min_length=1)
+    confidence: PhotoScore
+
+
 class RecordDoc(_Model):
     cultivation_id: str
+    record_instance_id: Omittable[str] = None
     kind: RecordKind
     record_date: KstDate
     status: RecordStatus
+    analysis_mode: Omittable[Literal["full", "free", "redraft"]] = None
+    delete_pending: bool = False
+    delete_claim: Omittable[str] = None
     progress: Omittable[Progress] = None
     photos: list[Photo] = Field(min_length=1, max_length=5)
+    photo_cleanup_pending: Omittable[list[dict[str, str]]] = None
+    photo_cleanup_claim: Omittable[str] = None
+    photo_cleanup_claim_until: Omittable[AwareDatetime] = None
+    delete_claim_until: Omittable[AwareDatetime] = None
     cover_index: Omittable[int] = None
     draft_text: Omittable[str] = None
     final_text: Omittable[str] = None
     stage: Omittable[GrowthStage] = None
     stage_confidence: Omittable[PhotoScore] = None
+    stage_reason: Omittable[str] = None
     stage_source: Omittable[StageSource] = None
     step: Omittable[RoadmapStep] = None
     activities: Omittable[list[Activity]] = None
     mood: Omittable[str] = None
     retake_reason: Omittable[RetakeReason] = None
     retake_tip: Omittable[str] = None
+    change: Omittable[RecordChange] = None
+    care_note: Omittable[CareNote] = None
     redraft_count: int = Field(ge=0, le=3)
     analysis_run: AnalysisRun
     error: Omittable[ErrorCode] = None
@@ -158,6 +195,10 @@ class RecordDoc(_Model):
             raise ValueError("progress is only allowed when status is analyzing")
         if self.step is not None and self.kind == "free":
             raise ValueError("step is not allowed when kind is free")
+        if self.change is not None and self.kind == "free":
+            raise ValueError("change is not allowed when kind is free")
+        if self.care_note is not None and self.kind == "free":
+            raise ValueError("care_note is not allowed when kind is free")
         return self
 
 
@@ -169,14 +210,25 @@ class AlbumCover(_Model):
 class AlbumChapter(_Model):
     step: RoadmapStep | Literal["extra"]
     record_ids: list[str]
+    first_date: KstDate
+    last_date: KstDate
     child_photo: Omittable[str] = None
     child_text: Omittable[str] = None
     plant_photo: Omittable[str] = None
     plant_text: Omittable[str] = None
 
+    @model_validator(mode="after")
+    def _validate_dates(self) -> Self:
+        if self.first_date > self.last_date:
+            raise ValueError("first_date must not be after last_date")
+        return self
+
 
 class AlbumDoc(_Model):
     status: Literal["building", "done", "failed"]
+    build_id: str
+    dispatch_status: Omittable[Literal["pending", "dispatched"]] = None
+    dispatch_lease_until: Omittable[AwareDatetime] = None
     cover_child: Omittable[AlbumCover] = None
     cover_plant: Omittable[AlbumCover] = None
     plant_sequence: Omittable[list[str]] = None
@@ -198,10 +250,9 @@ UploadBatch = Annotated[list[UploadedPhoto], Field(min_length=1, max_length=5)]
 
 
 class CreateRecordRequest(_Model):
-    record_id: str
+    record_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
     record_date: Omittable[KstDate] = None
     photos: UploadBatch
-
 
 class CreateRecordResponse(_Model):
     record_id: str
@@ -209,7 +260,7 @@ class CreateRecordResponse(_Model):
 
 class SaveRecordRequest(_Model):
     final_text: str
-    cover_index: int
+    cover_index: int = Field(ge=0)
     step: Omittable[RoadmapStep] = None
 
 
@@ -224,6 +275,7 @@ class RetryRecordRequest(AnalysisRunRequest):
 class AnalyzeRecordTask(_Model):
     uid: str
     record_id: str
+    record_instance_id: str
     mode: Literal["full", "free", "redraft"]
     run: AnalysisRun
 
@@ -231,6 +283,7 @@ class AnalyzeRecordTask(_Model):
 class BuildAlbumTask(_Model):
     uid: str
     cultivation_id: str
+    build_id: str
 
 
 class EmptyRequest(_Model):

@@ -22,7 +22,7 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 |---|---|
 | `full` | 전체 실행 |
 | `free` | 관련성 분기, `stage_gate`, `match_roadmap`을 건너뜀. 품질 확인·초안·대표 사진은 함 |
-| `redraft` | `load_context` 후 저장된 `analysis`로 `write_draft`부터. `redraft_count += 1` |
+| `redraft` | `load_context` 후 저장된 `analysis`로 `write_draft`부터. `redraft_count += 1`. `change`·`stage_reason`·`care_note`는 그대로 둔다 |
 
 진행 표시: `load_context`·`check_quality` = `checking`, `understand_photos`·`stage_gate`·`match_roadmap` = `reading`, 나머지 = `writing`.
 
@@ -30,18 +30,18 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 
 | 노드 | 하는 일 |
 |---|---|
-| `load_context` | 기록·재배·템플릿·최근 저장 일기 2~3개 불러오기. 상태가 `analyzing`이 아니거나 `analysis_run`이 작업의 `run`과 다르면 종료 (`04-api.md` "분석 회차"). **최근 일기의 `final_text`는 `mask_child_name()`으로 `call_name`, `child_name`을 `{아이}`로 바꾼 뒤에만 쓴다** (저장된 일기엔 실제 호칭이 들어 있으므로) |
-| `check_quality` | 사진마다 선명도(라플라시안 분산 → 0~1)와 밝기(0~1). 기준값은 `config/thresholds.json` → `BLURRY` / `TOO_DARK` / `TOO_BRIGHT`. Cloud Vision SafeSearch는 **VERY_LIKELY일 때만** `UNSAFE` |
-| `understand_photos` | Gemini 1차. 쓸 수 있는 사진 전체를 `gs://` 경로로 한 번에 보내 구조화 JSON 받기. Cloud Vision 얼굴 감지로 `child_emotion` 보완(기쁨·놀람 가능성만, 신원 인식 없음). 결과를 `analysis`에 저장 |
-| `stage_gate` | **기준 단계** = 이 기록의 `record_date`와 같거나 이전 날짜의 저장된 기록 중 가장 뒤 단계, 없으면 `plant` (지난 날짜 기록이 나중에 올라와도 그 날 기준으로 판단하기 위해서. 오늘 기록이면 사실상 `current_step`). 믿을 만함 = `stage_confidence ≥ STAGE_CONF_MIN`(기본 0.7) **그리고** 기준 단계보다 이전이 아님 **그리고** 기준 단계에서 두 단계 이상 점프가 아님. 칸 수를 셀 때 `wait`(② 싹 기다리기)는 빼고 센다: `plant → sprout`(첫 새싹)은 1칸이라 통과, `plant → leaf`는 2칸이라 보류. 보류하면 기록의 `step` = 기준 단계(그대로 유지)로 두고, 부모가 단계 칩으로 고칠 수 있다. 초안은 그대로 쓴다 |
+| `load_context` | Load the record, cultivation, and template. Exit unless status is `analyzing`, `analysis_run`, `record_instance_id`, and `analysis_mode` match the task, and `delete_pending` is false. Historical diary text is not sent to Gemini because past profile names may differ from current names. **비교 사진 고르기**(`mode=full`, `kind=roadmap`일 때만, 코드): 같은 재배의 `saved` + `kind=roadmap` 기록 중 `record_date`가 이 기록보다 **이전**인 가장 늦은 기록 1개 → 그 기록에서 `usable`이고 `plant_closeup=true`인 첫 사진, 없으면 대표 사진. 없으면 비교하지 않는다 |
+| `check_quality` | 사진마다 EXIF 방향을 반영해 다시 인코딩하고 메타데이터를 제거한 뒤 선명도(라플라시안 분산 → 0~1)와 밝기(0~1)를 계산한다. 기준값은 `config/thresholds.json` → `BLURRY` / `TOO_DARK` / `TOO_BRIGHT`. Cloud Vision SafeSearch는 정리된 이미지에 **VERY_LIKELY일 때만** `UNSAFE` |
+| `understand_photos` | Gemini 1차. Cloud Vision 검사를 통과한 동일한 정리 이미지 바이트를 보내 구조화 JSON을 받는다. 비교 사진이 있으면 같은 방식으로 정리한 바이트를 "지난 기록(날짜)"이라고 표시해 **같은 요청에 1장 더** 넣고, 출력으로 `change`·`stage_reason`·`care_note`를 함께 받는다 (Gemini 호출 수는 그대로). Cloud Vision 얼굴 감지로 `child_emotion` 보완(기쁨·놀람 가능성만, 신원 인식 없음). 결과를 `analysis`에 저장 |
+| `stage_gate` | **기준 단계** = 이 기록의 `record_date`와 같거나 이전 날짜의 저장된 기록 중 가장 뒤 단계, 없으면 `plant` (지난 날짜 기록이 나중에 올라와도 그 날 기준으로 판단하기 위해서. 오늘 기록이면 사실상 `current_step`). 믿을 만함 = `stage_confidence ≥ STAGE_CONF_MIN`(기본 0.7) **그리고** 기준 단계보다 이전이 아님 **그리고** 기준 단계에서 두 단계 이상 점프가 아님. 칸 수를 셀 때 `wait`(② 싹 기다리기)는 빼고 센다: `plant → sprout`(첫 새싹)은 1칸이라 통과, `plant → leaf`는 2칸이라 보류. 보류하면 기록의 `step` = 기준 단계(그대로 유지)로 두고, 부모가 단계 칩으로 고칠 수 있다. 초안은 그대로 쓴다. 통과하면 1차 결과의 `stage_reason`을 기록에 저장하고, 보류하면 저장하지 않는다(보이는 단계와 이유가 어긋나므로) |
 | `match_roadmap` | `GrowthStage → RoadmapStep`. `record_date == planted_at`이면 `plant`. 기록의 `step` 저장. 재배의 단계·달성일은 저장 시점(PATCH)의 재계산 함수가 확정 |
-| `write_draft` | Gemini 2차. 1차 JSON + 현재 단계 이름 + 최근 일기 + 말투로 3~4줄. 아이는 `{아이}`로만, 뒤 조사는 항상 가/는/를/와/랑 |
+| `write_draft` | Gemini 2차. 1차 JSON + 현재 단계 이름 + 보호자 메모 + 말투로 3~4줄. 과거 일기 텍스트는 보내지 않는다. 표시 기준을 넘은 변화 문장이 있으면 사실로 써도 된다. `care_note`는 일기에 넣지 않는다. 아이는 `{아이}`로만, 바로 뒤 조사는 항상 가/는/를/와/랑 |
 | `check_draft` | 3~4줄인지, 1차 `activities`에 없는 활동이 들어갔는지 검사. 실패하면 다시 쓰기(최대 2회), 그래도 실패하면 통과한 문장만 |
 | `select_cover` | 점수 = 주인공(`config/cover_weights.json`: both 3 · plant 2 · child 1) + 좋은 표정 1 + 선명도. 동점이면 앞 순서 |
-| `save_result` | `{아이}` → `call_name` 치환, `status=draft` |
+| `save_result` | `{아이}` → `call_name` 치환, `status=draft`. 비교 사진이 있었으면 `change` 저장: `prev_*`와 `photo_index`(이번 기록의 `plant_closeup` 첫 사진, 없으면 대표 사진)는 항상, `kind`·`text`·`confidence`는 `change.confidence ≥ CHANGE_CONF_MIN`(기본 0.7)일 때만. `kind=roadmap`이고 1차 결과의 `care_note.confidence ≥ CARE_NOTE_CONF_MIN`(기본 0.85)이면 `care_note` 저장, 아니면 두지 않음 |
 | `request_retake` | `status=needs_retake`, `retake_reason`, `retake_tip` |
 
-**한 번만 저장**: `progress` 변경, `save_result`, `request_retake`, `failed` 기록은 모두 `services/firestore.py`의 `write_if_current(uid, rid, run, data)` 하나로 쓴다. 이 함수는 트랜잭션 안에서 `status == analyzing`이고 `analysis_run == run`일 때만 쓰고, 아니면 아무것도 안 하고 `False`를 돌려준다 (그러면 그래프를 멈춘다). 같은 작업이 두 번 와도, 이전 회차 작업이 늦게 끝나도 결과는 한 번만 저장된다.
+**One guarded write path**: progress, final results, retake requests, and failure states use `services/firestore.py` `write_if_current(uid, rid, run, record_instance_id, mode, values)`. Its transaction requires the record to remain analyzing with the same incarnation, run, and mode, and not be pending deletion. Otherwise it returns `False` without writing.
 
 **오류 처리**: Gemini 안전 필터가 응답을 막으면 재시도하지 않고 `status=failed`, `error=AI_BLOCKED`. 그 밖의 예외는 `500`을 돌려 Cloud Tasks가 다시 시도하게 하고(최대 3번 시도, 처음 포함), 마지막 시도(요청 헤더 `X-CloudTasks-TaskRetryCount`가 2)에서도 실패하면 `failed`, `error=AI_ERROR`(제한 시간 초과면 `TIMEOUT`).
 
@@ -63,8 +63,11 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
   "relevant_any": true,
   "growth_stage": "leaf_growth",
   "stage_confidence": 0.82,
+  "stage_reason": "본잎이 늘었어요",
+  "care_note": null,
   "activities": ["observe", "thinning"],
   "mood": "즐거움, 집중",
+  "change": { "kind": "grew", "text": "지난번보다 잎이 넓어졌어요", "confidence": 0.78 },
   "photos": [
     { "index": 0, "relevant": true, "subject": "both", "plant_closeup": false,
       "description": "아이 손이 솎은 싹을 들고 있는 장면" }
@@ -74,21 +77,27 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 
 **`prompts/understand.txt` 원칙**: 사진에 보이는 것만 · 틔운 기기, 씨앗 키트, 식물, 식물을 관찰하는 아이 중 하나라도 있으면 `relevant=true` · 초반 단계는 흙과 키트만 보이는 게 정상 · 틔운 조명 때문에 색이 달라 보일 수 있음 · 모르면 확신도를 낮춘다 · 아이가 누구인지 판단하지 않는다.
 
-**`prompts/write_draft.txt` 원칙**: 3~4줄 한국어 · 아이는 `{아이}`로만, 조사는 가/는/를/와/랑 · 1차 결과에 없는 활동·사실 금지 · 감정은 `mood` 범위 안에서 · 짧고 따뜻한 육아 일기 · 말투 `parent`(부모가 쓰는 일기) / `child`(아이가 쓰는 일기) · `kind=free`면 로드맵 언급 없이 사진 속 활동 중심.
+**`change` 원칙** (같은 `prompts/understand.txt`): 지난 사진과 이번 사진의 **식물만** 비교 · `sprouted`(흙만 → 싹) / `more_leaves`(잎이 늘어 보임) / `grew`(잎이 커지거나 키가 큼) / `flowered`(꽃·꽃봉오리) / `similar`(뚜렷한 차이 없음) · 문장은 한 줄 25자 안팎, "~어요" · **숫자(잎 몇 장, 몇 cm)와 아이 언급 금지** · 각도·거리·조명이 달라 판단이 어려우면 확신도를 낮춘다 · `similar`면 "지난번과 비슷해요. 천천히 자라는 중이에요"처럼 실망스럽지 않게. 비교 사진이 없으면 `change`를 내지 않는다.
+
+**`stage_reason` 원칙** (같은 `prompts/understand.txt`): `growth_stage`를 고른 근거를 사진에 보이는 것으로 한 줄 · 15자 안팎, "~어요" (예: "떡잎이 올라왔어요", "본잎이 늘었어요", "흙만 보여요") · **숫자와 아이 언급 금지** · 화면에는 "AI 판단 · {stage_reason}"으로 붙어서 나온다. 별도 Gemini 호출 없음.
+
+**`care_note` 원칙** (같은 `prompts/understand.txt`, 예방용 관찰 메모): **식물에 보이는 모습만** 한 줄 · 신호는 `brown_tips`(잎 끝이 갈색) / `yellowing`(잎이 노랗게 보임) / `drooping`(잎·줄기가 처져 보임) / `white_spots`(하얀 솜 같은 것이 보임) 4가지뿐 · 출력은 `{ "sign", "text", "confidence" }` 또는 `null` · **원인 추정, 병 이름, 처방, 숫자, 아이 언급 금지** (예: "잎 끝이 조금 갈색으로 보여요") · **틔운 LED 때문에 보라·분홍빛으로 보이는 색은 신호로 보지 않는다** · 떡잎이 시들어 떨어지는 것처럼 자라면서 생기는 정상 변화는 신호가 아니다 · 조금이라도 애매하면 `null`. 문제없어 보이면 `null`이 정상이다.
+
+**`prompts/write_draft.txt` 원칙**: 3~4줄 한국어 · 아이는 `{아이}`로만, 바로 뒤에 문맥에 맞는 조사 가/는/를/와/랑 사용 · 1차 결과에 없는 활동·사실 금지 · 감정은 `mood` 범위 안에서 · 짧고 따뜻한 육아 일기 · 말투 `parent`(부모가 쓰는 일기) / `child`(아이가 쓰는 일기) · `kind=free`면 로드맵 언급 없이 사진 속 활동 중심.
 
 ## 앨범 그래프 (`server/agent/album_graph.py`)
 
-1. `collect_records`: 저장된 기록을 단계별로. 기록 없는 단계는 빼고, `free` 기록은 수확 전이면 그 날짜에 해당하는 단계 챕터에, 수확 이후면 `extra`(번외 페이지)
-2. `pick_photos` (코드): 아이 보기 = 식물만 나온 사진 제외, 표정 + 선명도 최고 / 식물 보기 = 클로즈업 중 선명도 최고 / `plant_sequence` = 클로즈업 날짜순 (표지 효과용, 식물 보기 화면을 빼도 유지)
-3. `write_chapters` (Gemini): 챕터마다 두 시선의 짧은 글을 한 번에. 기록의 일기는 `mask_child_name()`을 거친 뒤 보낸다
-4. `make_cover`: 아이 = 첫날·마지막 날 아이 사진 / 식물 = 첫·마지막 클로즈업
-5. `save_album`: `status=done`
+1. `load_context`: 앨범이 현재 `building`이고 작업의 `build_id`가 앨범 문서와 일치하며 재배가 완료 상태인지 확인한다. 해당 재배의 `status=saved`이고 삭제 대기 중이 아닌 기록만 읽는다. 저장 기록이 없으면 현재 build의 앨범을 `failed`로 끝낸다.
+2. `collect_records`: 저장된 기록을 단계별로 모은다. 기록 없는 단계는 빼고, 각 챕터에 그 단계 기록의 가장 이른 `record_date`인 `first_date`와 가장 늦은 `last_date`를 저장한다. `free` 기록은 수확 전이면 그 날짜에 해당하는 가장 최근 단계 챕터에, 수확 이후면 `extra`(번외 페이지)에 둔다.
+3. `write_chapters` (Gemini): 프로필 변경 전 이름이 남을 수 있는 저장 일기 텍스트와 원본 사진 바이트는 보내지 않는다. 날짜·단계와 사진 분석에서 만든 구조화된 집계 관찰값만 입력으로 사용한다.
+4. 사진·표지 선택 (코드): 아이 사진은 식물만 나온 사진을 제외하고 표정·선명도가 좋은 사진을 고른다. 식물 사진은 클로즈업 중 선명도가 좋은 사진을 고르고, `plant_sequence`는 클로즈업을 날짜순으로 둔다. 표지는 첫날·마지막 날의 아이 사진과 식물 클로즈업으로 만든다.
+5. `save_album`: 앨범이 여전히 `building`이고 작업 `build_id`가 현재 문서와 일치할 때만 챕터·날짜 범위·사진 참조와 `status=done`을 저장한다. 기록 삭제는 현재 앨범 build를 무효화하고 파생 결과를 지운다.
 
-**`mask_child_name(text, call_name, child_name)`** (`server/agent/privacy.py`): `call_name`을 먼저, 그다음 `child_name`을 `{아이}`로 바꾼다 ("하윤이가" → "{아이}가"). Gemini로 보내는 **모든 일기 글**은 이 함수를 거친다. 결과를 저장할 때 다시 `call_name`으로 치환한다.
+**`mask_child_name(text, call_name, child_name)`** (`server/agent/privacy.py`): 현재 이름들의 겹치는 구간을 함께 `{아이}`로 바꾸고, 이미 있는 `{아이}` 표기는 보존한다. 보호자 메모와 현재 생성한 초안에 적용한다. 프로필 변경 전 이름이 남아 있을 수 있는 저장 일기 텍스트는 Gemini에 보내지 않는다.
 
-## 가짜 워커 (`server/agent/fake.py`, 2단계까지)
+## 가짜 워커 (`server/app/services/fake_worker.py`, 로컬 확인용)
 
-진짜 워커와 같은 회차 확인(`write_if_current`)을 쓴다. `progress`를 checking → reading → writing으로 1초씩 바꾸고 `draft_text`에 고정 문장(`{아이}`를 `call_name`으로 치환), `cover_index=0`, `stage="leaf_growth"`, `step="leaf"`, `stage_source="ai"`, `status=draft`로 저장하고 `progress`는 지운다. 결과 모양은 `03-data-model.md` "문서 예시" ④와 같다.
+진짜 워커와 같은 회차 확인(`write_if_current`)을 쓴다. `LOCAL=true`에서 실제 Gemini·Vision 호출을 생략하려면 `LOCAL_FAKE_ANALYSIS=true`를 설정한다. `draft_text`에 고정 문장, `cover_index=0`, `stage="leaf_growth"`, `step="leaf"`, `stage_source="ai"`, `status=draft`를 저장한다. 이 결과는 사진 분석이 아니므로 실제 재배 진행으로 사용하지 않는다.
 
 ## 로드맵 템플릿 (`server/config/roadmap_templates.json` = `app/src/config/roadmapTemplates.json`)
 

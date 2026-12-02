@@ -12,7 +12,7 @@
 | 재촬영 오탐률 | ≤ 10% | 멀쩡한 사진인데 다시 찍으라고 한 비율 |
 | 분석 시간 | 90%가 30초 이내 | 업로드 완료 → 초안이 화면에 뜰 때까지 |
 
-**참고 지표** (출시를 막지 않음): 활동 분류 75% · 초안 수정률 ≤ 30% · 초안 평점 평균 4/5(사실성·자연스러움·길이) · 대표 사진 교체율 ≤ 30% · 재촬영 미탐률 ≤ 20% · 업로드 5장 10초 이내 · 최종 실패율 ≤ 2% · 기록당 AI 비용(측정만)
+**참고 지표** (출시를 막지 않음): 변화 문장 사실 오류율 ≤ 10%(세트 E, 사진 쌍과 맞지 않는 문장 비율) · 변화 문장 표시율(측정만, 너무 낮으면 `CHANGE_CONF_MIN` 조정) · **관찰 메모 오경보율 ≤ 5%**(세트 F, 건강한 사진에 메모가 붙은 비율) · 활동 분류 75% · 초안 수정률 ≤ 30% · 초안 평점 평균 4/5(사실성·자연스러움·길이) · 대표 사진 교체율 ≤ 30% · 재촬영 미탐률 ≤ 20% · 업로드 5장 10초 이내 · 최종 실패율 ≤ 2% · 기록당 AI 비용(측정만)
 
 ## 사용 경험 평가 (출시를 막지 않음, 개선 전·후 비교용)
 
@@ -36,15 +36,17 @@ AI 성능과 별도로 **부모가 실제로 쓸 수 있는지**를 본다. 기�
 | B 재촬영 판정 | 오탐률·미탐률 | 정상 40 + 문제 40 (흐림·어두움·과노출 각 8, 무관 16) | 정상은 A 재사용, 흐림·어두움·과노출은 정상 사진을 코드로 가공, 무관은 웹(음식·다른 화분·장난감). 틔운 조명 아래 사진 포함. 유해 이미지는 수집하지 않음 |
 | C 활동 분류 | 활동 정확도 | 6가지 × 8 ≈ 50장 | 대부분 생성(아이 손이 물 붓기, 솎아주기 등) |
 | D 초안·대표 사진 | 사실 오류율·수정률·교체율 | 기록 20개 | A·C를 기록 단위로 묶기. 팀원이 부모 역할로 수정·교체 기록 |
+| E 변화 판단 | 변화 문장 사실 오류율·표시율 | 사진 쌍 30개 (5가지 변화 × 6) | 웹 재배 일지의 같은 화분 연속 사진 + 시연용 연속 생성 이미지. 쌍마다 `ChangeKind` 라벨. `labels_change.csv`(`prev_file,file,kind,note`) |
+| F 관찰 메모 | 오경보율 | 건강한 사진 40장 (+ 신호가 보이는 사진이 있으면 측정만) | A의 건강한 사진 재사용, **틔운 LED 조명 아래 사진을 절반 이상** 포함. 놓치는 경우보다 멀쩡한데 메모가 붙는 경우를 본다. `labels.csv`의 `care_sign` 칸(건강하면 비움) |
 
 **생성 규칙**: 팀 공통 프롬프트 틀("스마트폰으로 찍은 사진, 실내 저녁 조명, 4~7세 아이 손이 작은 식물재배기 앞에서 …, 약간 흔들림, 주변이 어수선함") · 프롬프트가 곧 라벨 · 생성 후 흐림·노이즈·압축 살짝 · 가능하면 Gemini와 다른 회사 모델 · "틔운 관련 사진인가" 평가는 웹 실사진으로 · 생성 아이 이미지는 발표에서 "생성"으로 표시
 
 ## `eval/labels.csv`
 
 ```
-file,source,split,plant_type,growth_stage,activities,usable,reason,relevant,subject,note
-lettuce_012.jpg,web,test,leafy,sprout,observe,true,,true,both,출처 URL
-gen_031.jpg,generated,dev,herb,leaf_growth,water_nutrient,true,,true,child,
+file,source,split,plant_type,growth_stage,activities,usable,reason,relevant,subject,care_sign,note
+lettuce_012.jpg,web,test,leafy,sprout,observe,true,,true,both,,출처 URL
+gen_031.jpg,generated,dev,herb,leaf_growth,water_nutrient,true,,true,child,,
 ```
 
 ## `eval/run_eval.py`

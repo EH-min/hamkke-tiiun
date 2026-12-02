@@ -1,16 +1,22 @@
-from datetime import datetime, timezone
+import asyncio
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from google.cloud import firestore
 
 from app.auth import require_user
 from app.firestore import get_firestore_client
-from app.models import CreateCultivationRequest, CreateCultivationResponse
+from app.models import CreateCultivationRequest, CreateCultivationResponse, EmptyRequest
 from app.services.kits import build_cultivation_schedule, get_kit
+from app.services.queue import enqueue_build_album
 
 
 router = APIRouter(tags=["cultivations"])
+KST = ZoneInfo("Asia/Seoul")
+ALBUM_DISPATCH_LEASE = timedelta(minutes=5)
 
 
 @router.post(
@@ -73,3 +79,135 @@ def create_cultivation(
         )
 
     return CreateCultivationResponse(cultivation_id=cultivation_ref.id)
+
+
+@router.post(
+    "/cultivations/{cid}/complete",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_class=Response,
+)
+async def complete_cultivation(
+    cid: str,
+    _request: EmptyRequest,
+    user: Annotated[dict[str, Any], Depends(require_user)],
+) -> Response:
+    client = await asyncio.to_thread(get_firestore_client)
+    user_ref = client.collection("users").document(user["uid"])
+    cultivation_ref = user_ref.collection("cultivations").document(cid)
+    album_ref = user_ref.collection("albums").document(cid)
+    now = datetime.now(timezone.utc)
+    harvested_at = datetime.now(KST).date().isoformat()
+
+    @firestore.transactional
+    def complete_once(transaction: Any) -> tuple[str, str | None]:
+        cultivation_snapshot = cultivation_ref.get(transaction=transaction)
+        if not cultivation_snapshot.exists:
+            return "not_found", None
+        cultivation = cultivation_snapshot.to_dict() or {}
+        album_snapshot = album_ref.get(transaction=transaction)
+        album = album_snapshot.to_dict() or {}
+        cultivation_status = cultivation.get("status")
+
+        if cultivation_status == "done":
+            if album.get("status") == "done":
+                return "already_queued", None
+            if album.get("status") == "building":
+                lease_until = album.get("dispatch_lease_until")
+                if (
+                    album.get("dispatch_status") in {"pending", "dispatched"}
+                    and isinstance(lease_until, datetime)
+                    and lease_until > now
+                ):
+                    return "already_queued", None
+            elif album_snapshot.exists and album.get("status") != "failed":
+                return "invalid_album_state", None
+        elif cultivation_status != "active":
+            return "invalid_cultivation_state", None
+
+        if cultivation_status == "active":
+            user_snapshot = user_ref.get(transaction=transaction)
+            user_data = user_snapshot.to_dict() or {} if user_snapshot.exists else {}
+            transaction.update(
+                cultivation_ref,
+                {"status": "done", "harvested_at": harvested_at},
+            )
+            if user_data.get("active_cultivation_id") == cid:
+                transaction.update(
+                    user_ref,
+                    {"active_cultivation_id": firestore.DELETE_FIELD},
+                )
+
+        build_id = uuid4().hex
+        album_values = {
+            "status": "building",
+            "build_id": build_id,
+            "dispatch_status": "pending",
+            "dispatch_lease_until": now + ALBUM_DISPATCH_LEASE,
+            "chapters": [],
+            "created_at": album.get("created_at", now),
+            "done_at": firestore.DELETE_FIELD,
+            "cover_child": firestore.DELETE_FIELD,
+            "cover_plant": firestore.DELETE_FIELD,
+            "plant_sequence": firestore.DELETE_FIELD,
+        }
+        transaction.set(
+            album_ref,
+            album_values,
+            merge=True,
+        )
+        return "enqueue", build_id
+
+    outcome, build_id = await asyncio.to_thread(complete_once, client.transaction())
+    if outcome == "not_found":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "CULTIVATION_NOT_FOUND", "message": "재배 정보를 찾을 수 없습니다."},
+        )
+    if outcome == "invalid_cultivation_state":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "INVALID_STATE", "message": "종료할 수 있는 재배 상태가 아닙니다."},
+        )
+    if outcome == "invalid_album_state":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "INVALID_STATE", "message": "앨범 상태를 확인해 주세요."},
+        )
+    if outcome == "enqueue" and build_id is not None:
+        try:
+            payload = {"uid": user["uid"], "cultivation_id": cid, "build_id": build_id}
+            await enqueue_build_album(payload, name=f"album-{build_id}")
+        except Exception:
+            @firestore.transactional
+            def release_dispatch_lease(transaction: Any) -> None:
+                snapshot = album_ref.get(transaction=transaction)
+                album = snapshot.to_dict() or {} if snapshot.exists else {}
+                if album.get("status") == "building" and album.get("build_id") == build_id:
+                    transaction.update(album_ref, {
+                        "dispatch_status": "pending",
+                        "dispatch_lease_until": firestore.DELETE_FIELD,
+                    })
+
+            await asyncio.to_thread(release_dispatch_lease, client.transaction())
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={"code": "TASK_ENQUEUE_FAILED", "message": "앨범 생성을 시작하지 못했습니다. 다시 요청해 주세요."},
+            ) from None
+        lease_until = datetime.now(timezone.utc) + ALBUM_DISPATCH_LEASE
+
+        @firestore.transactional
+        def mark_dispatched(transaction: Any) -> None:
+            snapshot = album_ref.get(transaction=transaction)
+            album = snapshot.to_dict() or {} if snapshot.exists else {}
+            if (
+                album.get("status") == "building"
+                and album.get("build_id") == build_id
+                and album.get("dispatch_status") == "pending"
+            ):
+                transaction.update(
+                    album_ref,
+                    {"dispatch_status": "dispatched", "dispatch_lease_until": lease_until},
+                )
+
+        await asyncio.to_thread(mark_dispatched, client.transaction())
+    return Response(status_code=status.HTTP_202_ACCEPTED)

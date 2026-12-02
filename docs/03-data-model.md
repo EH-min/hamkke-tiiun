@@ -27,7 +27,9 @@ export type ChildEmotion = 'joy' | 'surprise' | 'neutral' | 'unknown';
 export type PlantType = 'leafy' | 'herb' | 'flower' | 'fruiting';
 export type Tone = 'parent' | 'child';
 export type StageSource = 'ai' | 'parent' | 'date';
-export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL';
+export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL' | 'CONSENT_REQUIRED';
+export type ChangeKind = 'sprouted' | 'more_leaves' | 'grew' | 'flowered' | 'similar';  // 지난 기록 대비 변화
+export type CareSign = 'brown_tips' | 'yellowing' | 'drooping' | 'white_spots';  // 관찰 메모 신호
 ```
 
 `GrowthStage` → `RoadmapStep`: `no_sprout`→`wait` (심은 날 기록은 `plant`) · `sprout`→`sprout` · `leaf_growth`→`leaf` · `harvest_bloom`→`harvest`
@@ -39,7 +41,7 @@ export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL';
 interface UserDoc {
   child_name: string;              // 입력한 이름 (애칭 가능). AI로 보내지 않는다
   call_name: string;               // 받침 없는 호칭. 받침 있으면 '이' 추가 (하윤 → 하윤이)
-  child_age: 4 | 5 | 6 | 7;
+  child_age: number;               // 정수 1~13 (01-decisions.md "아이 나이")
   tone: Tone;                      // 기본 'parent'
   push_enabled: boolean;           // 기본 true
   push_token?: string;             // Expo 푸시 토큰
@@ -84,23 +86,34 @@ type CultivationScheduleItem = GrowthScheduleItem | ManagementScheduleItem;
 
 // users/{uid}/records/{rid}
 interface RecordDoc {
+  record_instance_id?: string; // Stable identity for this record incarnation
   cultivation_id: string;
   kind: RecordKind;                // 기본 'roadmap'
   record_date: string;             // 'YYYY-MM-DD' KST
   status: RecordStatus;
+  analysis_mode?: "full" | "free" | "redraft";
+  delete_pending?: boolean; // Blocks saves, retries, and worker writes during deletion
+  delete_claim?: string; // Internal token serializing deletion attempts
+  delete_claim_until?: Timestamp; // Expiring claim lease; an expired operation can be resumed
   progress?: Progress;             // analyzing일 때만
-  photos: Photo[];                 // 1~5장, 올린 순서
+  photos: Photo[]; // 1-5 photos in upload order
+  photo_cleanup_pending?: { path: string; generation: string }[]; // Exact Storage object versions scheduled for deletion
+  photo_cleanup_claim?: string; // Internal cleanup claim; blocks retries, saves, and deletion while paths are removed
+  photo_cleanup_claim_until?: Timestamp; // Expiring claim lease; stale cleanup can be resumed
   cover_index?: number;
   draft_text?: string;             // 호칭이 들어간 초안
   final_text?: string;
   stage?: GrowthStage;
   stage_confidence?: number;       // 0~1
+  stage_reason?: string;           // AI가 단계를 그렇게 본 이유 한 줄 (05-agent.md). stage_gate가 보류하면 없음
   stage_source?: StageSource;
   step?: RoadmapStep;              // free면 없음
   activities?: Activity[];
   mood?: string;
   retake_reason?: RetakeReason;
   retake_tip?: string;
+  change?: RecordChange;           // 지난 기록과 비교. kind=roadmap이고 비교할 지난 사진이 있을 때만 (05-agent.md)
+  care_note?: CareNote;            // 관찰 메모. kind=roadmap이고 확신도가 CARE_NOTE_CONF_MIN 이상일 때만 (05-agent.md)
   redraft_count: number;           // 0~3
   analysis_run: number;            // 분석 회차. 새 분석을 시작할 때마다 +1 (처음 1). 작업 이름·워커 저장 확인에 씀 (04-api.md)
   error?: ErrorCode;
@@ -108,8 +121,25 @@ interface RecordDoc {
   created_at: Timestamp; updated_at: Timestamp; saved_at?: Timestamp;
 }
 
+interface RecordChange {
+  prev_record_id: string;          // 비교한 지난 기록
+  prev_record_date: string;        // 'YYYY-MM-DD' KST
+  prev_photo_path: string;         // 비교에 쓴 지난 사진 Storage 경로
+  photo_index: number;             // 이번 기록에서 비교에 쓴 사진
+  kind?: ChangeKind;               // kind·text·confidence는 셋 다 있거나 셋 다 없다
+  text?: string;                   // 한 줄, {아이} 없이. 확신도가 CHANGE_CONF_MIN 이상일 때만
+  confidence?: number;             // 0~1
+}
+
+interface CareNote {
+  sign: CareSign;                  // 보인 신호
+  text: string;                    // 한 줄, 보이는 모습만. 원인·처방·숫자·{아이} 없음
+  confidence: number;              // 0~1
+}
+
 interface Photo {
   index: number;
+  generation?: string; // Storage object generation captured before analysis; cleanup must match it
   photo_id: string;
   path: string;                    // Storage 경로
   usable?: boolean;
@@ -125,13 +155,18 @@ interface Photo {
 
 // users/{uid}/albums/{cid}
 interface AlbumDoc {
-  status: 'building' | 'done' | 'failed';   // 처음 생성은 { status: 'building', chapters: [], created_at }
+  status: 'building' | 'done' | 'failed';   // 처음 생성은 building + build_id + dispatch 상태 + 빈 chapters + created_at
+  build_id: string;                         // 앨범 생성 세대; 오래된 작업의 저장을 차단
+  dispatch_status?: 'pending' | 'dispatched';
+  dispatch_lease_until?: Timestamp;         // 5분 만료. 만료 후 complete 재호출로 작업 복구
   cover_child?: { first: string; last: string };   // 사진 path
   cover_plant?: { first: string; last: string };
   plant_sequence?: string[];       // 식물 클로즈업을 날짜순으로 (표지 효과·식물 보기용)
   chapters: {
     step: RoadmapStep | 'extra';   // extra = 수확 이후 자유 기록 번외 페이지
     record_ids: string[];
+    first_date: string;            // 'YYYY-MM-DD' KST. 이 챕터 기록 중 가장 이른 record_date (앨범 만들 때 저장, 이후 기록을 지워도 그대로)
+    last_date: string;             // 가장 늦은 record_date. 하루뿐이면 first_date와 같다
     child_photo?: string; child_text?: string;
     plant_photo?: string; plant_text?: string;
   }[];
@@ -190,6 +225,8 @@ interface AlbumDoc {
 
 `schedule`은 템플릿에서 조립한 앱 표시용 일정이다. `kind=growth` 항목만 `RoadmapStep` 진행·달성일 계산에 사용한다. `kind=management` 항목은 생육 단계나 `current_step`으로 취급하지 않는다. 관리 일정은 해당 `*_required` 값이 정확히 `true`인 경우에만 저장하며, `false` 또는 미확인은 제외한다. 공식 날짜 근거가 없어 현재 일정 항목에는 날짜를 저장하지 않는다.
 
+`current_step`과 `step_done_at`은 `status=saved`인 `kind=roadmap` 기록만으로 다시 계산한다. 각 단계의 달성일은 그 단계로 저장된 기록 중 가장 이른 `record_date`이며, 자유 기록은 생육 단계 계산에서 제외한다.
+
 ### ③ `users/uid_demo01/records/Xk3pQ9aB2cD4eF6g` — `analyzing` (`POST /records` 직후)
 
 ```json
@@ -200,9 +237,12 @@ interface AlbumDoc {
   "status": "analyzing",
   "progress": "checking",
   "photos": [
-    { "index": 0, "photo_id": "p_7f3a91", "path": "users/uid_demo01/records/Xk3pQ9aB2cD4eF6g/p_7f3a91.jpg" }
+    { "index": 0, "photo_id": "p_7f3a91", "path": "users/uid_demo01/records/Xk3pQ9aB2cD4eF6g/p_7f3a91.jpg", "generation": "<Storage generation>" }
   ],
   "redraft_count": 0,
+  "record_instance_id": "a1b2c3d4e5f6478899aabbccddeeff00",
+  "analysis_mode": "full",
+  "delete_pending": false,
   "analysis_run": 1,
   "created_at": "<Timestamp>",
   "updated_at": "<Timestamp>"
@@ -234,8 +274,14 @@ interface AlbumDoc {
 ```json
 {
   "stage_confidence": 0.82,
+  "stage_reason": "본잎이 늘었어요",
   "activities": ["observe"],
   "mood": "즐거움, 집중",
+  "change": {
+    "prev_record_id": "Pq8rS1tU3vW5xY7z", "prev_record_date": "2026-12-01",
+    "prev_photo_path": "users/uid_demo01/records/Pq8rS1tU3vW5xY7z/p_2b8c40.jpg",
+    "photo_index": 0, "kind": "grew", "text": "지난번보다 잎이 넓어졌어요", "confidence": 0.78
+  },
   "photos": [
     {
       "index": 0, "photo_id": "p_7f3a91",
@@ -280,7 +326,7 @@ analyzing ─(updated_at 5분 넘게 그대로 → 다시 시도: POST /records/
 
 ## Storage
 
-- 경로: `users/{uid}/records/{rid}/{photo_id}.jpg` (`photo_id`는 앱이 만드는 무작위 id, 덮어쓰기 없음)
+- 경로: `users/{uid}/records/{rid}/{photo_id}.jpg` 또는 `.png` (`photo_id`는 앱이 만드는 무작위 id, 덮어쓰기 없음). 경로 확장자와 Storage `contentType`을 일치시킨다.
 - `rid`는 앱이 Firestore 자동 id로 먼저 만든다 → 업로드 → `POST /records`
 - 재촬영으로 교체된 사진, 저장 시 `usable=false` 사진, 삭제된 기록의 사진은 서버가 삭제
 - 앱 안에서는 다운로드 URL로 표시하되 **외부로 내보내지 않는다**
@@ -322,7 +368,8 @@ service firebase.storage {
       allow read: if request.auth.uid == uid;
       allow create: if request.auth.uid == uid
         && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType == 'image/jpeg';
+        && (request.resource.contentType == 'image/jpeg'
+          || request.resource.contentType == 'image/png');
       allow update, delete: if false;
     }
   }

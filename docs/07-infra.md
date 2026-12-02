@@ -33,7 +33,8 @@
 - [ ] 서비스 계정 ① **Cloud Run 실행용**: Firestore, Storage, Vertex AI, Cloud Vision, Cloud Tasks 작업 생성, Secret 읽기 권한
 - [ ] 서비스 계정 ② **Tasks·Scheduler 호출용**: Cloud Run 호출(Invoker) 권한
 - [ ] Vertex AI가 Storage 사진(`gs://`)을 읽을 수 있는지 확인
-- [ ] Cloud Tasks 큐 `analyze` (서울, 최대 시도 3 = 처음 포함 3번)
+- [ ] Cloud Tasks 큐 `analyze` (서울, 기록 분석, 최대 시도 3 = 처음 포함 3번)
+- [ ] Cloud Tasks 큐 `album` (서울, 앨범 생성 전용, 최대 시도 3 = 처음 포함 3번)
 - [ ] Cloud Run 서비스: 서울, 요청 제한 시간 120초 이상, **최소 인스턴스 1**, 실행 서비스 계정 ①
 - [ ] Cloud Scheduler: `daily-push` 매일 19:00 KST, (여유 되면) `cleanup` 매일 03:00 KST, OIDC = 서비스 계정 ②
 - [ ] Secret Manager: Expo 푸시 액세스 토큰 등 비밀 값
@@ -67,13 +68,19 @@ GCP_REGION=asia-northeast3
 GEMINI_LOCATION=
 GEMINI_MODEL=
 STORAGE_BUCKET=
+
+`STORAGE_BUCKET` is required for record photo upload, read, and cleanup. Set the actual Firebase Storage bucket name in deployment and `server/.env`; the code does not guess a default.
 TASKS_QUEUE=analyze
+TASKS_ALBUM_QUEUE=album
 TASKS_SA_EMAIL=
 WORKER_URL=
 STAGE_CONF_MIN=0.7
 LOCAL=false          # 개발 PC에서만 true
+LOCAL_FAKE_ANALYSIS=false  # LOCAL=true인 개발 확인에서만 사용
 TZ=Asia/Seoul
 ```
+
+`GEMINI_LOCATION`과 `GEMINI_MODEL`은 실제 분석에 사용할 수 있는 값으로 명시해야 한다. 서울 리전 사용을 우선 검토하되, 해당 모델의 리전 지원 여부를 확인한 뒤 설정한다. 서버는 두 값이 빠진 경우 기본 모델·리전을 추측하지 않고 분석 실패로 처리한다.
 
 ## 서버 폴더
 
