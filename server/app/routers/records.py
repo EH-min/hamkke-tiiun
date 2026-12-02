@@ -93,7 +93,15 @@ def _invalidate_album_in_transaction(
         }
         for key in ("cover_child", "cover_plant"):
             cover = album.get(key) or {}
-            if cover.get("first") in paths or cover.get("last") in paths:
+            first, last = cover.get("first"), cover.get("last")
+            if first not in paths and last not in paths:
+                continue
+            remaining = [p for p in (first, last) if p and p not in paths]
+            if key == "cover_plant" and not remaining:
+                remaining = updates["plant_sequence"][:1] + updates["plant_sequence"][-1:]
+            if remaining:
+                updates[key] = {"first": remaining[0], "last": remaining[-1]}
+            else:
                 updates[key] = firestore.DELETE_FIELD
         transaction.update(album_ref, updates)
         return

@@ -26,6 +26,7 @@ class AlbumState(TypedDict, total=False):
     cultivation_id: str
     build_id: str
     harvested_at: str
+    harvest_confirmed_at: Any
     active: bool
     records: list[dict[str, Any]]
     grouped_records: dict[str, list[dict[str, Any]]]
@@ -104,6 +105,7 @@ def load_context(state: AlbumState) -> dict[str, Any]:
         "active": True,
         "records": records,
         "harvested_at": str(cultivation.get("harvested_at") or ""),
+        "harvest_confirmed_at": album.get("created_at"),
     }
 
 
@@ -120,12 +122,15 @@ def collect_records(state: AlbumState) -> dict[str, Any]:
             for record in roadmap if record.get("step") == "harvest"
         ]
         harvest_date = min(harvest_dates) if harvest_dates else None
+    confirmed_at = state.get("harvest_confirmed_at")
     grouped: dict[str, list[dict[str, Any]]] = {}
 
     for record in records:
         step = record.get("step")
         record_date = str(record.get("record_date", ""))
-        if harvest_date and record_date > harvest_date:
+        saved_at = record.get("saved_at")
+        saved_after_harvest = bool(confirmed_at and saved_at and saved_at > confirmed_at)
+        if (harvest_date and record_date > harvest_date) or saved_after_harvest:
             step = "extra"
         elif record.get("kind", "roadmap") == "free" or step not in STEP_ORDER:
             prior = [item for item in roadmap if str(item.get("record_date", "")) <= record_date]
