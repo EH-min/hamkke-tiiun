@@ -392,18 +392,15 @@ def save_record(
         if not cultivation_snapshot.exists:
             return "cultivation_not_found"
         cultivation = cultivation_snapshot.to_dict() or {}
+        stale_album_ref = None
         if current_status == "saved" and cultivation.get("status") == "done":
-            album_snapshot = (
-                user_ref.collection("albums").document(cultivation_id).get(transaction=transaction)
-            )
-            album = album_snapshot.to_dict() or {}
-            lease_until = album.get("dispatch_lease_until")
-            if (
-                album.get("status") == "building"
-                and isinstance(lease_until, datetime)
-                and lease_until > now
-            ):
-                return "album_building"
+            album_ref = user_ref.collection("albums").document(cultivation_id)
+            album = album_ref.get(transaction=transaction).to_dict() or {}
+            if album.get("status") == "building":
+                lease_until = album.get("dispatch_lease_until")
+                if isinstance(lease_until, datetime) and lease_until > now:
+                    return "album_building"
+                stale_album_ref = album_ref  # 기한이 지났거나 없음: 기존 작업을 무효화한다
 
         record_query = (
             user_ref.collection("records")
@@ -467,6 +464,13 @@ def save_record(
         if not replaced and current_status == "saved":
             saved_records.append({**current, "status": "saved", "step": next_step, "_id": rid})
         progress = calculate_cultivation_progress(cultivation, saved_records)
+        if stale_album_ref is not None:
+            transaction.update(stale_album_ref, {
+                "status": "failed",
+                "build_id": uuid4().hex,
+                "dispatch_status": firestore.DELETE_FIELD,
+                "dispatch_lease_until": firestore.DELETE_FIELD,
+            })
         transaction.update(record_ref, updates)
         transaction.update(cultivation_ref, progress)
         return "saved"
