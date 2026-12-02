@@ -3,7 +3,6 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
-import { Chip } from '@/components/Chip';
 import { Icon } from '@/components/Icon';
 import { TextField } from '@/components/TextField';
 import { colors, fonts } from '@/config/theme';
@@ -13,9 +12,17 @@ import { toCallName } from '@/services/callName';
 import { saveProfile } from '@/services/user';
 import type { UserDoc } from '@/types/user';
 
-// S2 아이 프로필 (02-ux.md, 06-app.md): 부르는 이름(애칭 가능) + 나이 4·5·6·7살, 호칭 미리보기.
+// S2 아이 프로필 (02-ux.md, 06-app.md): 부르는 이름(애칭 가능) + 나이 숫자 입력(1~13살), 호칭 미리보기.
 // TODO(docs): 저장 뒤에는 S3 재배 시작으로 가야 한다. S3를 만들면 루트 레이아웃에 분기를 추가한다.
-const AGES: UserDoc['child_age'][] = [4, 5, 6, 7];
+const AGE_MIN = 1;
+const AGE_MAX = 13;
+
+// 숫자만 남긴 입력값을 나이로 바꾼다. 비었거나 범위 밖이면 null (01-decisions.md "아이 나이").
+function parseAge(text: string): number | null {
+  if (!/^[0-9]{1,2}$/.test(text)) return null;
+  const n = Number(text);
+  return n >= AGE_MIN && n <= AGE_MAX ? n : null;
+}
 const SLOW_SAVE_MS = 6000;
 
 function saveErrorMessage(error: unknown): string {
@@ -28,7 +35,7 @@ function saveErrorMessage(error: unknown): string {
 export default function ProfileScreen() {
   const { user } = useAuth();
   const [name, setName] = useState('');
-  const [age, setAge] = useState<UserDoc['child_age'] | null>(null);
+  const [ageText, setAgeText] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
@@ -45,10 +52,12 @@ export default function ProfileScreen() {
   }, [saving]);
 
   const trimmed = name.trim();
+  const age: UserDoc['child_age'] | null = parseAge(ageText);
+  const ageError = ageText.length > 0 && age === null ? `${AGE_MIN}~${AGE_MAX}살 사이로 적어 주세요` : undefined;
   const canSubmit = trimmed.length > 0 && age !== null;
 
   async function onNext() {
-    if (!user || !canSubmit || saving) return;
+    if (!user || !canSubmit || age === null || saving) return;
     setSaving(true);
     setError(null);
     try {
@@ -86,11 +95,22 @@ export default function ProfileScreen() {
         </View>
 
         <View style={styles.ageBlock}>
-          <Text style={styles.ageLabel}>나이</Text>
-          <View style={styles.chips} accessibilityRole="radiogroup">
-            {AGES.map((a) => (
-              <Chip key={a} label={`${a}살`} selected={age === a} onPress={() => setAge(a)} disabled={saving} />
-            ))}
+          <View style={styles.ageRow}>
+            <View style={styles.ageInput}>
+              <TextField
+                label="나이"
+                placeholder="예: 6"
+                value={ageText}
+                onChangeText={(t) => setAgeText(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                error={ageError}
+                disabled={saving}
+                keyboardType="number-pad"
+                maxLength={2}
+                returnKeyType="done"
+                accessibilityHint="1부터 13 사이의 숫자로 적어 주세요"
+              />
+            </View>
+            <Text style={styles.ageUnit}>살</Text>
           </View>
         </View>
 
@@ -130,8 +150,9 @@ const styles = StyleSheet.create({
   subtitle: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: colors.textSub },
   field: { marginTop: 32 },
   ageBlock: { marginTop: 28 },
-  ageLabel: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: colors.text },
-  chips: { marginTop: 6, flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },
+  ageRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  ageInput: { width: 160 },
+  ageUnit: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, color: colors.text, marginTop: 41 }, // 라벨 20 + 간격 6 + (입력칸 52 - 글자 22) / 2
   preview: {
     marginTop: 34,
     minHeight: 82,
