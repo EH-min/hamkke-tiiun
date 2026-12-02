@@ -279,7 +279,8 @@ def save_record(
         raise _error("INVALID_REQUEST", "자유 기록에는 단계를 지정할 수 없습니다.", 422)
 
     photos = initial_data.get("photos", [])
-    if request.cover_index >= len(photos) or photos[request.cover_index].get("usable") is False:
+    usable_photos = [photo for photo in photos if photo.get("usable") is not False]
+    if request.cover_index >= len(usable_photos):
         raise _error("INVALID_COVER_INDEX", "대표 사진을 확인해 주세요.", 422)
 
     # Storage cleanup happens after the Firestore save transaction.
@@ -357,25 +358,18 @@ def save_record(
             )
 
         next_step = request.step if request.step is not None else current.get("step")
-        if request.cover_index >= len(current_photos) or current_photos[request.cover_index].get("usable") is False:
-            return "invalid_cover_index"
-        selected_photo = current_photos[request.cover_index]
-        usable_current_photos = [
-            photo for photo in current_photos if photo.get("usable") is not False
-        ]
         cleaned_photos = [
             {**photo, "index": index}
-            for index, photo in enumerate(usable_current_photos)
+            for index, photo in enumerate(
+                photo for photo in current_photos if photo.get("usable") is not False
+            )
         ]
-        next_cover_index = next(
-            index
-            for index, photo in enumerate(usable_current_photos)
-            if photo is selected_photo
-        )
+        if request.cover_index >= len(cleaned_photos):
+            return "invalid_cover_index"
         updates: dict[str, Any] = {
             "status": "saved",
             "final_text": request.final_text,
-            "cover_index": next_cover_index,
+            "cover_index": request.cover_index,
             "photos": cleaned_photos,
             "photo_cleanup_pending": cleanup_paths or firestore.DELETE_FIELD,
             "photo_cleanup_claim": cleanup_claim if cleanup_paths else firestore.DELETE_FIELD,

@@ -391,11 +391,10 @@ def check_draft(state: AgentState) -> dict:
 def select_cover(state: AgentState) -> dict:
     weights_path = Path(__file__).resolve().parents[1] / "config" / "cover_weights.json"
     weights = json.loads(weights_path.read_text(encoding="utf-8"))
+    # docs/04-api.md 계약대로 cover_index는 usable 사진만 남긴 배열 기준이다.
+    usable_photos = [photo for photo in state.get("photos", []) if photo.get("usable")]
     scores = []
-    for photo in state.get("photos", []):
-        if not photo.get("usable"):
-            scores.append(float("-inf"))
-            continue
+    for photo in usable_photos:
         score = weights.get(photo.get("subject"), 0) + photo.get("sharpness", 0)
         if photo.get("child_emotion") in {"joy", "surprise"}:
             score += weights["positive_emotion_bonus"]

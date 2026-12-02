@@ -81,8 +81,8 @@ def sanitize_image(image_bytes: bytes, path: str) -> bytes:
     image_format = "PNG" if path.lower().endswith(".png") else "JPEG"
     with Image.open(io.BytesIO(image_bytes)) as source:
         image = ImageOps.exif_transpose(source)
-        if image.mode == "P":
-            image = image.convert("RGBA" if image_format == "PNG" else "RGB")
+        if image_format == "PNG" and (image.mode == "P" or "transparency" in image.info):
+            image = image.convert("RGBA")
         elif image_format == "JPEG" and image.mode not in {"RGB", "L"}:
             image = image.convert("RGB")
         # 픽셀 배열로 새 이미지를 만들어 EXIF·PNG 텍스트 청크·ICC 프로필 등 메타데이터를 남기지 않는다.
