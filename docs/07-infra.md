@@ -67,13 +67,18 @@ GCP_REGION=asia-northeast3
 GEMINI_LOCATION=
 GEMINI_MODEL=
 STORAGE_BUCKET=
+
+`STORAGE_BUCKET` is required for record photo upload, read, and cleanup. Set the actual Firebase Storage bucket name in deployment and `server/.env`; the code does not guess a default.
 TASKS_QUEUE=analyze
 TASKS_SA_EMAIL=
 WORKER_URL=
 STAGE_CONF_MIN=0.7
 LOCAL=false          # 개발 PC에서만 true
+LOCAL_FAKE_ANALYSIS=false  # LOCAL=true인 개발 확인에서만 사용
 TZ=Asia/Seoul
 ```
+
+`GEMINI_LOCATION`과 `GEMINI_MODEL`은 실제 분석에 사용할 수 있는 값으로 명시해야 한다. 서울 리전 사용을 우선 검토하되, 해당 모델의 리전 지원 여부를 확인한 뒤 설정한다. 서버는 두 값이 빠진 경우 기본 모델·리전을 추측하지 않고 분석 실패로 처리한다.
 
 ## 서버 폴더
 

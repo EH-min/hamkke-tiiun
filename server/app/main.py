@@ -1,25 +1,35 @@
+import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.firebase import get_firebase_app
 from app.routers.cultivations import router as cultivations_router
+from app.routers.records import router as records_router
+from app.routers.tasks import router as tasks_router
+from app.services.queue import close_cloud_tasks_client
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     get_firebase_app()
-    yield
+    try:
+        yield
+    finally:
+        await asyncio.to_thread(close_cloud_tasks_client)
 
 
 app = FastAPI(title="Together Tiiun API", lifespan=lifespan)
 app.include_router(cultivations_router)
+app.include_router(records_router)
+app.include_router(tasks_router)
 
 
-@app.exception_handler(HTTPException)
-async def api_error_handler(_request: Request, exc: HTTPException) -> JSONResponse:
+@app.exception_handler(StarletteHTTPException)
+async def api_error_handler(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
     if isinstance(exc.detail, dict):
         error = exc.detail
     else:

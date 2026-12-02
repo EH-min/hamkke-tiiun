@@ -1,0 +1,209 @@
+import io
+import json
+import logging
+from pathlib import Path
+from typing import Literal
+
+import numpy as np
+from google.cloud import vision
+from PIL import Image, ImageOps
+from pydantic import BaseModel, Field
+
+from app.models import Activity, GrowthStage
+from app.services.gemini import get_gemini_client, get_gemini_model
+from google.genai import types
+
+
+logger = logging.getLogger(__name__)
+
+
+class PhotoObservation(BaseModel):
+    index: int = Field(ge=0)
+    relevant: bool
+    subject: Literal["child", "plant", "both"]
+    plant_closeup: bool
+    description: str = Field(max_length=240)
+
+
+class PhotoAnalysis(BaseModel):
+    relevant_any: bool
+    growth_stage: GrowthStage
+    stage_confidence: float = Field(ge=0, le=1)
+    activities: list[Activity]
+    photos: list[PhotoObservation]
+
+
+class DiaryDraft(BaseModel):
+    text: str = Field(min_length=1, max_length=1200)
+
+
+class SafetyBlockedError(Exception):
+    pass
+
+
+def _thresholds() -> dict:
+    path = Path(__file__).resolve().parents[1] / "config" / "thresholds.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _safety_blocked(exc: Exception) -> bool:
+    message = str(exc).upper()
+    return "SAFETY" in message or "BLOCKLIST" in message or "PROHIBITED_CONTENT" in message
+
+
+def _response_safety_blocked(response: object) -> bool:
+    feedback = getattr(response, "prompt_feedback", None)
+    reason = getattr(feedback, "block_reason", None)
+    if reason is None:
+        return False
+    normalized = str(reason).upper()
+    return normalized not in {"", "0"} and not normalized.endswith("UNSPECIFIED")
+
+
+def inspect_image(image_bytes: bytes) -> tuple[float, float]:
+    image = ImageOps.exif_transpose(Image.open(io.BytesIO(image_bytes))).convert("L")
+    image.thumbnail((320, 320))
+    pixels = np.asarray(image, dtype=np.float32)
+    laplacian = (
+        -4 * pixels
+        + np.roll(pixels, 1, axis=0)
+        + np.roll(pixels, -1, axis=0)
+        + np.roll(pixels, 1, axis=1)
+        + np.roll(pixels, -1, axis=1)
+    )
+    variance = float(laplacian.var())
+    sharpness = variance / (variance + 500.0)
+    brightness = float(pixels.mean() / 255.0)
+    return sharpness, brightness
+
+
+def sanitize_image(image_bytes: bytes, path: str) -> bytes:
+    image_format = "PNG" if path.lower().endswith(".png") else "JPEG"
+    with Image.open(io.BytesIO(image_bytes)) as source:
+        image = ImageOps.exif_transpose(source).copy()
+    image.info.pop("icc_profile", None)
+    if image_format == "JPEG" and image.mode not in {"RGB", "L"}:
+        image = image.convert("RGB")
+    output = io.BytesIO()
+    image.save(output, format=image_format)
+    return output.getvalue()
+
+
+def assess_safe_search(client: vision.ImageAnnotatorClient, image_bytes: bytes) -> bool:
+    response = client.safe_search_detection(image=vision.Image(content=image_bytes))
+    if response.error.message:
+        raise RuntimeError(response.error.message)
+    annotation = response.safe_search_annotation
+    very_likely = vision.Likelihood.VERY_LIKELY
+    return any(
+        value == very_likely
+        for value in (annotation.adult, annotation.violence, annotation.racy)
+    )
+
+
+def detect_emotion(client: vision.ImageAnnotatorClient, image_bytes: bytes) -> str | None:
+    response = client.face_detection(image=vision.Image(content=image_bytes))
+    if response.error.message:
+        logger.warning("Cloud Vision face detection failed: %s", response.error.message)
+        return None
+    faces = response.face_annotations
+    if not faces:
+        return None
+    likely = vision.Likelihood.LIKELY
+    if any(face.joy_likelihood >= likely for face in faces):
+        return "joy"
+    if any(face.surprise_likelihood >= likely for face in faces):
+        return "surprise"
+    return "neutral"
+
+
+def understand_photos(
+    photos: list[dict],
+    plant_name: str,
+    image_bytes: dict[int, bytes],
+) -> PhotoAnalysis:
+    prompt_path = Path(__file__).resolve().parent / "prompts" / "understand.txt"
+    prompt = prompt_path.read_text(encoding="utf-8").format(plant_name=plant_name)
+    contents = [
+        types.Part.from_bytes(
+            data=image_bytes[photo["index"]],
+            mime_type="image/png" if photo["path"].lower().endswith(".png") else "image/jpeg",
+        )
+        for photo in photos
+    ]
+    contents.extend(
+        [
+            prompt,
+            "Photo indices in order: " + ", ".join(str(photo["index"]) for photo in photos),
+        ]
+    )
+    try:
+        response = get_gemini_client().models.generate_content(
+            model=get_gemini_model(),
+            contents=contents,
+            config=types.GenerateContentConfig(
+                temperature=0.1,
+                response_mime_type="application/json",
+                response_schema=PhotoAnalysis,
+            ),
+        )
+    except Exception as exc:
+        if _safety_blocked(exc):
+            raise SafetyBlockedError("The image request was blocked by the model safety filter.") from exc
+        raise
+    if _response_safety_blocked(response):
+        raise SafetyBlockedError("The image request was blocked by the model safety filter.")
+    if response.parsed is not None:
+        return response.parsed
+    finish_reason = ""
+    if response.candidates:
+        finish_reason = str(response.candidates[0].finish_reason)
+    if "SAFETY" in finish_reason.upper() or "BLOCKLIST" in finish_reason.upper():
+        raise SafetyBlockedError("The image request was blocked by the model safety filter.")
+    raise ValueError("Gemini returned no structured photo analysis.")
+
+
+def draft_diary(
+    analysis: dict,
+    tone: str,
+    step: str,
+    parent_context: str,
+    recent_diaries: list[str],
+    retry_feedback: str = "",
+) -> str:
+    prompt_path = Path(__file__).resolve().parent / "prompts" / "write_draft.txt"
+    prompt = prompt_path.read_text(encoding="utf-8").format(
+        tone="아이 시점" if tone == "child" else "보호자 시점",
+        analysis=json.dumps(analysis, ensure_ascii=False),
+        step=step,
+        parent_context=parent_context or "없음",
+        recent_diaries=json.dumps(recent_diaries, ensure_ascii=False),
+        retry_feedback=retry_feedback or "없음",
+    )
+    try:
+        response = get_gemini_client().models.generate_content(
+            model=get_gemini_model(),
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=0.3,
+                response_mime_type="application/json",
+                response_schema=DiaryDraft,
+            ),
+        )
+    except Exception as exc:
+        if _safety_blocked(exc):
+            raise SafetyBlockedError("The diary request was blocked by the model safety filter.") from exc
+        raise
+    if _response_safety_blocked(response):
+        raise SafetyBlockedError("The diary request was blocked by the model safety filter.")
+    if response.parsed is not None:
+        return response.parsed.text.strip()
+    if response.candidates:
+        finish_reason = str(response.candidates[0].finish_reason)
+        if "SAFETY" in finish_reason.upper() or "BLOCKLIST" in finish_reason.upper():
+            raise SafetyBlockedError("The diary request was blocked by the model safety filter.")
+    raise ValueError("Gemini returned no diary draft.")
+
+
+def quality_thresholds() -> dict:
+    return _thresholds()
