@@ -82,7 +82,8 @@ function ActiveHome({ cultivation, who }: { cultivation: CultivationDoc; who: st
           headline={stepHeadline(step, title)}
           guide={guide.guide}
           question={guide.question}
-          buttonLabel={records.length === 0 ? '첫 사진 찍기' : '지금 찍기'}
+          // 일반 빌드는 기록 구독 전이라 records가 항상 비어 있다. 실제 기록이 연결되기 전까지는 "지금 찍기"로 통일한다.
+          buttonLabel={__DEV__ && records.length === 0 ? '첫 사진 찍기' : '지금 찍기'}
           onCapture={todo}
         />
       )}
