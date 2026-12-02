@@ -128,9 +128,12 @@ class Photo(UploadedPhoto):
 
 class RecordDoc(_Model):
     cultivation_id: str
+    record_instance_id: Omittable[str] = None
     kind: RecordKind
     record_date: KstDate
     status: RecordStatus
+    analysis_mode: Omittable[Literal["full", "free", "redraft"]] = None
+    delete_pending: bool = False
     progress: Omittable[Progress] = None
     photos: list[Photo] = Field(min_length=1, max_length=5)
     photo_cleanup_pending: Omittable[list[str]] = None
@@ -224,6 +227,7 @@ class RetryRecordRequest(AnalysisRunRequest):
 class AnalyzeRecordTask(_Model):
     uid: str
     record_id: str
+    record_instance_id: str
     mode: Literal["full", "free", "redraft"]
     run: AnalysisRun
 

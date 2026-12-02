@@ -30,7 +30,7 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 
 | 노드 | 하는 일 |
 |---|---|
-| `load_context` | 기록·재배·템플릿·최근 저장 일기 2~3개 불러오기. 상태가 `analyzing`이 아니거나 `analysis_run`이 작업의 `run`과 다르면 종료 (`04-api.md` "분석 회차"). **최근 일기의 `final_text`는 `mask_child_name()`으로 `call_name`, `child_name`을 `{아이}`로 바꾼 뒤에만 쓴다** (저장된 일기엔 실제 호칭이 들어 있으므로) |
+| `load_context` | Load the record, cultivation, template, and recent saved diaries. Exit unless status is `analyzing`, `analysis_run`, `record_instance_id`, and `analysis_mode` match the task, and `delete_pending` is false. Mask `call_name` and `child_name` in recent diary text before use. |
 | `check_quality` | 사진마다 선명도(라플라시안 분산 → 0~1)와 밝기(0~1). 기준값은 `config/thresholds.json` → `BLURRY` / `TOO_DARK` / `TOO_BRIGHT`. Cloud Vision SafeSearch는 **VERY_LIKELY일 때만** `UNSAFE` |
 | `understand_photos` | Gemini 1차. 쓸 수 있는 사진 전체를 `gs://` 경로로 한 번에 보내 구조화 JSON 받기. Cloud Vision 얼굴 감지로 `child_emotion` 보완(기쁨·놀람 가능성만, 신원 인식 없음). 결과를 `analysis`에 저장 |
 | `stage_gate` | **기준 단계** = 이 기록의 `record_date`와 같거나 이전 날짜의 저장된 기록 중 가장 뒤 단계, 없으면 `plant` (지난 날짜 기록이 나중에 올라와도 그 날 기준으로 판단하기 위해서. 오늘 기록이면 사실상 `current_step`). 믿을 만함 = `stage_confidence ≥ STAGE_CONF_MIN`(기본 0.7) **그리고** 기준 단계보다 이전이 아님 **그리고** 기준 단계에서 두 단계 이상 점프가 아님. 칸 수를 셀 때 `wait`(② 싹 기다리기)는 빼고 센다: `plant → sprout`(첫 새싹)은 1칸이라 통과, `plant → leaf`는 2칸이라 보류. 보류하면 기록의 `step` = 기준 단계(그대로 유지)로 두고, 부모가 단계 칩으로 고칠 수 있다. 초안은 그대로 쓴다 |
@@ -41,7 +41,7 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 | `save_result` | `{아이}` → `call_name` 치환, `status=draft` |
 | `request_retake` | `status=needs_retake`, `retake_reason`, `retake_tip` |
 
-**한 번만 저장**: `progress` 변경, `save_result`, `request_retake`, `failed` 기록은 모두 `services/firestore.py`의 `write_if_current(uid, rid, run, data)` 하나로 쓴다. 이 함수는 트랜잭션 안에서 `status == analyzing`이고 `analysis_run == run`일 때만 쓰고, 아니면 아무것도 안 하고 `False`를 돌려준다 (그러면 그래프를 멈춘다). 같은 작업이 두 번 와도, 이전 회차 작업이 늦게 끝나도 결과는 한 번만 저장된다.
+**One guarded write path**: progress, final results, retake requests, and failure states use `services/firestore.py` `write_if_current(uid, rid, instance_id, run, mode, data)`. Its transaction requires the record to remain analyzing with the same incarnation, run, and mode, and not be pending deletion. Otherwise it returns `False` without writing.
 
 **오류 처리**: Gemini 안전 필터가 응답을 막으면 재시도하지 않고 `status=failed`, `error=AI_BLOCKED`. 그 밖의 예외는 `500`을 돌려 Cloud Tasks가 다시 시도하게 하고(최대 3번 시도, 처음 포함), 마지막 시도(요청 헤더 `X-CloudTasks-TaskRetryCount`가 2)에서도 실패하면 `failed`, `error=AI_ERROR`(제한 시간 초과면 `TIMEOUT`).
 

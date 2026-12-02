@@ -2,6 +2,7 @@ import asyncio
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from typing import Annotated, Any
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -18,7 +19,7 @@ from app.models import (
     SaveRecordRequest,
 )
 from app.services.queue import analysis_task_name, enqueue_analyze_record
-from app.services.stages import calculate_cultivation_progress, recalculate_cultivation_progress
+from app.services.stages import calculate_cultivation_progress
 from app.services.storage import delete_photos, object_exists
 
 
@@ -29,6 +30,49 @@ STEP_ORDER: tuple[RoadmapStep, ...] = ("plant", "wait", "sprout", "leaf", "harve
 
 def _error(code: str, message: str, http_status: int) -> HTTPException:
     return HTTPException(status_code=http_status, detail={"code": code, "message": message})
+
+
+async def _enqueue_record_analysis(uid: str, rid: str, record: dict[str, Any]) -> None:
+    instance_id = str(record["record_instance_id"])
+    mode = str(record["analysis_mode"])
+    run = int(record["analysis_run"])
+    try:
+        await enqueue_analyze_record(
+            {
+                "uid": uid,
+                "record_id": rid,
+                "record_instance_id": instance_id,
+                "mode": mode,
+                "run": run,
+            },
+            name=analysis_task_name(uid, rid, instance_id, run, mode),
+        )
+    except Exception:
+        raise _error("TASK_ENQUEUE_FAILED", "분석 작업을 등록하지 못했습니다. 다시 시도해 주세요.", 503) from None
+
+
+def _ensure_existing_task_identity(uid: str, rid: str) -> dict[str, Any] | None:
+    client = get_firestore_client()
+    record_ref = client.collection("users").document(uid).collection("records").document(rid)
+
+    @firestore.transactional
+    def inspect(transaction: Any) -> dict[str, Any] | None:
+        snapshot = record_ref.get(transaction=transaction)
+        if not snapshot.exists:
+            return None
+        record = snapshot.to_dict() or {}
+        if record.get("status") == "analyzing" and not record.get("delete_pending"):
+            updates = {}
+            if not record.get("record_instance_id"):
+                updates["record_instance_id"] = uuid4().hex
+            if not record.get("analysis_mode"):
+                updates["analysis_mode"] = "full"
+            if updates:
+                transaction.update(record_ref, updates)
+                record.update(updates)
+        return record
+
+    return inspect(client.transaction())
 
 
 def _validate_uploaded_photos(uid: str, record_id: str, uploads: list[Any]) -> list[dict[str, Any]]:
@@ -60,6 +104,14 @@ async def create_record(
     user: Annotated[dict[str, Any], Depends(require_user)],
 ) -> CreateRecordResponse:
     uid = user["uid"]
+    existing = await asyncio.to_thread(_ensure_existing_task_identity, uid, request.record_id)
+    if existing is not None:
+        if existing.get("delete_pending"):
+            raise _error("RECORD_DELETING", "Record deletion is in progress.", 409)
+        if existing.get("status") == "analyzing":
+            await _enqueue_record_analysis(uid, request.record_id, existing)
+        return CreateRecordResponse(record_id=request.record_id)
+
     photos = await asyncio.to_thread(
         _validate_uploaded_photos, uid, request.record_id, request.photos
     )
@@ -76,8 +128,18 @@ async def create_record(
         record_snapshot = record_ref.get(transaction=transaction)
         if record_snapshot.exists:
             existing = record_snapshot.to_dict() or {}
+            if existing.get("delete_pending"):
+                return "deleting"
             if existing.get("status") == "analyzing":
-                result.update(run=existing.get("analysis_run"), record_id=record_ref.id)
+                updates = {}
+                if not existing.get("record_instance_id"):
+                    updates["record_instance_id"] = uuid4().hex
+                if not existing.get("analysis_mode"):
+                    updates["analysis_mode"] = "full"
+                if updates:
+                    transaction.update(record_ref, updates)
+                    existing.update(updates)
+                result.update(record=existing, record_id=record_ref.id)
                 return "enqueue_existing"
             return "already_exists"
 
@@ -100,6 +162,7 @@ async def create_record(
             return "invalid_record_date"
 
         now = datetime.now(timezone.utc)
+        record_instance_id = uuid4().hex
         transaction.create(
             record_ref,
             {
@@ -107,6 +170,9 @@ async def create_record(
                 "kind": "roadmap",
                 "record_date": record_date,
                 "status": "analyzing",
+                "record_instance_id": record_instance_id,
+                "analysis_mode": "full",
+                "delete_pending": False,
                 "progress": "checking",
                 "photos": photos,
                 "redraft_count": 0,
@@ -115,7 +181,14 @@ async def create_record(
                 "updated_at": now,
             },
         )
-        result.update(run=1, record_id=record_ref.id)
+        result.update(
+            record={
+                "record_instance_id": record_instance_id,
+                "analysis_mode": "full",
+                "analysis_run": 1,
+            },
+            record_id=record_ref.id,
+        )
         return "created"
 
     outcome = await asyncio.to_thread(create_once, client.transaction())
@@ -125,15 +198,10 @@ async def create_record(
         raise _error("NO_ACTIVE_CULTIVATION", "진행 중인 재배를 찾을 수 없습니다.", 409)
     if outcome == "invalid_record_date":
         raise _error("INVALID_RECORD_DATE", "기록 날짜는 심은 날부터 오늘까지여야 합니다.", 422)
+    if outcome == "deleting":
+        raise _error("RECORD_DELETING", "Record deletion is in progress.", 409)
     if outcome in ("created", "enqueue_existing"):
-        run = result["run"]
-        try:
-            await enqueue_analyze_record(
-                {"uid": uid, "record_id": request.record_id, "mode": "full", "run": run},
-                name=analysis_task_name(uid, request.record_id, run),
-            )
-        except Exception:
-            raise _error("TASK_ENQUEUE_FAILED", "분석 작업을 등록하지 못했습니다. 다시 시도해 주세요.", 503) from None
+        await _enqueue_record_analysis(uid, request.record_id, result["record"])
     return CreateRecordResponse(record_id=request.record_id)
 
 
@@ -153,6 +221,8 @@ def save_record(
         raise _error("RECORD_NOT_FOUND", "기록을 찾을 수 없습니다.", 404)
     initial_data = initial.to_dict() or {}
     initial_status = initial_data.get("status")
+    if initial_data.get("delete_pending") is True:
+        raise _error("RECORD_DELETING", "Record deletion is in progress.", 409)
     if initial_status not in ("draft", "failed", "saved"):
         raise _error("RECORD_NOT_SAVABLE", "현재 상태에서는 기록을 저장할 수 없습니다.", 409)
     if request.step is not None and initial_data.get("kind") == "free":
@@ -176,6 +246,8 @@ def save_record(
         if not record_snapshot.exists:
             return "not_found"
         current = record_snapshot.to_dict() or {}
+        if current.get("delete_pending") is True:
+            return "deleting"
         current_photos = current.get("photos", [])
         cleanup_paths = list(
             dict.fromkeys(
@@ -226,6 +298,8 @@ def save_record(
                 photo for photo in current_photos if photo.get("usable") is not False
             )
         ]
+        if request.cover_index >= len(cleaned_photos):
+            return "invalid_cover_index"
         updates: dict[str, Any] = {
             "status": "saved",
             "final_text": request.final_text,
@@ -266,6 +340,10 @@ def save_record(
         raise _error("RECORD_NOT_SAVABLE", "현재 상태에서는 기록을 저장할 수 없습니다.", 409)
     if outcome == "cultivation_not_found":
         raise _error("CULTIVATION_NOT_FOUND", "재배 정보를 찾을 수 없습니다.", 404)
+    if outcome == "deleting":
+        raise _error("RECORD_DELETING", "Record deletion is in progress.", 409)
+    if outcome == "invalid_cover_index":
+        raise _error("INVALID_COVER_INDEX", "Select an available cover photo.", 422)
     if cleanup_paths:
         try:
             delete_photos(cleanup_paths)
@@ -304,7 +382,7 @@ def _start_analysis(
     expected_run: int,
     mode: str,
     replacement_uploads: list[Any] | None = None,
-) -> tuple[dict[str, Any], bool, list[dict[str, Any]]]:
+) -> tuple[dict[str, Any], bool]:
     client = get_firestore_client()
     record_ref = client.collection("users").document(uid).collection("records").document(rid)
     replacement_photos = (
@@ -315,16 +393,18 @@ def _start_analysis(
     now = datetime.now(timezone.utc)
 
     @firestore.transactional
-    def start(transaction: Any) -> tuple[dict[str, Any], bool, list[dict[str, Any]]]:
+    def start(transaction: Any) -> tuple[dict[str, Any], bool]:
         snapshot = record_ref.get(transaction=transaction)
         if not snapshot.exists:
             raise _error("RECORD_NOT_FOUND", "기록을 찾을 수 없습니다.", 404)
         record = snapshot.to_dict() or {}
         current_run = int(record.get("analysis_run", 0))
         if current_run > expected_run:
-            return record, record.get("status") == "analyzing", []
+            return record, record.get("status") == "analyzing"
         if current_run != expected_run:
-            raise _error("RUN_CONFLICT", "기록이 이미 변경되었습니다. 새로고침해 주세요.", 409)
+            raise _error("RUN_CONFLICT", "Record has changed. Refresh and try again.", 409)
+        if record.get("delete_pending") is True:
+            raise _error("RECORD_DELETING", "Record deletion is in progress.", 409)
 
         record_status = record.get("status")
         if mode == "retry":
@@ -347,12 +427,30 @@ def _start_analysis(
             if record_status != "draft" or int(record.get("redraft_count", 0)) >= 3:
                 raise _error("INVALID_STATE", "초안 상태이고 다시 쓰기 횟수가 남은 기록만 다시 작성할 수 있습니다.", 409)
 
-        previous_photos = record.get("photos", []) if replacement_photos is not None else []
+        old_paths = (
+            [photo["path"] for photo in record.get("photos", [])]
+            if replacement_photos is not None
+            else []
+        )
+        new_paths = {photo["path"] for photo in replacement_photos or []}
+        cleanup_paths = list(
+            dict.fromkeys(
+                path
+                for path in [*(record.get("photo_cleanup_pending") or []), *old_paths]
+                if path not in new_paths
+            )
+        )
         next_run = current_run + 1
+        record_instance_id = str(record.get("record_instance_id") or uuid4().hex)
+        task_mode = "full" if mode == "retry" else mode
         updates: dict[str, Any] = {
             "status": "analyzing",
             "progress": "writing" if mode == "redraft" else "checking",
             "analysis_run": next_run,
+            "record_instance_id": record_instance_id,
+            "analysis_mode": task_mode,
+            "delete_pending": False,
+            "photo_cleanup_pending": cleanup_paths or firestore.DELETE_FIELD,
             "error": firestore.DELETE_FIELD,
             "retake_reason": firestore.DELETE_FIELD,
             "retake_tip": firestore.DELETE_FIELD,
@@ -368,10 +466,40 @@ def _start_analysis(
         transaction.update(record_ref, {**updates, "updated_at": now})
         record.update(updates)
         record["analysis_run"] = next_run
+        record["record_instance_id"] = record_instance_id
+        record["analysis_mode"] = task_mode
         record["updated_at"] = now
-        return record, True, previous_photos
+        return record, True
 
     return start(client.transaction())
+
+
+def _delete_and_clear_pending_photos(
+    uid: str, rid: str, record_instance_id: str, paths: list[str]
+) -> None:
+    delete_photos(paths)
+    client = get_firestore_client()
+    record_ref = client.collection("users").document(uid).collection("records").document(rid)
+
+    @firestore.transactional
+    def clear_pending(transaction: Any) -> None:
+        snapshot = record_ref.get(transaction=transaction)
+        if not snapshot.exists:
+            return
+        current = snapshot.to_dict() or {}
+        if current.get("record_instance_id") != record_instance_id:
+            return
+        pending = current.get("photo_cleanup_pending") or []
+        remaining = [path for path in pending if path not in paths]
+        transaction.update(
+            record_ref,
+            {
+                "photo_cleanup_pending": remaining or firestore.DELETE_FIELD,
+                "updated_at": datetime.now(timezone.utc),
+            },
+        )
+
+    clear_pending(client.transaction())
 
 
 async def _resume_analysis(
@@ -379,18 +507,25 @@ async def _resume_analysis(
     rid: str,
     record: dict[str, Any],
     should_enqueue: bool,
-    mode: str,
 ) -> CreateRecordResponse:
-    if should_enqueue:
-        run = int(record.get("analysis_run", 1))
-        task_mode = "full" if mode == "retry" else mode
+    cleanup_paths = record.get("photo_cleanup_pending") or []
+    if cleanup_paths:
         try:
-            await enqueue_analyze_record(
-                {"uid": uid, "record_id": rid, "mode": task_mode, "run": run},
-                name=analysis_task_name(uid, rid, run),
+            await asyncio.to_thread(
+                _delete_and_clear_pending_photos,
+                uid,
+                rid,
+                str(record["record_instance_id"]),
+                cleanup_paths,
             )
         except Exception:
-            raise _error("TASK_ENQUEUE_FAILED", "분석 작업을 등록하지 못했습니다. 다시 시도해 주세요.", 503) from None
+            raise _error(
+                "PHOTO_CLEANUP_FAILED",
+                "Photo cleanup did not finish. Retry this request to continue it.",
+                503,
+            ) from None
+    if should_enqueue:
+        await _enqueue_record_analysis(uid, rid, record)
     return CreateRecordResponse(record_id=rid)
 
 
@@ -400,15 +535,10 @@ async def retry_record(
     request: RetryRecordRequest,
     user: Annotated[dict[str, Any], Depends(require_user)],
 ) -> CreateRecordResponse:
-    record, should_enqueue, previous_photos = await asyncio.to_thread(
+    record, should_enqueue = await asyncio.to_thread(
         _start_analysis, user["uid"], rid, request.expected_run, "retry", request.photos
     )
-    if previous_photos:
-        try:
-            delete_photos([photo["path"] for photo in previous_photos])
-        except Exception:
-            raise _error("PHOTO_CLEANUP_FAILED", "교체한 사진을 정리하지 못했습니다.", 503) from None
-    return await _resume_analysis(user["uid"], rid, record, should_enqueue, "retry")
+    return await _resume_analysis(user["uid"], rid, record, should_enqueue)
 
 
 @router.post("/records/{rid}/free", status_code=status.HTTP_202_ACCEPTED, response_model=CreateRecordResponse)
@@ -417,10 +547,10 @@ async def save_as_free_record(
     request: AnalysisRunRequest,
     user: Annotated[dict[str, Any], Depends(require_user)],
 ) -> CreateRecordResponse:
-    record, should_enqueue, _ = await asyncio.to_thread(
+    record, should_enqueue = await asyncio.to_thread(
         _start_analysis, user["uid"], rid, request.expected_run, "free"
     )
-    return await _resume_analysis(user["uid"], rid, record, should_enqueue, "free")
+    return await _resume_analysis(user["uid"], rid, record, should_enqueue)
 
 
 @router.post("/records/{rid}/redraft", status_code=status.HTTP_202_ACCEPTED, response_model=CreateRecordResponse)
@@ -429,10 +559,10 @@ async def redraft_record(
     request: AnalysisRunRequest,
     user: Annotated[dict[str, Any], Depends(require_user)],
 ) -> CreateRecordResponse:
-    record, should_enqueue, _ = await asyncio.to_thread(
+    record, should_enqueue = await asyncio.to_thread(
         _start_analysis, user["uid"], rid, request.expected_run, "redraft"
     )
-    return await _resume_analysis(user["uid"], rid, record, should_enqueue, "redraft")
+    return await _resume_analysis(user["uid"], rid, record, should_enqueue)
 
 
 @router.delete("/records/{rid}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
@@ -440,20 +570,70 @@ def delete_record(
     rid: str,
     user: Annotated[dict[str, Any], Depends(require_user)],
 ) -> Response:
-    user_ref = get_firestore_client().collection("users").document(user["uid"])
+    client = get_firestore_client()
+    user_ref = client.collection("users").document(user["uid"])
     record_ref = user_ref.collection("records").document(rid)
-    snapshot = record_ref.get()
-    if not snapshot.exists:
-        raise _error("RECORD_NOT_FOUND", "기록을 찾을 수 없습니다.", 404)
-    record = snapshot.to_dict() or {}
+
+    @firestore.transactional
+    def claim_deletion(transaction: Any) -> dict[str, Any] | None:
+        snapshot = record_ref.get(transaction=transaction)
+        if not snapshot.exists:
+            return None
+        record = snapshot.to_dict() or {}
+        if not record.get("delete_pending"):
+            transaction.update(
+                record_ref,
+                {"delete_pending": True, "updated_at": datetime.now(timezone.utc)},
+            )
+            record["delete_pending"] = True
+        return record
+
+    record = claim_deletion(client.transaction())
+    if record is None:
+        raise _error("RECORD_NOT_FOUND", "Record not found.", 404)
+
+    paths = [photo["path"] for photo in record.get("photos", [])]
+    paths.extend(record.get("photo_cleanup_pending") or [])
     try:
-        delete_photos(
-            [photo["path"] for photo in record.get("photos", [])]
-            + (record.get("photo_cleanup_pending") or [])
-        )
+        delete_photos(list(dict.fromkeys(paths)))
     except Exception:
-        raise _error("PHOTO_CLEANUP_FAILED", "기록 사진을 정리하지 못했습니다.", 503) from None
-    record_ref.delete()
-    if record.get("status") == "saved":
-        recalculate_cultivation_progress(user["uid"], record["cultivation_id"])
+        # Keep delete_pending set so a repeated DELETE can safely finish partial cleanup.
+        raise _error("PHOTO_CLEANUP_FAILED", "Photo cleanup failed; retry record deletion.", 503) from None
+
+    @firestore.transactional
+    def finalize_deletion(transaction: Any) -> str:
+        snapshot = record_ref.get(transaction=transaction)
+        if not snapshot.exists:
+            return "deleted"
+        current = snapshot.to_dict() or {}
+        if current.get("delete_pending") is not True:
+            return "not_claimed"
+
+        cultivation_id = current.get("cultivation_id")
+        cultivation_ref = user_ref.collection("cultivations").document(cultivation_id)
+        cultivation_snapshot = cultivation_ref.get(transaction=transaction)
+        progress = None
+        if cultivation_snapshot.exists:
+            cultivation = cultivation_snapshot.to_dict() or {}
+            saved_query = (
+                user_ref.collection("records")
+                .where("cultivation_id", "==", cultivation_id)
+                .where("status", "==", "saved")
+            )
+            saved_snapshots = list(transaction.get(saved_query))
+            remaining_records = [
+                {**(item.to_dict() or {}), "_id": item.id}
+                for item in saved_snapshots
+                if item.id != rid
+            ]
+            progress = calculate_cultivation_progress(cultivation, remaining_records)
+
+        transaction.delete(record_ref)
+        if progress is not None:
+            transaction.update(cultivation_ref, progress)
+        return "deleted"
+
+    result = finalize_deletion(client.transaction())
+    if result == "not_claimed":
+        raise _error("RECORD_DELETE_CONFLICT", "Record changed while deletion was in progress.", 409)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

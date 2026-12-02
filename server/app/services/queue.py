@@ -13,8 +13,10 @@ logger = logging.getLogger(__name__)
 _local_tasks: set[asyncio.Task[None]] = set()
 
 
-def analysis_task_name(uid: str, record_id: str, run: int) -> str:
-    identity = f"{uid}\0{record_id}\0{run}".encode("utf-8")
+def analysis_task_name(
+    uid: str, record_id: str, record_instance_id: str, run: int, mode: str
+) -> str:
+    identity = f"{uid}\0{record_id}\0{record_instance_id}\0{run}\0{mode}".encode("utf-8")
     return f"rec-{hashlib.sha256(identity).hexdigest()[:40]}"
 
 
@@ -25,7 +27,7 @@ def _get_cloud_tasks_client() -> tasks_v2.CloudTasksClient:
 
 def close_cloud_tasks_client() -> None:
     if _get_cloud_tasks_client.cache_info().currsize:
-        _get_cloud_tasks_client().close()
+        _get_cloud_tasks_client().transport.close()
         _get_cloud_tasks_client.cache_clear()
 
 

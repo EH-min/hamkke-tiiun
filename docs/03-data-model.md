@@ -84,10 +84,13 @@ type CultivationScheduleItem = GrowthScheduleItem | ManagementScheduleItem;
 
 // users/{uid}/records/{rid}
 interface RecordDoc {
+  record_instance_id?: string; // Stable identity for this record incarnation
   cultivation_id: string;
   kind: RecordKind;                // 기본 'roadmap'
   record_date: string;             // 'YYYY-MM-DD' KST
   status: RecordStatus;
+  analysis_mode?: "full" | "free" | "redraft";
+  delete_pending?: boolean; // Blocks saves, retries, and worker writes during deletion
   progress?: Progress;             // analyzing일 때만
   photos: Photo[]; // 1-5 photos in upload order
   photo_cleanup_pending?: string[]; // Storage paths scheduled for deletion after save commit
@@ -206,6 +209,9 @@ interface AlbumDoc {
     { "index": 0, "photo_id": "p_7f3a91", "path": "users/uid_demo01/records/Xk3pQ9aB2cD4eF6g/p_7f3a91.jpg" }
   ],
   "redraft_count": 0,
+  "record_instance_id": "a1b2c3d4e5f6478899aabbccddeeff00",
+  "analysis_mode": "full",
+  "delete_pending": false,
   "analysis_run": 1,
   "created_at": "<Timestamp>",
   "updated_at": "<Timestamp>"

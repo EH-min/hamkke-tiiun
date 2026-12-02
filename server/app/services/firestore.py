@@ -7,9 +7,14 @@ from app.firestore import get_firestore_client
 
 
 def write_if_current(
-    uid: str, record_id: str, run: int, values: dict[str, Any]
+    uid: str,
+    record_id: str,
+    run: int,
+    record_instance_id: str,
+    mode: str,
+    values: dict[str, Any],
 ) -> bool:
-    """Write only while this record is still on the requested analysis run."""
+    """Write only for the active record incarnation, mode, and analysis run."""
     record_ref = (
         get_firestore_client()
         .collection("users")
@@ -25,7 +30,13 @@ def write_if_current(
         if not snapshot.exists:
             return False
         current = snapshot.to_dict() or {}
-        if current.get("status") != "analyzing" or current.get("analysis_run") != run:
+        if (
+            current.get("status") != "analyzing"
+            or current.get("analysis_run") != run
+            or current.get("record_instance_id") != record_instance_id
+            or current.get("analysis_mode") != mode
+            or current.get("delete_pending") is True
+        ):
             return False
         transaction.update(record_ref, updates)
         return True

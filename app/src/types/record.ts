@@ -16,9 +16,12 @@ import type {
 // users/{uid}/records/{rid}
 export interface RecordDoc {
   cultivation_id: string;
+  record_instance_id?: string;
   kind: RecordKind;
   record_date: string;
   status: RecordStatus;
+  analysis_mode?: 'full' | 'free' | 'redraft';
+  delete_pending?: boolean;
   progress?: Progress;
   photos: Photo[];
   /** Storage paths queued for cleanup after the record save transaction. */

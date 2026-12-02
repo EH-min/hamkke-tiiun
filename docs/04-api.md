@@ -13,12 +13,12 @@
 |---|---|---|---|
 | `POST /cultivations` | `{ kit_id, planted_at }` | `201 { cultivation_id }` | 키트는 로드맵 템플릿에 등록된 `kit_id`만 허용. 진행 중인 재배가 있으면 `409 ACTIVE_EXISTS`. 사용자 문서가 없으면 `404 USER_NOT_FOUND`. `users/{uid}.active_cultivation_id` 설정 |
 | `POST /cultivations/{cid}/complete` | `{}` | `202` | 이미 `done`이고 앨범이 `failed`면 앨범만 `building`으로 되돌려 `build-album`을 다시 등록(다시 만들기). 앨범이 `building`·`done`이면 아무것도 안 하고 `202`. 처음이면 `status=done`, `harvested_at`, 앨범 문서 `building` 생성, `build-album` 작업 등록, `active_cultivation_id` 비움 |
-| `POST /records` | `{ record_id, record_date?, photos: [{ photo_id, path }] }` | `202 { record_id }` | 사용자의 `active_cultivation_id`가 가리키는 활성 재배에 저장. **같은 `record_id`가 이미 있으면 그대로 `202`** (아래 "두 번 와도 안전하게"). 사진 1~5장, Storage 업로드가 끝나 있어야 하며 경로는 `users/{uid}/records/{record_id}/{photo_id}.jpg` 또는 `.png`와 정확히 일치해야 한다. `record_date`는 심은 날~오늘(KST), 없으면 오늘. 문서 `analyzing` 생성 → `analyze-record`(`mode=full`) 등록. 재배가 없으면 `409 NO_ACTIVE_CULTIVATION`, 사용자 문서가 없으면 `404 USER_NOT_FOUND` |
+| `POST /records` | `{ record_id, record_date?, photos: [{ photo_id, path }] }` | `202 { record_id }` | Existing IDs are handled before Storage object validation: an analyzing record reuses its same instance, mode, and run task; a deleting record returns `409 RECORD_DELETING`; any other existing record returns `202`. New records validate 1-5 uploaded JPEG/PNG objects, active cultivation, and KST record date before creating an analyzing document with a fresh `record_instance_id`. |
 | `PATCH /records/{rid}` | `{ final_text, cover_index, step? }` | `200` (empty body) | Accepts `draft`, `failed`, and `saved`. `cover_index` indexes usable photos; `step` sets `stage_source=parent` and is forbidden for free records. The Firestore transaction saves the record and pending unusable-photo deletion paths before Storage deletion. Cleanup failures return `503 PHOTO_CLEANUP_FAILED`; retries process pending paths. Recalculate saved roadmap progress; do not rebuild an existing album. |
-| `POST /records/{rid}/retry` | `{ expected_run, photos? }` | `202` | `failed`, `needs_retake`, 또는 **멈춘 `analyzing`(`updated_at` 5분 넘게 그대로)** 에서만. 사진이 오면 교체하고 이전 사진 삭제. `mode=full` |
+| `POST /records/{rid}/retry` | `{ expected_run, photos? }` | `202` | Accepts `failed`, `needs_retake`, or stale `analyzing`. When replacing photos, commits old paths to `photo_cleanup_pending` with the new run, then cleans them before dispatch; retries resume pending cleanup. |
 | `POST /records/{rid}/free` | `{ expected_run }` | `202` | `needs_retake` + `retake_reason=IRRELEVANT`에서만. `kind=free`, `mode=free` |
 | `POST /records/{rid}/redraft` | `{ expected_run }` | `202` | `draft`이고 `redraft_count<3`일 때만. `mode=redraft` |
-| `DELETE /records/{rid}` | — | `204` | 사진 포함 삭제. 저장된 기록이었으면 단계 재계산 |
+| `DELETE /records/{rid}` | ? | `204` | Claims deletion in Firestore first, which blocks saves, retries, and worker writes. It deletes photos idempotently, then deletes the record and recalculates cultivation progress in one transaction. On cleanup failure, `delete_pending` remains so the caller can retry DELETE. |
 | `DELETE /me` | — | `202` | 사진·기록·재배·앨범·사용자 문서 삭제, Firebase 계정 삭제 |
 
 ## 요청 예시 (첫 흐름)
@@ -98,20 +98,20 @@
 ```json
 { "expected_run": 1 }
 ```
-→ `202`. 문서가 `analyzing`(`progress: "writing"`), `analysis_run: 2`가 되고(`redraft_count`는 워커가 +1, `05-agent.md`) 작업 `rec-{sha256(uid, "Xk3pQ9aB2cD4eF6g", 2)[:40]}`가 등록된다. `retry`·`free`도 같은 모양(`retry`는 사진 교체 시 `photos`를 더함).
+→ `202`. 문서가 `analyzing`(`progress: "writing"`), `analysis_run: 2`가 되고(`redraft_count`는 워커가 +1, `05-agent.md`) 작업 `rec-{sha256(uid, "Xk3pQ9aB2cD4eF6g", record_instance_id, 2, redraft)[:40]}`가 등록된다. `retry`·`free`도 같은 모양(`retry`는 사진 교체 시 `photos`를 더함).
 
 ### 내부: `POST /tasks/analyze-record` (Cloud Tasks → 워커)
 
 ```json
-{ "uid": "uid_demo01", "record_id": "Xk3pQ9aB2cD4eF6g", "mode": "full", "run": 1 }
+{ "uid": "uid_demo01", "record_id": "Xk3pQ9aB2cD4eF6g", "record_instance_id": "<record_instance_id>", "mode": "full", "run": 1 }
 ```
-작업 이름 `rec-{sha256(uid, "Xk3pQ9aB2cD4eF6g", 1)[:40]}`. 워커는 처리 결과와 관계없이 `200`을 돌려준다 (다시 시도할 오류만 `500`).
+작업 이름 `rec-{sha256(uid, "Xk3pQ9aB2cD4eF6g", record_instance_id, 1, full)[:40]}`. 워커는 처리 결과와 관계없이 `200`을 돌려준다 (다시 시도할 오류만 `500`).
 
 ## 내부 API (`/tasks/*`, OIDC 토큰 필수)
 
 | 경로 | 요청 | 호출자 | 하는 일 |
 |---|---|---|---|
-| `POST /tasks/analyze-record` | `{ uid, record_id, mode, run }` | Cloud Tasks | 일기 그래프 실행 (`05-agent.md`) |
+| `POST /tasks/analyze-record` | `{ uid, record_id, record_instance_id, mode, run }` | Cloud Tasks | 일기 그래프 실행 (`05-agent.md`) |
 | `POST /tasks/build-album` | `{ uid, cultivation_id }` | Cloud Tasks | 앨범 그래프 실행 |
 | `POST /tasks/daily-push` | `{}` | Cloud Scheduler 19:00 KST | 가이드 푸시 (Expo Push API) |
 | `POST /tasks/cleanup` | `{}` | Cloud Scheduler 03:00 KST | (여유 되면) 저장 안 된 7일 지난 기록 삭제 |
@@ -124,14 +124,14 @@ async def enqueue(task: str, payload: dict, name: str | None = None):
         asyncio.create_task(run_task(task, payload))
     else:                         # 배포 환경은 항상 여기
         cloud_tasks.create_task(url=f"{WORKER_URL}/tasks/{task}", payload=payload, oidc=TASKS_SA_EMAIL,
-                                name=name)  # analyze-record면 analysis_task_name(uid, record_id, run). ALREADY_EXISTS는 성공으로 처리
+                                name=name)  # analyze-record면 analysis_task_name(uid, record_id, record_instance_id, run, mode). ALREADY_EXISTS는 성공으로 처리
 ```
 
 기록 분석은 로컬(`LOCAL=true`)에서 LangGraph 워커를 백그라운드로 실행한다. 실제 분석을 끄고 예시 결과를 쓰려면 로컬에서만 `LOCAL_FAKE_ANALYSIS=true`로 설정한다. 배포 환경(`LOCAL=false`)은 Cloud Tasks의 `analyze` 큐에 작업을 등록하며, Cloud Run의 `/tasks/analyze-record`는 OIDC 토큰의 발급 서비스 계정과 audience를 확인한다. Cloud Tasks 재시도 횟수를 분석 워커에 전달하고, 마지막 실패는 `failed`로 저장한다. 분석 등록 실패는 `503 TASK_ENQUEUE_FAILED`; 동일 회차 작업이 이미 있으면 성공으로 취급한다.
 
 ## 같은 작업이 두 번 와도 안전하게 (분석 회차)
 
-기록마다 **분석 회차 `analysis_run`** 을 둔다 (`03-data-model.md`). 새 분석을 시작할 때만 +1 하고, 분석 작업 이름은 항상 **`rec-{sha256(uid, record_id, analysis_run)[:40]}`** 이다.
+기록마다 **분석 회차 `analysis_run`** 을 둔다 (`03-data-model.md`). 새 분석을 시작할 때만 +1 하고, 분석 작업 이름은 항상 **`rec-{sha256(uid, record_id, record_instance_id, analysis_run, mode)[:40]}`** 이다.
 - 같은 요청이 네트워크 문제로 다시 오면 → 회차가 그대로 → **같은 이름** → Cloud Tasks가 "이미 있음"으로 막는다 (서버는 이를 성공으로 본다)
 - 재촬영·자유 기록·다시 쓰기·멈춤 복구는 새 분석 → 회차 +1 → **새 이름** → 막히지 않는다
 
@@ -141,16 +141,16 @@ Cloud Tasks는 완료·삭제된 작업 이름도 한동안 기억하므로, 이
 
 | 요청 | 회차 | 처리 |
 |---|---|---|
-| `POST /records` (처음) | 1 | 트랜잭션으로 문서가 **없을 때만** `analyzing` + `analysis_run=1` 생성 → `rec-{sha256(uid, rid, 1)[:40]}` 등록 |
-| `POST /records` (같은 `record_id` 다시) | 그대로 | 문서가 `analyzing`이면 같은 이름 `rec-{sha256(uid, rid, run)[:40]}`으로 **등록만 다시 시도**. 다른 상태면 아무것도 안 함. 둘 다 `202 { record_id }` (결과는 앱이 Firestore 구독으로 받음) |
+| `POST /records` (처음) | 1 | 트랜잭션으로 문서가 **없을 때만** `analyzing` + `analysis_run=1` 생성 → `rec-{sha256(uid, rid, instance_id, 1, full)[:40]}` 등록 |
+| `POST /records` (같은 `record_id` 다시) | 그대로 | 문서가 `analyzing`이면 같은 이름 `rec-{sha256(uid, rid, instance_id, run, mode)[:40]}`으로 **등록만 다시 시도**. 다른 상태면 아무것도 안 함. 둘 다 `202 { record_id }` (결과는 앱이 Firestore 구독으로 받음) |
 | `retry` · `free` · `redraft` | 조건 맞으면 +1 | 요청에 앱이 본 회차 `expected_run`을 담는다. `analysis_run == expected_run`이고 상태 조건이 맞으면 트랜잭션으로 `analyzing` + 회차 +1 → 새 이름 등록. **`analysis_run > expected_run`이면 이미 처리된 같은 요청**: 지금 `analyzing`이면 현재 회차 이름으로 등록만 다시 시도, 아니면 아무것도 안 함. 둘 다 `202` |
 
 ### 꼭 확인할 두 경우
 
 | 경우 | 흐름 | 작업 이름 |
 |---|---|---|
-| ① 작업 등록이 실패한 뒤 같은 요청이 다시 옴 | `POST /records` → 문서 생성 성공, 등록 실패 → 앱이 같은 `record_id`로 재시도 → 문서가 `analyzing`이므로 등록만 다시 | **같은 이름** `rec-{sha256(uid, rid, 1)[:40]}` (처음 시도가 사실 성공했어도 중복 없음) |
-| ② 분석이 끝난 뒤 [다시 쓰기] | `draft`(회차 1) → `redraft { expected_run: 1 }` → 회차 2, `analyzing` | **새 이름** `rec-{sha256(uid, rid, 2)[:40]}` (이름 충돌 없음). 이 요청이 네트워크로 한 번 더 와도 `expected_run=1 < 2`라 새 회차를 만들지 않음 |
+| ① 작업 등록이 실패한 뒤 같은 요청이 다시 옴 | `POST /records` → 문서 생성 성공, 등록 실패 → 앱이 같은 `record_id`로 재시도 → 문서가 `analyzing`이므로 등록만 다시 | **같은 이름** `rec-{sha256(uid, rid, instance_id, 1, full)[:40]}` (처음 시도가 사실 성공했어도 중복 없음) |
+| ② 분석이 끝난 뒤 [다시 쓰기] | `draft`(회차 1) → `redraft { expected_run: 1 }` → 회차 2, `analyzing` | **새 이름** `rec-{sha256(uid, rid, record_instance_id, 2, redraft)[:40]}` (이름 충돌 없음). 이 요청이 네트워크로 한 번 더 와도 `expected_run=1 < 2`라 새 회차를 만들지 않음 |
 
 ### 멈춘 기록 복구
 
@@ -159,8 +159,8 @@ Cloud Tasks는 완료·삭제된 작업 이름도 한동안 기억하므로, 이
 ### 워커: 지금 회차의 결과만 한 번 저장
 
 Cloud Tasks는 드물게 같은 작업을 두 번 보낸다. 작업 요청에는 `run`이 들어 있다.
-1. 시작할 때 기록이 `analyzing`이고 `analysis_run == run`인지 확인. 아니면 아무것도 하지 않고 `200`
-2. 진행 표시(`progress`)와 최종 결과(`draft`, `needs_retake`, `failed`) 쓰기는 **트랜잭션 안에서 같은 조건을 다시 확인**한 뒤에만 한다. 조건이 깨졌으면(이미 다른 실행이 저장했거나 새 회차가 시작됨) 버리고 `200`
-3. 마지막 시도(`X-CloudTasks-TaskRetryCount` = 2)에서도 실패하면 같은 조건으로 `status=failed`와 `error`를 기록한다
+1. At start, verify `status == analyzing`, `analysis_run == run`, `record_instance_id` and `analysis_mode` match the task, and `delete_pending` is false. Otherwise do nothing and return `200`.
+2. Before every progress or result write, the Firestore transaction repeats those checks. If they no longer match, discard the result and return `200`.
+3. On the final retry (`X-CloudTasks-TaskRetryCount` = 2), save `status=failed` and `error` only if the same record incarnation, mode, and run are still active.
 
 앨범 작업(`build-album`)은 재배당 하나라 이름 없이 등록하고, 워커는 앨범이 `building`일 때만 실행하며 `done` 저장도 같은 조건을 트랜잭션으로 확인한다.
