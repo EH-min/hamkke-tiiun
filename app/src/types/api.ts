@@ -47,6 +47,7 @@ export interface AnalyzeRecordTask {
 export interface BuildAlbumTask {
   uid: string;
   cultivation_id: string;
+  build_id: string;
 }
 
 // Used by /cultivations/{cid}/complete, /tasks/daily-push, and /tasks/cleanup.

@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 from typing import Any, Literal, TypedDict
 
 from google.cloud import firestore
@@ -11,18 +12,19 @@ from app.services.gemini import get_gemini_client, get_gemini_model
 
 
 class ChapterText(BaseModel):
-    step: str
+    step: Literal["plant", "wait", "sprout", "leaf", "harvest", "extra"]
     child_text: str = Field(min_length=1, max_length=500)
     plant_text: str = Field(min_length=1, max_length=500)
 
 
 class AlbumText(BaseModel):
-    chapters: list[ChapterText]
+    chapters: list[ChapterText] = Field(max_length=6)
 
 
 class AlbumState(TypedDict, total=False):
     uid: str
     cultivation_id: str
+    build_id: str
     active: bool
     records: list[dict[str, Any]]
     grouped_records: dict[str, list[dict[str, Any]]]
@@ -49,7 +51,12 @@ def _write_if_building(state: AlbumState, values: dict[str, Any]) -> bool:
     @firestore.transactional
     def write(transaction: Any) -> bool:
         snapshot = album_ref.get(transaction=transaction)
-        if not snapshot.exists or (snapshot.to_dict() or {}).get("status") != "building":
+        album = snapshot.to_dict() or {}
+        if (
+            not snapshot.exists
+            or album.get("status") != "building"
+            or album.get("build_id") != state["build_id"]
+        ):
             return False
         transaction.update(album_ref, values)
         return True
@@ -65,7 +72,8 @@ def load_context(state: AlbumState) -> dict[str, Any]:
     album_snapshot = album_ref.get()
     if not cultivation_snapshot.exists or not album_snapshot.exists:
         return {"active": False}
-    if (album_snapshot.to_dict() or {}).get("status") != "building":
+    album = album_snapshot.to_dict() or {}
+    if album.get("status") != "building" or album.get("build_id") != state["build_id"]:
         return {"active": False}
     cultivation = cultivation_snapshot.to_dict() or {}
     if cultivation.get("status") != "done":
@@ -77,10 +85,18 @@ def load_context(state: AlbumState) -> dict[str, Any]:
         .where("cultivation_id", "==", state["cultivation_id"])
         .where("status", "==", "saved")
         .stream()
+        if (snapshot.to_dict() or {}).get("delete_pending") is not True
     ]
     records.sort(key=lambda item: (str(item.get("record_date", "")), str(item.get("created_at", ""))))
     if not records:
-        _write_if_building(state, {"status": "failed"})
+        _write_if_building(
+            state,
+            {
+                "status": "failed",
+                "dispatch_status": firestore.DELETE_FIELD,
+                "dispatch_lease_until": firestore.DELETE_FIELD,
+            },
+        )
         return {"active": False}
 
     return {
@@ -128,19 +144,30 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
     grouped = state["grouped_records"]
     context = []
     for step in sorted(grouped, key=STEP_ORDER.__getitem__):
-        entries = []
+        subjects: Counter[str] = Counter()
+        emotions: Counter[str] = Counter()
+        closeup_count = 0
+        photo_count = 0
+        dates = []
         for record in grouped[step]:
-            observations = [
-                {
-                    "subject": photo.get("subject", "unknown"),
-                    "plant_closeup": bool(photo.get("plant_closeup", False)),
-                    "child_emotion": photo.get("child_emotion", "unknown"),
-                }
-                for photo in record.get("photos", [])
-                if photo.get("usable") is not False
-            ]
-            entries.append({"date": record.get("record_date", ""), "photos": observations})
-        context.append({"step": step, "entries": entries})
+            dates.append(str(record.get("record_date", "")))
+            for photo in record.get("photos", []):
+                if photo.get("usable") is False:
+                    continue
+                photo_count += 1
+                subjects[str(photo.get("subject") or "unknown")] += 1
+                emotions[str(photo.get("child_emotion") or "unknown")] += 1
+                closeup_count += int(photo.get("plant_closeup") is True)
+        context.append({
+            "step": step,
+            "record_count": len(grouped[step]),
+            "first_date": min(dates),
+            "last_date": max(dates),
+            "photo_count": photo_count,
+            "subjects": dict(subjects),
+            "child_emotions": dict(emotions),
+            "plant_closeup_count": closeup_count,
+        })
 
     prompt = (
         "Write short child-perspective and plant-perspective album captions in Korean for each supplied step. "
@@ -217,6 +244,8 @@ def assemble_album(state: AlbumState) -> dict[str, Any]:
         "chapters": state["chapters"],
         "plant_sequence": plant_sequence,
         "done_at": firestore.SERVER_TIMESTAMP,
+        "dispatch_status": firestore.DELETE_FIELD,
+        "dispatch_lease_until": firestore.DELETE_FIELD,
     }
     if child_photos:
         album["cover_child"] = {"first": child_photos[0]["path"], "last": child_photos[-1]["path"]}

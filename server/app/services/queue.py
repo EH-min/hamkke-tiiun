@@ -73,11 +73,11 @@ def _create_cloud_task(
 
 
 async def _enqueue_cloud_task(
-    payload: dict[str, object], *, name: str | None, endpoint: str
+    payload: dict[str, object], *, name: str | None, endpoint: str, queue_name: str | None = None
 ) -> None:
     project = get_setting("GCP_PROJECT") or get_setting("GOOGLE_CLOUD_PROJECT")
     location = get_setting("GCP_REGION", default="asia-northeast3")
-    queue = get_setting("TASKS_QUEUE", default="analyze")
+    queue = queue_name or get_setting("TASKS_QUEUE", default="analyze")
     service_account = get_setting("TASKS_SA_EMAIL")
     worker_url = get_setting("WORKER_URL").rstrip("/")
     if not all((project, location, queue, service_account, worker_url)):
@@ -115,7 +115,7 @@ async def enqueue_analyze_record(payload: dict[str, object], *, name: str) -> No
         return
 
 
-async def enqueue_build_album(payload: dict[str, object]) -> None:
+async def enqueue_build_album(payload: dict[str, object], *, name: str) -> None:
     if is_local():
         from app.services.albums import run_local_album
 
@@ -123,4 +123,12 @@ async def enqueue_build_album(payload: dict[str, object]) -> None:
         _track_local_task(task, str(payload.get("cultivation_id", "unknown")))
         return
 
-    await _enqueue_cloud_task(payload, name=None, endpoint="/tasks/build-album")
+    try:
+        await _enqueue_cloud_task(
+            payload,
+            name=name,
+            endpoint="/tasks/build-album",
+            queue_name=get_setting("TASKS_ALBUM_QUEUE", default="album"),
+        )
+    except AlreadyExists:
+        return

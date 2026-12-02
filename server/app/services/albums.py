@@ -15,7 +15,7 @@ class RetryableAlbumError(Exception):
     """Raised so Cloud Tasks retries a transient album-generation failure."""
 
 
-def _mark_failed(uid: str, cultivation_id: str) -> None:
+def _mark_failed(uid: str, cultivation_id: str, build_id: str) -> None:
     album_ref = (
         get_firestore_client()
         .collection("users")
@@ -27,8 +27,17 @@ def _mark_failed(uid: str, cultivation_id: str) -> None:
     @firestore.transactional
     def write(transaction: Any) -> None:
         snapshot = album_ref.get(transaction=transaction)
-        if snapshot.exists and (snapshot.to_dict() or {}).get("status") == "building":
-            transaction.update(album_ref, {"status": "failed"})
+        album = snapshot.to_dict() or {}
+        if (
+            snapshot.exists
+            and album.get("status") == "building"
+            and album.get("build_id") == build_id
+        ):
+            transaction.update(album_ref, {
+                "status": "failed",
+                "dispatch_status": firestore.DELETE_FIELD,
+                "dispatch_lease_until": firestore.DELETE_FIELD,
+            })
 
     write(get_firestore_client().transaction())
 
@@ -36,8 +45,14 @@ def _mark_failed(uid: str, cultivation_id: str) -> None:
 def process_album_job(payload: dict[str, Any], task_retry_count: int = 0) -> None:
     uid = str(payload["uid"])
     cultivation_id = str(payload["cultivation_id"])
+    build_id = str(payload["build_id"])
     try:
-        album_graph.invoke({"uid": uid, "cultivation_id": cultivation_id, "active": True})
+        album_graph.invoke({
+            "uid": uid,
+            "cultivation_id": cultivation_id,
+            "build_id": build_id,
+            "active": True,
+        })
     except Exception as exc:
         logger.error(
             "Album generation failed for cultivation %s (%s)",
@@ -46,7 +61,7 @@ def process_album_job(payload: dict[str, Any], task_retry_count: int = 0) -> Non
         )
         if task_retry_count < 2:
             raise RetryableAlbumError("Album generation failed and should be retried.") from exc
-        _mark_failed(uid, cultivation_id)
+        _mark_failed(uid, cultivation_id, build_id)
 
 
 async def run_local_album(payload: dict[str, Any]) -> None:

@@ -17,6 +17,9 @@ export interface AlbumChapter {
 
 export interface AlbumDoc {
   status: 'building' | 'done' | 'failed';
+  build_id: string;
+  dispatch_status?: 'pending' | 'dispatched';
+  dispatch_lease_until?: Timestamp;
   cover_child?: AlbumCover;
   cover_plant?: AlbumCover;
   plant_sequence?: string[];

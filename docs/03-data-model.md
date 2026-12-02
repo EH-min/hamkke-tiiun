@@ -134,7 +134,10 @@ interface Photo {
 
 // users/{uid}/albums/{cid}
 interface AlbumDoc {
-  status: 'building' | 'done' | 'failed';   // 처음 생성은 { status: 'building', chapters: [], created_at }
+  status: 'building' | 'done' | 'failed';   // 처음 생성은 building + build_id + dispatch 상태 + 빈 chapters + created_at
+  build_id: string;                         // 앨범 생성 세대; 오래된 작업의 저장을 차단
+  dispatch_status?: 'pending' | 'dispatched';
+  dispatch_lease_until?: Timestamp;         // 5분 만료. 만료 후 complete 재호출로 작업 복구
   cover_child?: { first: string; last: string };   // 사진 path
   cover_plant?: { first: string; last: string };
   plant_sequence?: string[];       // 식물 클로즈업을 날짜순으로 (표지 효과·식물 보기용)
