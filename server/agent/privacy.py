@@ -1,8 +1,7 @@
 def mask_child_name(text: str, call_name: str, child_name: str) -> str:
-    if call_name:
-        text = text.replace(call_name, "{아이}")
-    if child_name:
-        text = text.replace(child_name, "{아이}")
+    names = sorted({name for name in (call_name, child_name) if name}, key=len, reverse=True)
+    for name in names:
+        text = text.replace(name, "{아이}")
     return text
 
 

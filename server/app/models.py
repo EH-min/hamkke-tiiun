@@ -134,9 +134,11 @@ class RecordDoc(_Model):
     status: RecordStatus
     analysis_mode: Omittable[Literal["full", "free", "redraft"]] = None
     delete_pending: bool = False
+    delete_claim: Omittable[str] = None
     progress: Omittable[Progress] = None
     photos: list[Photo] = Field(min_length=1, max_length=5)
     photo_cleanup_pending: Omittable[list[str]] = None
+    photo_cleanup_claim: Omittable[str] = None
     cover_index: Omittable[int] = None
     draft_text: Omittable[str] = None
     final_text: Omittable[str] = None

@@ -2,7 +2,6 @@ import io
 import json
 import logging
 from pathlib import Path
-from pathlib import PurePosixPath
 from typing import Literal
 
 import numpy as np
@@ -50,6 +49,15 @@ def _thresholds() -> dict:
 def _safety_blocked(exc: Exception) -> bool:
     message = str(exc).upper()
     return "SAFETY" in message or "BLOCKLIST" in message or "PROHIBITED_CONTENT" in message
+
+
+def _response_safety_blocked(response: object) -> bool:
+    feedback = getattr(response, "prompt_feedback", None)
+    reason = getattr(feedback, "block_reason", None)
+    if reason is None:
+        return False
+    normalized = str(reason).upper()
+    return normalized not in {"", "0"} and not normalized.endswith("UNSPECIFIED")
 
 
 def inspect_image(image_bytes: bytes) -> tuple[float, float]:
@@ -100,18 +108,14 @@ def detect_emotion(client: vision.ImageAnnotatorClient, image_bytes: bytes) -> s
 def understand_photos(
     photos: list[dict],
     plant_name: str,
-    bucket_name: str,
+    image_bytes: dict[int, bytes],
 ) -> PhotoAnalysis:
     prompt_path = Path(__file__).resolve().parent / "prompts" / "understand.txt"
     prompt = prompt_path.read_text(encoding="utf-8").format(plant_name=plant_name)
     contents = [
-        types.Part.from_uri(
-            file_uri=f"gs://{bucket_name}/{photo['path']}",
-            mime_type=(
-                "image/png"
-                if PurePosixPath(photo["path"]).suffix.lower() == ".png"
-                else "image/jpeg"
-            ),
+        types.Part.from_bytes(
+            data=image_bytes[photo["index"]],
+            mime_type="image/png" if photo["path"].lower().endswith(".png") else "image/jpeg",
         )
         for photo in photos
     ]
@@ -135,6 +139,8 @@ def understand_photos(
         if _safety_blocked(exc):
             raise SafetyBlockedError("The image request was blocked by the model safety filter.") from exc
         raise
+    if _response_safety_blocked(response):
+        raise SafetyBlockedError("The image request was blocked by the model safety filter.")
     if response.parsed is not None:
         return response.parsed
     finish_reason = ""
@@ -176,6 +182,8 @@ def draft_diary(
         if _safety_blocked(exc):
             raise SafetyBlockedError("The diary request was blocked by the model safety filter.") from exc
         raise
+    if _response_safety_blocked(response):
+        raise SafetyBlockedError("The diary request was blocked by the model safety filter.")
     if response.parsed is not None:
         return response.parsed.text.strip()
     if response.candidates:

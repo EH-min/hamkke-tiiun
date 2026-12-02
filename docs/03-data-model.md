@@ -91,9 +91,11 @@ interface RecordDoc {
   status: RecordStatus;
   analysis_mode?: "full" | "free" | "redraft";
   delete_pending?: boolean; // Blocks saves, retries, and worker writes during deletion
+  delete_claim?: string; // Internal token serializing deletion attempts
   progress?: Progress;             // analyzing일 때만
   photos: Photo[]; // 1-5 photos in upload order
   photo_cleanup_pending?: string[]; // Storage paths scheduled for deletion after save commit
+  photo_cleanup_claim?: string; // Internal cleanup claim; blocks retries, saves, and deletion while paths are removed
   cover_index?: number;
   draft_text?: string;             // 호칭이 들어간 초안
   final_text?: string;

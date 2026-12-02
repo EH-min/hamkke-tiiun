@@ -43,7 +43,7 @@ RETAKE_TIPS = {
 }
 ACTION_TERMS = {
     "plant": ("심었", "씨앗을 넣", "파종"),
-    "water_nutrient": ("물을 넣", "물 주", "영양제를 넣", "양액"),
+    "water_nutrient": ("물을 넣", "물 주", "물을 주", "물 줘", "물을 줘", "물 줬", "물을 줬", "물 주었", "물을 주었", "영양제를 넣", "양액"),
     "thinning": ("솎아", "솎았", "싹을 잘랐"),
     "harvest_taste": ("수확했", "잎을 땄", "맛을 봤", "먹어 봤"),
 }
@@ -82,6 +82,7 @@ class AgentState(TypedDict, total=False):
     draft_attempt: int
     draft_candidate: str
     draft_feedback: str
+    draft_valid: bool
     draft_text: str
     cover_index: int
     retake_reason: str
@@ -159,23 +160,9 @@ def load_context(state: AgentState) -> dict:
         )
         return {"active": False}
 
-    snapshots = list(
-        user_ref.collection("records")
-        .where("cultivation_id", "==", cultivation_id)
-        .where("status", "==", "saved")
-        .stream()
-    )
-    snapshots.sort(
-        key=lambda item: str((item.to_dict() or {}).get("record_date", "")),
-        reverse=True,
-    )
-    call_name = user.get("call_name", "")
-    child_name = user.get("child_name", "")
-    recent = [
-        mask_child_name(str((item.to_dict() or {}).get("final_text", "")), call_name, child_name)
-        for item in snapshots[:3]
-        if (item.to_dict() or {}).get("final_text")
-    ]
+    # Historical text may contain names that were replaced in the current profile.
+    # Do not send it to Gemini until we have a trustworthy redacted source.
+    recent: list[str] = []
     record["record_id"] = state["record_id"]
     photos = list(record.get("photos", []))
     if not _progress(state, "writing" if state["mode"] == "redraft" else "checking"):
@@ -236,16 +223,16 @@ def understand_photos_node(state: AgentState) -> dict:
     usable = [photo for photo in state.get("photos", []) if photo.get("usable")]
     if not usable:
         return {"usable_photos": [], "retake_reason": "BLURRY"}
+    image_bytes = state.get("image_bytes", {})
     analysis_model = understand_photos(
         photos=usable,
         plant_name=state["plant_name"],
-        bucket_name=get_storage_bucket().name,
+        image_bytes=image_bytes,
     )
     analysis = analysis_model.model_dump(mode="json")
-    by_index = {item["index"]: item.model_dump(mode="json") for item in analysis_model.photos}
+    by_index = {item.index: item.model_dump(mode="json") for item in analysis_model.photos}
     photos = []
     client = vision.ImageAnnotatorClient()
-    image_bytes = state.get("image_bytes", {})
     for photo in state["photos"]:
         item = dict(photo)
         observation = by_index.get(photo["index"])
@@ -337,7 +324,8 @@ def write_draft(state: AgentState) -> dict:
     attempt = state.get("draft_attempt", 0) + 1
     mode = state["mode"]
     analysis = state.get("analysis") or state["record"].get("analysis") or {}
-    step = "자유 기록" if mode == "free" else STEP_TITLES.get(state.get("step", "plant"), "재배")
+    is_free_record = mode == "free" or state.get("record", {}).get("kind") == "free"
+    step = "자유 기록" if is_free_record else STEP_TITLES.get(state.get("step", "plant"), "재배")
     candidate = draft_diary(
         analysis=analysis,
         tone=state.get("user", {}).get("tone", "parent"),
@@ -418,7 +406,7 @@ def save_result(state: AgentState) -> dict:
         "retake_reason": firestore.DELETE_FIELD,
         "retake_tip": firestore.DELETE_FIELD,
     }
-    if state["mode"] == "free":
+    if state["mode"] == "free" or state.get("record", {}).get("kind") == "free":
         updates.update({
             "kind": "free",
             "stage": firestore.DELETE_FIELD,

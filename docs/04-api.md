@@ -17,8 +17,8 @@
 | `PATCH /records/{rid}` | `{ final_text, cover_index, step? }` | `200` (empty body) | Accepts `draft`, `failed`, and `saved`. `cover_index` indexes usable photos; `step` sets `stage_source=parent` and is forbidden for free records. The Firestore transaction saves the record and pending unusable-photo deletion paths before Storage deletion. Cleanup failures return `503 PHOTO_CLEANUP_FAILED`; retries process pending paths. Recalculate saved roadmap progress; do not rebuild an existing album. |
 | `POST /records/{rid}/retry` | `{ expected_run, photos? }` | `202` | Accepts `failed`, `needs_retake`, or stale `analyzing`. When replacing photos, commits old paths to `photo_cleanup_pending` with the new run, then cleans them before dispatch; retries resume pending cleanup. |
 | `POST /records/{rid}/free` | `{ expected_run }` | `202` | `needs_retake` + `retake_reason=IRRELEVANT`에서만. `kind=free`, `mode=free` |
-| `POST /records/{rid}/redraft` | `{ expected_run }` | `202` | `draft`이고 `redraft_count<3`일 때만. `mode=redraft` |
-| `DELETE /records/{rid}` | ? | `204` | Claims deletion in Firestore first, which blocks saves, retries, and worker writes. It deletes photos idempotently, then deletes the record and recalculates cultivation progress in one transaction. On cleanup failure, `delete_pending` remains so the caller can retry DELETE. |
+| `POST /records/{rid}/redraft` | `{ expected_run }` | `202` | roadmap/free `draft`이고 `redraft_count<3`일 때만. `mode=redraft`; 기록 종류에 맞춰 필드를 저장 |
+| `DELETE /records/{rid}` | ? | `204` | Claims deletion in Firestore first, which blocks saves, retries, and worker writes; `delete_claim` serializes concurrent DELETE calls and the final transaction verifies the same record incarnation. It deletes photos idempotently, then deletes the record and recalculates cultivation progress in one transaction. On cleanup failure, `delete_pending` remains and the claim is released so the caller can retry DELETE. |
 | `DELETE /me` | — | `202` | 사진·기록·재배·앨범·사용자 문서 삭제, Firebase 계정 삭제 |
 
 ## 요청 예시 (첫 흐름)
@@ -84,7 +84,7 @@
 - 활성 재배가 없으면 `409 { "error": { "code": "NO_ACTIVE_CULTIVATION", ... } }`. 날짜가 심은 날~오늘 범위를 벗어나면 `422 INVALID_RECORD_DATE`, 사진 경로가 로그인 UID·기록 ID·사진 ID와 맞지 않으면 `422 INVALID_PHOTO_PATH`다.
 - 사용자 문서가 없으면 `404 USER_NOT_FOUND`, 작업 등록이 실패하면 `503 TASK_ENQUEUE_FAILED`다. 같은 ID가 이미 `analyzing`이면 같은 회차 작업만 다시 등록하고, 다른 상태면 추가 작업 없이 `202`를 반환한다.
 - Storage 객체가 없으면 `422 PHOTO_NOT_UPLOADED`, Storage 조회 서비스 장애면 `503 STORAGE_UNAVAILABLE`을 반환한다.
-`PATCH /records/{rid}` commits the saved record and `photo_cleanup_pending` paths together before deleting Storage objects. A cleanup failure returns `503 PHOTO_CLEANUP_FAILED`; retrying the save retries pending paths.
+`PATCH /records/{rid}` commits the saved record and `photo_cleanup_pending` paths together before deleting Storage objects. A cleanup failure returns `503 PHOTO_CLEANUP_FAILED`; retrying the save retries pending paths. An active `photo_cleanup_claim` blocks a competing save, retry, or deletion until cleanup finishes.
 
 ### `PATCH /records/{rid}` (S7 [저장])
 

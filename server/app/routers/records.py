@@ -238,6 +238,7 @@ def save_record(
     cultivation_id = initial_data.get("cultivation_id")
     cultivation_ref = user_ref.collection("cultivations").document(cultivation_id)
     cleanup_paths: list[str] = []
+    cleanup_claim = uuid4().hex
 
     @firestore.transactional
     def save_once(transaction: Any) -> str:
@@ -248,10 +249,15 @@ def save_record(
         current = record_snapshot.to_dict() or {}
         if current.get("delete_pending") is True:
             return "deleting"
+        if current.get("photo_cleanup_claim"):
+            return "cleanup_in_progress"
         current_photos = current.get("photos", [])
+        retained_paths = {
+            photo["path"] for photo in current_photos if photo.get("usable") is not False
+        }
         cleanup_paths = list(
             dict.fromkeys(
-                [
+                path for path in [
                     *(current.get("photo_cleanup_pending") or []),
                     *(
                         photo["path"]
@@ -259,6 +265,7 @@ def save_record(
                         if photo.get("usable") is False
                     ),
                 ]
+                if path not in retained_paths
             )
         )
         current_status = current.get("status")
@@ -306,6 +313,7 @@ def save_record(
             "cover_index": request.cover_index,
             "photos": cleaned_photos,
             "photo_cleanup_pending": cleanup_paths or firestore.DELETE_FIELD,
+            "photo_cleanup_claim": cleanup_claim if cleanup_paths else firestore.DELETE_FIELD,
             "updated_at": now,
             "progress": firestore.DELETE_FIELD,
             "error": firestore.DELETE_FIELD,
@@ -342,12 +350,20 @@ def save_record(
         raise _error("CULTIVATION_NOT_FOUND", "재배 정보를 찾을 수 없습니다.", 404)
     if outcome == "deleting":
         raise _error("RECORD_DELETING", "Record deletion is in progress.", 409)
+    if outcome == "cleanup_in_progress":
+        raise _error("PHOTO_CLEANUP_IN_PROGRESS", "Photo cleanup is in progress. Retry shortly.", 409)
     if outcome == "invalid_cover_index":
         raise _error("INVALID_COVER_INDEX", "Select an available cover photo.", 422)
     if cleanup_paths:
         try:
             delete_photos(cleanup_paths)
         except Exception:
+            @firestore.transactional
+            def release_cleanup(transaction: Any) -> None:
+                snapshot = record_ref.get(transaction=transaction)
+                if snapshot.exists and (snapshot.to_dict() or {}).get("photo_cleanup_claim") == cleanup_claim:
+                    transaction.update(record_ref, {"photo_cleanup_claim": firestore.DELETE_FIELD})
+            release_cleanup(client.transaction())
             raise _error(
                 "PHOTO_CLEANUP_FAILED",
                 "기록은 저장됐지만 사진 정리가 실패했습니다. 저장을 다시 시도해 정리를 재시도해 주세요.",
@@ -360,7 +376,7 @@ def save_record(
             if not snapshot.exists:
                 return
             current = snapshot.to_dict() or {}
-            if current.get("status") != "saved":
+            if current.get("status") != "saved" or current.get("photo_cleanup_claim") != cleanup_claim:
                 return
             pending = current.get("photo_cleanup_pending") or []
             remaining = [path for path in pending if path not in cleanup_paths]
@@ -368,6 +384,7 @@ def save_record(
                 record_ref,
                 {
                     "photo_cleanup_pending": remaining or firestore.DELETE_FIELD,
+                    "photo_cleanup_claim": firestore.DELETE_FIELD,
                     "updated_at": datetime.now(timezone.utc),
                 },
             )
@@ -399,6 +416,8 @@ def _start_analysis(
             raise _error("RECORD_NOT_FOUND", "기록을 찾을 수 없습니다.", 404)
         record = snapshot.to_dict() or {}
         current_run = int(record.get("analysis_run", 0))
+        if record.get("photo_cleanup_claim"):
+            raise _error("PHOTO_CLEANUP_IN_PROGRESS", "Photo cleanup is in progress. Retry shortly.", 409)
         if current_run > expected_run:
             return record, record.get("status") == "analyzing"
         if current_run != expected_run:
@@ -464,7 +483,11 @@ def _start_analysis(
         elif mode == "retry":
             updates["kind"] = "roadmap"
         transaction.update(record_ref, {**updates, "updated_at": now})
-        record.update(updates)
+        for key, value in updates.items():
+            if value is firestore.DELETE_FIELD:
+                record.pop(key, None)
+            else:
+                record[key] = value
         record["analysis_run"] = next_run
         record["record_instance_id"] = record_instance_id
         record["analysis_mode"] = task_mode
@@ -477,9 +500,59 @@ def _start_analysis(
 def _delete_and_clear_pending_photos(
     uid: str, rid: str, record_instance_id: str, paths: list[str]
 ) -> None:
-    delete_photos(paths)
     client = get_firestore_client()
     record_ref = client.collection("users").document(uid).collection("records").document(rid)
+    claim_id = uuid4().hex
+    expected_run: int | None = None
+    expected_mode: str | None = None
+    claimed_paths: list[str] = []
+
+    @firestore.transactional
+    def claim_cleanup(transaction: Any) -> tuple[int | None, str | None, list[str]]:
+        snapshot = record_ref.get(transaction=transaction)
+        if not snapshot.exists:
+            return None, None, []
+        current = snapshot.to_dict() or {}
+        if (
+            current.get("record_instance_id") != record_instance_id
+            or current.get("status") != "analyzing"
+            or current.get("delete_pending") is True
+        ):
+            return None, None, []
+        if current.get("photo_cleanup_claim"):
+            raise RuntimeError("photo cleanup already claimed")
+        pending = list(current.get("photo_cleanup_pending") or [])
+        referenced = {photo.get("path") for photo in current.get("photos", [])}
+        safe_paths = [path for path in paths if path in pending and path not in referenced]
+        still_referenced = [path for path in paths if path in pending and path in referenced]
+        remaining = [path for path in pending if path not in still_referenced]
+        transaction.update(record_ref, {
+            "photo_cleanup_pending": remaining or firestore.DELETE_FIELD,
+            "photo_cleanup_claim": claim_id if safe_paths else firestore.DELETE_FIELD,
+        })
+        return int(current.get("analysis_run", 0)), str(current.get("analysis_mode", "")), safe_paths
+
+    expected_run, expected_mode, claimed_paths = claim_cleanup(client.transaction())
+    if not claimed_paths:
+        return
+    try:
+        delete_photos(claimed_paths)
+    except Exception:
+        @firestore.transactional
+        def release_claim(transaction: Any) -> None:
+            snapshot = record_ref.get(transaction=transaction)
+            if not snapshot.exists:
+                return
+            current = snapshot.to_dict() or {}
+            if (
+                current.get("record_instance_id") == record_instance_id
+                and current.get("analysis_run") == expected_run
+                and current.get("analysis_mode") == expected_mode
+                and current.get("photo_cleanup_claim") == claim_id
+            ):
+                transaction.update(record_ref, {"photo_cleanup_claim": firestore.DELETE_FIELD})
+        release_claim(client.transaction())
+        raise
 
     @firestore.transactional
     def clear_pending(transaction: Any) -> None:
@@ -487,14 +560,20 @@ def _delete_and_clear_pending_photos(
         if not snapshot.exists:
             return
         current = snapshot.to_dict() or {}
-        if current.get("record_instance_id") != record_instance_id:
+        if (
+            current.get("record_instance_id") != record_instance_id
+            or current.get("analysis_run") != expected_run
+            or current.get("analysis_mode") != expected_mode
+            or current.get("photo_cleanup_claim") != claim_id
+        ):
             return
         pending = current.get("photo_cleanup_pending") or []
-        remaining = [path for path in pending if path not in paths]
+        remaining = [path for path in pending if path not in claimed_paths]
         transaction.update(
             record_ref,
             {
                 "photo_cleanup_pending": remaining or firestore.DELETE_FIELD,
+                "photo_cleanup_claim": firestore.DELETE_FIELD,
                 "updated_at": datetime.now(timezone.utc),
             },
         )
@@ -573,6 +652,11 @@ def delete_record(
     client = get_firestore_client()
     user_ref = client.collection("users").document(user["uid"])
     record_ref = user_ref.collection("records").document(rid)
+    deletion_claim = uuid4().hex
+    initial_snapshot = record_ref.get()
+    if not initial_snapshot.exists:
+        raise _error("RECORD_NOT_FOUND", "Record not found.", 404)
+    expected_instance_id = str((initial_snapshot.to_dict() or {}).get("record_instance_id") or uuid4().hex)
 
     @firestore.transactional
     def claim_deletion(transaction: Any) -> dict[str, Any] | None:
@@ -580,12 +664,24 @@ def delete_record(
         if not snapshot.exists:
             return None
         record = snapshot.to_dict() or {}
-        if not record.get("delete_pending"):
-            transaction.update(
-                record_ref,
-                {"delete_pending": True, "updated_at": datetime.now(timezone.utc)},
-            )
-            record["delete_pending"] = True
+        if record.get("record_instance_id") not in (None, expected_instance_id):
+            raise _error("RECORD_CHANGED", "Record changed. Refresh and try again.", 409)
+        if record.get("photo_cleanup_claim"):
+            raise _error("PHOTO_CLEANUP_IN_PROGRESS", "Photo cleanup is in progress. Retry shortly.", 409)
+        if record.get("delete_claim"):
+            raise _error("RECORD_DELETE_IN_PROGRESS", "Record deletion is in progress.", 409)
+        transaction.update(
+            record_ref,
+            {
+                "record_instance_id": expected_instance_id,
+                "delete_pending": True,
+                "delete_claim": deletion_claim,
+                "updated_at": datetime.now(timezone.utc),
+            },
+        )
+        record["record_instance_id"] = expected_instance_id
+        record["delete_pending"] = True
+        record["delete_claim"] = deletion_claim
         return record
 
     record = claim_deletion(client.transaction())
@@ -597,7 +693,15 @@ def delete_record(
     try:
         delete_photos(list(dict.fromkeys(paths)))
     except Exception:
-        # Keep delete_pending set so a repeated DELETE can safely finish partial cleanup.
+        @firestore.transactional
+        def release_delete_claim(transaction: Any) -> None:
+            snapshot = record_ref.get(transaction=transaction)
+            if not snapshot.exists:
+                return
+            current = snapshot.to_dict() or {}
+            if current.get("delete_claim") == deletion_claim:
+                transaction.update(record_ref, {"delete_claim": firestore.DELETE_FIELD})
+        release_delete_claim(client.transaction())
         raise _error("PHOTO_CLEANUP_FAILED", "Photo cleanup failed; retry record deletion.", 503) from None
 
     @firestore.transactional
@@ -606,7 +710,11 @@ def delete_record(
         if not snapshot.exists:
             return "deleted"
         current = snapshot.to_dict() or {}
-        if current.get("delete_pending") is not True:
+        if (
+            current.get("delete_pending") is not True
+            or current.get("record_instance_id") != expected_instance_id
+            or current.get("delete_claim") != deletion_claim
+        ):
             return "not_claimed"
 
         cultivation_id = current.get("cultivation_id")

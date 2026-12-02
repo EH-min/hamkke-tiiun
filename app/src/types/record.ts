@@ -22,10 +22,14 @@ export interface RecordDoc {
   status: RecordStatus;
   analysis_mode?: 'full' | 'free' | 'redraft';
   delete_pending?: boolean;
+  /** Internal token preventing concurrent deletion attempts. */
+  delete_claim?: string;
   progress?: Progress;
   photos: Photo[];
   /** Storage paths queued for cleanup after the record save transaction. */
   photo_cleanup_pending?: string[];
+  /** Internal token preventing photo replacement while pending paths are deleted. */
+  photo_cleanup_claim?: string;
   cover_index?: number;
   draft_text?: string;
   final_text?: string;
