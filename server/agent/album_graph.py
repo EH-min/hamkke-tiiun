@@ -111,28 +111,36 @@ def load_context(state: AlbumState) -> dict[str, Any]:
 
 def collect_records(state: AlbumState) -> dict[str, Any]:
     records = state["records"]
-    roadmap = [
-        record for record in records
-        if record.get("kind", "roadmap") == "roadmap" and record.get("step") in STEP_ORDER
-    ]
+    confirmed_at = state.get("harvest_confirmed_at")
     harvest_date = state.get("harvested_at") or None
     if not harvest_date:  # 예전 데이터 대비: 수확일이 없으면 AI가 처음 수확으로 본 날
         harvest_dates = [
             str(record.get("record_date", ""))
-            for record in roadmap if record.get("step") == "harvest"
+            for record in records
+            if record.get("kind", "roadmap") == "roadmap" and record.get("step") == "harvest"
         ]
         harvest_date = min(harvest_dates) if harvest_dates else None
-    confirmed_at = state.get("harvest_confirmed_at")
-    grouped: dict[str, list[dict[str, Any]]] = {}
 
-    for record in records:
-        step = record.get("step")
+    def is_extra(record: dict[str, Any]) -> bool:
         record_date = str(record.get("record_date", ""))
         saved_at = record.get("saved_at")
-        saved_after_harvest = bool(confirmed_at and saved_at and saved_at > confirmed_at)
-        if (harvest_date and record_date > harvest_date) or saved_after_harvest:
-            step = "extra"
-        elif record.get("kind", "roadmap") == "free" or step not in STEP_ORDER:
+        if harvest_date and record_date > harvest_date:
+            return True
+        return bool(confirmed_at and saved_at and saved_at > confirmed_at)
+
+    extra = [record for record in records if is_extra(record)]
+    main = [record for record in records if not is_extra(record)]
+    # 단계 매칭은 본편 기록만 기준으로 쓴다.
+    roadmap = [
+        record for record in main
+        if record.get("kind", "roadmap") == "roadmap" and record.get("step") in STEP_ORDER
+    ]
+
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for record in main:
+        step = record.get("step")
+        if record.get("kind", "roadmap") == "free" or step not in STEP_ORDER:
+            record_date = str(record.get("record_date", ""))
             prior = [item for item in roadmap if str(item.get("record_date", "")) <= record_date]
             step = max(
                 prior,
@@ -142,8 +150,9 @@ def collect_records(state: AlbumState) -> dict[str, Any]:
                 ),
                 default={"step": "plant"},
             ).get("step", "plant")
-        if step in STEP_ORDER:
-            grouped.setdefault(str(step), []).append(record)
+        grouped.setdefault(str(step), []).append(record)
+    if extra:
+        grouped["extra"] = extra
 
     if not grouped:
         _write_if_building(

@@ -392,6 +392,12 @@ def save_record(
         if not cultivation_snapshot.exists:
             return "cultivation_not_found"
         cultivation = cultivation_snapshot.to_dict() or {}
+        if current_status == "saved" and cultivation.get("status") == "done":
+            album_snapshot = (
+                user_ref.collection("albums").document(cultivation_id).get(transaction=transaction)
+            )
+            if (album_snapshot.to_dict() or {}).get("status") == "building":
+                return "album_building"
 
         record_query = (
             user_ref.collection("records")
@@ -476,6 +482,8 @@ def save_record(
         raise _error("PHOTO_GENERATION_PENDING", "정리 대기 중인 사진이 현재 기록에 포함되어 있습니다. 사진을 다시 확인해 주세요.", 409)
     if outcome == "invalid_cover_index":
         raise _error("INVALID_COVER_INDEX", "Select an available cover photo.", 422)
+    if outcome == "album_building":
+        raise _error("ALBUM_BUILDING", "앨범을 만드는 중이에요. 잠시 뒤 다시 저장해 주세요.", 409)
     if cleanup_paths:
         try:
             delete_photos(cleanup_paths)
