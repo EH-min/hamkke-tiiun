@@ -153,6 +153,8 @@ interface AlbumDoc {
   chapters: {
     step: RoadmapStep | 'extra';   // extra = 수확 이후 자유 기록 번외 페이지
     record_ids: string[];
+    first_date: string;            // 'YYYY-MM-DD' KST. 이 챕터 기록 중 가장 이른 record_date (앨범 만들 때 저장, 이후 기록을 지워도 그대로)
+    last_date: string;             // 가장 늦은 record_date. 하루뿐이면 first_date와 같다
     child_photo?: string; child_text?: string;
     plant_photo?: string; plant_text?: string;
   }[];
