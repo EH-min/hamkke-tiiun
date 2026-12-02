@@ -3,7 +3,6 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
-import { Icon } from '@/components/Icon';
 import { TextField } from '@/components/TextField';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
@@ -74,53 +73,46 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       {/* 동의는 되돌릴 수 없어서 뒤로 가기는 로그인(S1)으로 나가는 것(로그아웃)으로 둔다. */}
-      <AppBar title="아이 프로필" variant="detail" onBack={() => signOut()} />
+      <AppBar variant="detail" step={2} onBack={() => signOut()} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.intro}>
           <Text style={styles.title}>아이를 어떻게 부를까요?</Text>
           <Text style={styles.subtitle}>일기에서 사용할 이름과 나이를 알려 주세요.</Text>
         </View>
 
-        <View style={styles.field}>
-          <TextField
-            label="부르는 이름"
-            placeholder="예: 하윤"
-            helper="실명 대신 애칭도 괜찮아요"
-            value={name}
-            onChangeText={setName}
-            disabled={saving}
-            autoCorrect={false}
-            returnKeyType="done"
-          />
-        </View>
+        <TextField
+          label="부르는 이름"
+          placeholder="예: 하윤"
+          helper="실명 대신 애칭도 괜찮아요"
+          value={name}
+          onChangeText={setName}
+          disabled={saving}
+          autoCorrect={false}
+          returnKeyType="done"
+        />
 
-        <View style={styles.ageBlock}>
-          <View style={styles.ageRow}>
-            <View style={styles.ageInput}>
-              <TextField
-                label="나이"
-                placeholder="예: 6"
-                value={ageText}
-                onChangeText={(t) => setAgeText(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                error={ageError}
-                disabled={saving}
-                keyboardType="number-pad"
-                maxLength={2}
-                returnKeyType="done"
-                accessibilityHint="1부터 13 사이의 숫자로 적어 주세요"
-              />
-            </View>
-            <Text style={styles.ageUnit}>살</Text>
+        <View style={styles.ageRow}>
+          <View style={styles.ageInput}>
+            <TextField
+              label="나이"
+              placeholder="예: 6"
+              value={ageText}
+              onChangeText={(t) => setAgeText(t.replace(/[^0-9]/g, '').slice(0, 2))}
+              error={ageError}
+              disabled={saving}
+              keyboardType="number-pad"
+              maxLength={2}
+              returnKeyType="done"
+              accessibilityHint="1부터 13 사이의 숫자로 적어 주세요"
+            />
           </View>
+          <Text style={styles.ageUnit}>살</Text>
         </View>
 
         {trimmed.length > 0 && (
           <View style={styles.preview}>
-            <Icon name="sprout" size={32} />
-            <View style={styles.previewText}>
-              <Text style={styles.previewTitle}>{toCallName(trimmed)}로 부를게요</Text>
-              <Text style={styles.previewBody}>일기에 이 호칭으로 적혀요.</Text>
-            </View>
+            <Text style={styles.previewTitle}>{toCallName(trimmed)}로 부를게요</Text>
+            <Text style={styles.previewBody}>일기에 이 호칭으로 적혀요.</Text>
           </View>
         )}
       </ScrollView>
@@ -143,32 +135,18 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingHorizontal: 24, paddingTop: 15, paddingBottom: 16 },
-  intro: { gap: 8 },
-  title: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 38, color: colors.text },
-  subtitle: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: colors.textSub },
-  field: { marginTop: 32 },
-  ageBlock: { marginTop: 28 },
+  safe: { flex: 1, backgroundColor: colors.raised },
+  content: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 16, gap: 26 },
+  intro: { gap: 9 },
+  title: { fontFamily: fonts.bold, fontSize: 31, lineHeight: 38, color: colors.text },
+  subtitle: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.textSub },
   ageRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   ageInput: { width: 160 },
   ageUnit: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, color: colors.text, marginTop: 41 }, // 라벨 20 + 간격 6 + (입력칸 52 - 글자 22) / 2
-  preview: {
-    marginTop: 34,
-    minHeight: 82,
-    borderRadius: 20,
-    backgroundColor: colors.primarySoft,
-    paddingVertical: 17,
-    paddingLeft: 13,
-    paddingRight: 12,
-    flexDirection: 'row',
-    gap: 11,
-    alignItems: 'flex-start',
-  },
-  previewText: { flex: 1, paddingTop: 0, gap: 4 },
-  previewTitle: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 22, color: colors.green800 },
-  previewBody: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.textSub },
-  footer: { paddingHorizontal: 24, paddingBottom: 16, gap: 14 },
+  preview: { gap: 6, paddingTop: 10, paddingBottom: 8 },
+  previewTitle: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 25, color: colors.text },
+  previewBody: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
+  footer: { paddingHorizontal: 24, paddingTop: 10, paddingBottom: 10, gap: 14 },
   notice: {
     fontFamily: fonts.regular,
     fontSize: 13,
