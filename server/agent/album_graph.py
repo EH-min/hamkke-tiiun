@@ -197,10 +197,13 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
             for photo in record.get("photos", [])
             if photo.get("usable") is not False and photo.get("path")
         ]
+        record_dates = [str(record.get("record_date", "")) for record in records]
         text = by_step.get(step)
         chapter = {
             "step": step,
             "record_ids": [record["record_id"] for record in records],
+            "first_date": min(record_dates),
+            "last_date": max(record_dates),
             "child_text": text.child_text if text else "함께 남긴 기록을 다시 살펴봐요.",
             "plant_text": text.plant_text if text else "식물과 함께한 시간을 돌아봐요.",
         }
