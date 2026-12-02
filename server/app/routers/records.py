@@ -380,12 +380,14 @@ def save_record(
             )
 
         next_step = request.step if request.step is not None else current.get("step")
-        cleaned_photos = [
-            {**photo, "index": index}
-            for index, photo in enumerate(
-                photo for photo in current_photos if photo.get("usable") is not False
-            )
-        ]
+        cleaned_photos = []
+        retained_photo_indexes: dict[int, int] = {}
+        for source_index, photo in enumerate(current_photos):
+            if photo.get("usable") is False:
+                continue
+            old_index = int(photo.get("index", source_index))
+            retained_photo_indexes[old_index] = len(cleaned_photos)
+            cleaned_photos.append({**photo, "index": len(cleaned_photos)})
         if request.cover_index >= len(cleaned_photos):
             return "invalid_cover_index"
         updates: dict[str, Any] = {
@@ -402,6 +404,13 @@ def save_record(
             "retake_reason": firestore.DELETE_FIELD,
             "retake_tip": firestore.DELETE_FIELD,
         }
+        current_change = current.get("change")
+        if isinstance(current_change, dict):
+            saved_index = retained_photo_indexes.get(current_change.get("photo_index"))
+            if saved_index is None:
+                updates["change"] = firestore.DELETE_FIELD
+            else:
+                updates["change"] = {**current_change, "photo_index": saved_index}
         if current_status != "saved":
             updates["saved_at"] = now
         if request.step is not None:

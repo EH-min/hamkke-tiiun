@@ -5,9 +5,11 @@ from pathlib import Path
 from typing import Any, TypedDict
 from zoneinfo import ZoneInfo
 
+from google.api_core.exceptions import NotFound
 from google.cloud import firestore
 from google.cloud import vision
 from langgraph.graph import END, StateGraph
+from PIL import UnidentifiedImageError
 
 from app.firestore import get_firestore_client
 from app.models import GrowthStage
@@ -71,6 +73,7 @@ class AgentState(TypedDict, total=False):
     photos: list[dict[str, Any]]
     image_bytes: dict[int, bytes]
     analysis: dict[str, Any]
+    care_note: dict[str, Any] | None
     usable_photos: list[dict[str, Any]]
     recent_diaries: list[str]
     comparison_photo: dict[str, Any] | None
@@ -156,11 +159,15 @@ def _comparison_photo(user_ref: Any, record: dict[str, Any]) -> dict[str, Any] |
             selected = photos[cover_index]
     if selected is None or not selected.get("path"):
         return None
+    selected_generation = selected.get("generation")
+    if selected_generation is None:
+        # Do not compare an unversioned path that may now point to different bytes.
+        return None
     return {
         "record_id": previous_id,
         "record_date": previous_date,
         "path": selected["path"],
-        "generation": selected.get("generation"),
+        "generation": str(selected_generation),
     }
 
 
@@ -215,6 +222,18 @@ def load_context(state: AgentState) -> dict:
     comparison_photo = None
     if state["mode"] == "full" and record.get("kind", "roadmap") == "roadmap":
         comparison_photo = _comparison_photo(user_ref, record)
+    analysis = dict(record.get("analysis") or {})
+    analysis.pop("care_note", None)
+    stored_change = analysis.get("change")
+    if (
+        stored_change is not None
+        and float(stored_change.get("confidence", 0))
+        < quality_thresholds()["CHANGE_CONF_MIN"]
+    ):
+        analysis.pop("change", None)
+    if not record.get("stage_reason"):
+        analysis.pop("stage_reason", None)
+    record["analysis"] = analysis
     if not _progress(state, "writing" if state["mode"] == "redraft" else "checking"):
         return {"active": False}
     return {
@@ -227,7 +246,7 @@ def load_context(state: AgentState) -> dict:
         "comparison_photo": comparison_photo,
         "recent_diaries": recent,
         "plant_name": template.get("plant_name", "등록한 식물"),
-        "analysis": record.get("analysis", {}),
+        "analysis": analysis,
         "step": record.get("step", "plant"),
         "stage_source": record.get("stage_source", "date"),
     }
@@ -275,23 +294,28 @@ def check_quality(state: AgentState) -> dict:
     comparison_image_bytes = None
     comparison_photo = state.get("comparison_photo")
     if comparison_photo is not None:
-        try:
-            generation = comparison_photo.get("generation") or object_generation(
-                comparison_photo["path"]
-            )
-            if generation:
-                comparison_image_bytes = sanitize_image(
-                    bucket.blob(
-                        comparison_photo["path"], generation=int(generation)
-                    ).download_as_bytes(),
-                    comparison_photo["path"],
-                )
-                comparison_photo = {**comparison_photo, "generation": str(generation)}
-            else:
-                comparison_photo = None
-        except Exception:
+        generation = comparison_photo.get("generation")
+        if generation is None:
             comparison_photo = None
-            comparison_image_bytes = None
+        else:
+            try:
+                previous_bytes = bucket.blob(
+                    comparison_photo["path"], generation=int(generation)
+                ).download_as_bytes()
+            except NotFound:
+                comparison_photo = None
+            else:
+                try:
+                    sanitized_previous = sanitize_image(
+                        previous_bytes, comparison_photo["path"]
+                    )
+                except (UnidentifiedImageError, OSError):
+                    comparison_photo = None
+                else:
+                    if assess_safe_search(client, sanitized_previous):
+                        comparison_photo = None
+                    else:
+                        comparison_image_bytes = sanitized_previous
     return {
         "photos": assessed,
         "image_bytes": images,
@@ -315,10 +339,23 @@ def understand_photos_node(state: AgentState) -> dict:
         comparison_image_bytes=state.get("comparison_image_bytes"),
     )
     analysis = analysis_model.model_dump(mode="json", exclude_none=True)
+    care_note = analysis.pop("care_note", None)
+    thresholds = quality_thresholds()
+    if (
+        care_note is not None
+        and float(care_note["confidence"]) < thresholds["CARE_NOTE_CONF_MIN"]
+    ):
+        care_note = None
+    change = analysis.get("change")
+    if (
+        change is not None
+        and float(change["confidence"]) < thresholds["CHANGE_CONF_MIN"]
+    ):
+        analysis.pop("change", None)
     if state.get("record", {}).get("kind") == "free" or state["mode"] == "free":
         analysis.pop("change", None)
         analysis.pop("stage_reason", None)
-        analysis.pop("care_note", None)
+        care_note = None
     if state.get("comparison_photo") is None:
         analysis.pop("change", None)
     by_index = {item.index: item.model_dump(mode="json") for item in analysis_model.photos}
@@ -350,7 +387,7 @@ def understand_photos_node(state: AgentState) -> dict:
     ]
     emotions = {item.get("child_emotion") for item in photos}
     analysis["mood"] = ", ".join(item for item in ("joy", "surprise") if item in emotions)
-    return {"analysis": analysis, "photos": photos}
+    return {"analysis": analysis, "care_note": care_note, "photos": photos}
 
 
 def stage_gate(state: AgentState) -> dict:
@@ -420,6 +457,13 @@ def write_draft(state: AgentState) -> dict:
     mode = state["mode"]
     analysis = state.get("analysis") or state["record"].get("analysis") or {}
     draft_analysis = {key: value for key, value in analysis.items() if key != "care_note"}
+    change = draft_analysis.get("change")
+    if (
+        change is not None
+        and float(change.get("confidence", 0))
+        < quality_thresholds()["CHANGE_CONF_MIN"]
+    ):
+        draft_analysis.pop("change", None)
     is_free_record = mode == "free" or state.get("record", {}).get("kind") == "free"
     step = "자유 기록" if is_free_record else STEP_TITLES.get(state.get("step", "plant"), "재배")
     candidate = draft_diary(
@@ -548,7 +592,7 @@ def save_result(state: AgentState) -> dict:
             else:
                 updates["change"] = firestore.DELETE_FIELD
 
-            care_note = state["analysis"].get("care_note")
+            care_note = state.get("care_note")
             if (
                 care_note is not None
                 and float(care_note.get("confidence", 0))
@@ -599,7 +643,17 @@ def request_retake(state: AgentState) -> dict:
         "error": firestore.DELETE_FIELD,
     }
     if state.get("analysis"):
-        updates["analysis"] = state["analysis"]
+        analysis = dict(state["analysis"])
+        analysis.pop("care_note", None)
+        analysis.pop("stage_reason", None)
+        change = analysis.get("change")
+        if (
+            change is not None
+            and float(change.get("confidence", 0))
+            < quality_thresholds()["CHANGE_CONF_MIN"]
+        ):
+            analysis.pop("change", None)
+        updates["analysis"] = analysis
     saved = write_if_current(
         state["uid"], state["record_id"], state["run"],
         state["record_instance_id"], state["mode"], updates,
