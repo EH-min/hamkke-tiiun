@@ -86,9 +86,9 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 
 **`mask_child_name(text, call_name, child_name)`** (`server/agent/privacy.py`): `call_name`을 먼저, 그다음 `child_name`을 `{아이}`로 바꾼다 ("하윤이가" → "{아이}가"). Gemini로 보내는 **모든 일기 글**은 이 함수를 거친다. 결과를 저장할 때 다시 `call_name`으로 치환한다.
 
-## 가짜 워커 (`server/agent/fake.py`, 2단계까지)
+## 가짜 워커 (`server/app/services/fake_worker.py`, 로컬 확인용)
 
-진짜 워커와 같은 회차 확인(`write_if_current`)을 쓴다. `progress`를 checking → reading → writing으로 1초씩 바꾸고 `draft_text`에 고정 문장(`{아이}`를 `call_name`으로 치환), `cover_index=0`, `stage="leaf_growth"`, `step="leaf"`, `stage_source="ai"`, `status=draft`로 저장하고 `progress`는 지운다. 결과 모양은 `03-data-model.md` "문서 예시" ④와 같다.
+진짜 워커와 같은 회차 확인(`write_if_current`)을 쓴다. `LOCAL=true`에서 실제 Gemini·Vision 호출을 생략하려면 `LOCAL_FAKE_ANALYSIS=true`를 설정한다. `draft_text`에 고정 문장, `cover_index=0`, `stage="leaf_growth"`, `step="leaf"`, `stage_source="ai"`, `status=draft`를 저장한다. 이 결과는 사진 분석이 아니므로 실제 재배 진행으로 사용하지 않는다.
 
 ## 로드맵 템플릿 (`server/config/roadmap_templates.json` = `app/src/config/roadmapTemplates.json`)
 

@@ -21,6 +21,8 @@ export interface RecordDoc {
   status: RecordStatus;
   progress?: Progress;
   photos: Photo[];
+  /** Storage paths queued for cleanup after the record save transaction. */
+  photo_cleanup_pending?: string[];
   cover_index?: number;
   draft_text?: string;
   final_text?: string;

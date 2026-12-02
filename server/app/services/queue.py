@@ -1,28 +1,57 @@
 import asyncio
+import hashlib
 import json
+import logging
+from functools import lru_cache
 
 from google.api_core.exceptions import AlreadyExists
 from google.cloud import tasks_v2
 
-from app.settings import get_setting, is_local
+from app.settings import get_setting, is_local, use_fake_analysis
+
+logger = logging.getLogger(__name__)
+_local_tasks: set[asyncio.Task[None]] = set()
 
 
-async def enqueue_analyze_record(payload: dict[str, object], *, name: str) -> None:
-    if is_local():
-        from app.services.fake_worker import run_fake_analysis
+def analysis_task_name(uid: str, record_id: str, run: int) -> str:
+    identity = f"{uid}\0{record_id}\0{run}".encode("utf-8")
+    return f"rec-{hashlib.sha256(identity).hexdigest()[:40]}"
 
-        asyncio.create_task(asyncio.to_thread(run_fake_analysis, payload))
-        return
 
-    project = get_setting("GCP_PROJECT") or get_setting("GOOGLE_CLOUD_PROJECT")
-    location = get_setting("GCP_REGION", default="asia-northeast3")
-    queue = get_setting("TASKS_QUEUE", default="analyze")
-    service_account = get_setting("TASKS_SA_EMAIL")
-    worker_url = get_setting("WORKER_URL").rstrip("/")
-    if not all((project, location, queue, service_account, worker_url)):
-        raise RuntimeError("Cloud Tasks configuration is incomplete")
+@lru_cache(maxsize=1)
+def _get_cloud_tasks_client() -> tasks_v2.CloudTasksClient:
+    return tasks_v2.CloudTasksClient()
 
-    client = tasks_v2.CloudTasksClient()
+
+def close_cloud_tasks_client() -> None:
+    if _get_cloud_tasks_client.cache_info().currsize:
+        _get_cloud_tasks_client().close()
+        _get_cloud_tasks_client.cache_clear()
+
+
+def _track_local_task(task: asyncio.Task[None], record_id: str) -> None:
+    _local_tasks.add(task)
+
+    def finished(done: asyncio.Task[None]) -> None:
+        _local_tasks.discard(done)
+        if done.cancelled():
+            return
+        error = done.exception()
+        if error is not None:
+            logger.error(
+                "Local record analysis failed for record %s (%s)",
+                record_id,
+                type(error).__name__,
+            )
+
+    task.add_done_callback(finished)
+
+
+def _create_cloud_task(
+    payload: dict[str, object], name: str, project: str, location: str,
+    queue: str, service_account: str, worker_url: str,
+) -> None:
+    client = _get_cloud_tasks_client()
     parent = client.queue_path(project, location, queue)
     task_name = client.task_path(project, location, queue, name)
     task = {
@@ -38,7 +67,40 @@ async def enqueue_analyze_record(payload: dict[str, object], *, name: str) -> No
             },
         },
     }
+    client.create_task(request={"parent": parent, "task": task})
+
+
+async def enqueue_analyze_record(payload: dict[str, object], *, name: str) -> None:
+    if is_local():
+        if use_fake_analysis():
+            from app.services.fake_worker import run_fake_analysis
+
+            task = asyncio.create_task(asyncio.to_thread(run_fake_analysis, payload))
+        else:
+            from app.services.analysis import run_local_analysis
+
+            task = asyncio.create_task(run_local_analysis(payload))
+        _track_local_task(task, str(payload.get("record_id", "unknown")))
+        return
+
+    project = get_setting("GCP_PROJECT") or get_setting("GOOGLE_CLOUD_PROJECT")
+    location = get_setting("GCP_REGION", default="asia-northeast3")
+    queue = get_setting("TASKS_QUEUE", default="analyze")
+    service_account = get_setting("TASKS_SA_EMAIL")
+    worker_url = get_setting("WORKER_URL").rstrip("/")
+    if not all((project, location, queue, service_account, worker_url)):
+        raise RuntimeError("Cloud Tasks configuration is incomplete")
+
     try:
-        await asyncio.to_thread(client.create_task, request={"parent": parent, "task": task})
+        await asyncio.to_thread(
+            _create_cloud_task,
+            payload,
+            name,
+            project,
+            location,
+            queue,
+            service_account,
+            worker_url,
+        )
     except AlreadyExists:
         return

@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -8,12 +9,16 @@ from app.firebase import get_firebase_app
 from app.routers.cultivations import router as cultivations_router
 from app.routers.records import router as records_router
 from app.routers.tasks import router as tasks_router
+from app.services.queue import close_cloud_tasks_client
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     get_firebase_app()
-    yield
+    try:
+        yield
+    finally:
+        await asyncio.to_thread(close_cloud_tasks_client)
 
 
 app = FastAPI(title="Together Tiiun API", lifespan=lifespan)

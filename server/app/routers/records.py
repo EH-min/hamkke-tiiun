@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from typing import Annotated, Any
@@ -11,11 +12,14 @@ from app.firestore import get_firestore_client
 from app.models import (
     CreateRecordRequest,
     CreateRecordResponse,
+    AnalysisRunRequest,
+    RetryRecordRequest,
     RoadmapStep,
     SaveRecordRequest,
 )
-from app.services.queue import enqueue_analyze_record
-from app.services.storage import delete_photos
+from app.services.queue import analysis_task_name, enqueue_analyze_record
+from app.services.stages import calculate_cultivation_progress, recalculate_cultivation_progress
+from app.services.storage import delete_photos, object_exists
 
 
 router = APIRouter(tags=["records"])
@@ -27,16 +31,27 @@ def _error(code: str, message: str, http_status: int) -> HTTPException:
     return HTTPException(status_code=http_status, detail={"code": code, "message": message})
 
 
-def _validate_photo_paths(uid: str, record_id: str, request: CreateRecordRequest) -> None:
+def _validate_uploaded_photos(uid: str, record_id: str, uploads: list[Any]) -> list[dict[str, Any]]:
     prefix = f"users/{uid}/records/{record_id}/"
-    for photo in request.photos:
+    seen_photo_ids: set[str] = set()
+    photos = []
+    for index, photo in enumerate(uploads):
         photo_id = photo.photo_id
-        if not photo_id or "/" in photo_id:
+        if not photo_id or "/" in photo_id or photo_id in seen_photo_ids:
             raise _error("INVALID_PHOTO_PATH", "사진 경로를 확인해 주세요.", 422)
+        seen_photo_ids.add(photo_id)
         allowed_paths = {f"{prefix}{photo_id}.jpg", f"{prefix}{photo_id}.png"}
         path = PurePosixPath(photo.path)
         if photo.path not in allowed_paths or path.is_absolute() or ".." in path.parts:
             raise _error("INVALID_PHOTO_PATH", "사진 경로를 확인해 주세요.", 422)
+        try:
+            uploaded = object_exists(photo.path)
+        except Exception:
+            raise _error("STORAGE_UNAVAILABLE", "Storage에 연결할 수 없습니다.", 503) from None
+        if not uploaded:
+            raise _error("PHOTO_NOT_UPLOADED", "Storage에 사진 업로드가 완료되지 않았습니다.", 422)
+        photos.append({"index": index, "photo_id": photo_id, "path": photo.path})
+    return photos
 
 
 @router.post("/records", status_code=status.HTTP_202_ACCEPTED, response_model=CreateRecordResponse)
@@ -45,8 +60,10 @@ async def create_record(
     user: Annotated[dict[str, Any], Depends(require_user)],
 ) -> CreateRecordResponse:
     uid = user["uid"]
-    _validate_photo_paths(uid, request.record_id, request)
-    client = get_firestore_client()
+    photos = await asyncio.to_thread(
+        _validate_uploaded_photos, uid, request.record_id, request.photos
+    )
+    client = await asyncio.to_thread(get_firestore_client)
     user_ref = client.collection("users").document(uid)
     record_ref = user_ref.collection("records").document(request.record_id)
     result: dict[str, Any] = {}
@@ -91,10 +108,7 @@ async def create_record(
                 "record_date": record_date,
                 "status": "analyzing",
                 "progress": "checking",
-                "photos": [
-                    {"index": index, "photo_id": photo.photo_id, "path": photo.path}
-                    for index, photo in enumerate(request.photos)
-                ],
+                "photos": photos,
                 "redraft_count": 0,
                 "analysis_run": 1,
                 "created_at": now,
@@ -104,7 +118,7 @@ async def create_record(
         result.update(run=1, record_id=record_ref.id)
         return "created"
 
-    outcome = create_once(client.transaction())
+    outcome = await asyncio.to_thread(create_once, client.transaction())
     if outcome == "user_not_found":
         raise _error("USER_NOT_FOUND", "사용자 정보를 찾을 수 없습니다.", 404)
     if outcome == "no_active_cultivation":
@@ -116,31 +130,11 @@ async def create_record(
         try:
             await enqueue_analyze_record(
                 {"uid": uid, "record_id": request.record_id, "mode": "full", "run": run},
-                name=f"rec-{request.record_id}-{run}",
+                name=analysis_task_name(uid, request.record_id, run),
             )
         except Exception:
             raise _error("TASK_ENQUEUE_FAILED", "분석 작업을 등록하지 못했습니다. 다시 시도해 주세요.", 503) from None
     return CreateRecordResponse(record_id=request.record_id)
-
-
-def _stage_dates(
-    cultivation: dict[str, Any], records: list[dict[str, Any]]
-) -> tuple[str, dict[str, str]]:
-    planted_at = cultivation["planted_at"]
-    step_dates: dict[str, str] = {"plant": planted_at}
-    for record in records:
-        if record.get("status") != "saved" or record.get("kind") != "roadmap":
-            continue
-        step = record.get("step")
-        record_date = record.get("record_date")
-        if step not in STEP_ORDER or not isinstance(record_date, str):
-            continue
-        current = step_dates.get(step)
-        if current is None or record_date < current:
-            step_dates[step] = record_date
-    current_step = max(step_dates, key=STEP_ORDER.index)
-    ordered_dates = {step: step_dates[step] for step in STEP_ORDER if step in step_dates}
-    return current_step, ordered_dates
 
 
 @router.patch("/records/{rid}", status_code=status.HTTP_200_OK, response_class=Response)
@@ -169,28 +163,32 @@ def save_record(
     if request.cover_index >= len(usable_photos):
         raise _error("INVALID_COVER_INDEX", "대표 사진을 확인해 주세요.", 422)
 
-    discard_paths = (
-        [photo["path"] for photo in photos if photo.get("usable") is False]
-        if initial_status in ("draft", "failed")
-        else []
-    )
-    # Removing unusable photos shifts the displayed indexes; the request index refers to the kept list.
-    if discard_paths:
-        try:
-            delete_photos(discard_paths)
-        except Exception:
-            raise _error("PHOTO_CLEANUP_FAILED", "사용할 수 없는 사진을 정리하지 못했습니다.", 503) from None
-
+    # Storage cleanup happens after the Firestore save transaction.
     now = datetime.now(timezone.utc)
     cultivation_id = initial_data.get("cultivation_id")
     cultivation_ref = user_ref.collection("cultivations").document(cultivation_id)
+    cleanup_paths: list[str] = []
 
     @firestore.transactional
     def save_once(transaction: Any) -> str:
+        nonlocal cleanup_paths
         record_snapshot = record_ref.get(transaction=transaction)
         if not record_snapshot.exists:
             return "not_found"
         current = record_snapshot.to_dict() or {}
+        current_photos = current.get("photos", [])
+        cleanup_paths = list(
+            dict.fromkeys(
+                [
+                    *(current.get("photo_cleanup_pending") or []),
+                    *(
+                        photo["path"]
+                        for photo in current_photos
+                        if photo.get("usable") is False
+                    ),
+                ]
+            )
+        )
         current_status = current.get("status")
         if current_status not in ("draft", "failed", "saved"):
             return "not_savable"
@@ -225,18 +223,15 @@ def save_record(
         cleaned_photos = [
             {**photo, "index": index}
             for index, photo in enumerate(
-                photo for photo in current.get("photos", []) if photo.get("usable") is not False
+                photo for photo in current_photos if photo.get("usable") is not False
             )
         ]
         updates: dict[str, Any] = {
             "status": "saved",
             "final_text": request.final_text,
             "cover_index": request.cover_index,
-            "photos": (
-                cleaned_photos
-                if current_status in ("draft", "failed")
-                else current.get("photos", [])
-            ),
+            "photos": cleaned_photos,
+            "photo_cleanup_pending": cleanup_paths or firestore.DELETE_FIELD,
             "updated_at": now,
             "progress": firestore.DELETE_FIELD,
             "error": firestore.DELETE_FIELD,
@@ -259,12 +254,9 @@ def save_record(
                 replaced = True
         if not replaced and current_status == "saved":
             saved_records.append({**current, "status": "saved", "step": next_step, "_id": rid})
-        next_current_step, next_step_dates = _stage_dates(cultivation, saved_records)
+        progress = calculate_cultivation_progress(cultivation, saved_records)
         transaction.update(record_ref, updates)
-        transaction.update(
-            cultivation_ref,
-            {"current_step": next_current_step, "step_done_at": next_step_dates},
-        )
+        transaction.update(cultivation_ref, progress)
         return "saved"
 
     outcome = save_once(client.transaction())
@@ -274,4 +266,194 @@ def save_record(
         raise _error("RECORD_NOT_SAVABLE", "현재 상태에서는 기록을 저장할 수 없습니다.", 409)
     if outcome == "cultivation_not_found":
         raise _error("CULTIVATION_NOT_FOUND", "재배 정보를 찾을 수 없습니다.", 404)
+    if cleanup_paths:
+        try:
+            delete_photos(cleanup_paths)
+        except Exception:
+            raise _error(
+                "PHOTO_CLEANUP_FAILED",
+                "기록은 저장됐지만 사진 정리가 실패했습니다. 저장을 다시 시도해 정리를 재시도해 주세요.",
+                503,
+            ) from None
+
+        @firestore.transactional
+        def clear_cleanup(transaction: Any) -> None:
+            snapshot = record_ref.get(transaction=transaction)
+            if not snapshot.exists:
+                return
+            current = snapshot.to_dict() or {}
+            if current.get("status") != "saved":
+                return
+            pending = current.get("photo_cleanup_pending") or []
+            remaining = [path for path in pending if path not in cleanup_paths]
+            transaction.update(
+                record_ref,
+                {
+                    "photo_cleanup_pending": remaining or firestore.DELETE_FIELD,
+                    "updated_at": datetime.now(timezone.utc),
+                },
+            )
+
+        clear_cleanup(client.transaction())
     return Response(status_code=status.HTTP_200_OK)
+
+
+def _start_analysis(
+    uid: str,
+    rid: str,
+    expected_run: int,
+    mode: str,
+    replacement_uploads: list[Any] | None = None,
+) -> tuple[dict[str, Any], bool, list[dict[str, Any]]]:
+    client = get_firestore_client()
+    record_ref = client.collection("users").document(uid).collection("records").document(rid)
+    replacement_photos = (
+        _validate_uploaded_photos(uid, rid, replacement_uploads)
+        if replacement_uploads is not None
+        else None
+    )
+    now = datetime.now(timezone.utc)
+
+    @firestore.transactional
+    def start(transaction: Any) -> tuple[dict[str, Any], bool, list[dict[str, Any]]]:
+        snapshot = record_ref.get(transaction=transaction)
+        if not snapshot.exists:
+            raise _error("RECORD_NOT_FOUND", "기록을 찾을 수 없습니다.", 404)
+        record = snapshot.to_dict() or {}
+        current_run = int(record.get("analysis_run", 0))
+        if current_run > expected_run:
+            return record, record.get("status") == "analyzing", []
+        if current_run != expected_run:
+            raise _error("RUN_CONFLICT", "기록이 이미 변경되었습니다. 새로고침해 주세요.", 409)
+
+        record_status = record.get("status")
+        if mode == "retry":
+            updated_at = record.get("updated_at")
+            if isinstance(updated_at, datetime) and updated_at.tzinfo is None:
+                updated_at = updated_at.replace(tzinfo=timezone.utc)
+            stale = (
+                record_status == "analyzing"
+                and isinstance(updated_at, datetime)
+                and (now - updated_at).total_seconds() > 300
+            )
+            if record_status not in {"failed", "needs_retake"} and not stale:
+                raise _error("INVALID_STATE", "실패하거나 재촬영이 필요한 기록만 다시 분석할 수 있습니다.", 409)
+            if record_status == "needs_retake" and replacement_photos is None:
+                raise _error("PHOTOS_REQUIRED", "다시 찍은 사진을 먼저 업로드해 주세요.", 422)
+        elif mode == "free":
+            if record_status != "needs_retake" or record.get("retake_reason") != "IRRELEVANT":
+                raise _error("INVALID_STATE", "사진 관련성 때문에 재촬영이 필요한 경우에만 자유 기록으로 저장할 수 있습니다.", 409)
+        elif mode == "redraft":
+            if record_status != "draft" or int(record.get("redraft_count", 0)) >= 3:
+                raise _error("INVALID_STATE", "초안 상태이고 다시 쓰기 횟수가 남은 기록만 다시 작성할 수 있습니다.", 409)
+
+        previous_photos = record.get("photos", []) if replacement_photos is not None else []
+        next_run = current_run + 1
+        updates: dict[str, Any] = {
+            "status": "analyzing",
+            "progress": "writing" if mode == "redraft" else "checking",
+            "analysis_run": next_run,
+            "error": firestore.DELETE_FIELD,
+            "retake_reason": firestore.DELETE_FIELD,
+            "retake_tip": firestore.DELETE_FIELD,
+        }
+        if mode != "redraft":
+            updates["analysis"] = firestore.DELETE_FIELD
+        if replacement_photos is not None:
+            updates["photos"] = replacement_photos
+        if mode == "free":
+            updates["kind"] = "free"
+        elif mode == "retry":
+            updates["kind"] = "roadmap"
+        transaction.update(record_ref, {**updates, "updated_at": now})
+        record.update(updates)
+        record["analysis_run"] = next_run
+        record["updated_at"] = now
+        return record, True, previous_photos
+
+    return start(client.transaction())
+
+
+async def _resume_analysis(
+    uid: str,
+    rid: str,
+    record: dict[str, Any],
+    should_enqueue: bool,
+    mode: str,
+) -> CreateRecordResponse:
+    if should_enqueue:
+        run = int(record.get("analysis_run", 1))
+        task_mode = "full" if mode == "retry" else mode
+        try:
+            await enqueue_analyze_record(
+                {"uid": uid, "record_id": rid, "mode": task_mode, "run": run},
+                name=analysis_task_name(uid, rid, run),
+            )
+        except Exception:
+            raise _error("TASK_ENQUEUE_FAILED", "분석 작업을 등록하지 못했습니다. 다시 시도해 주세요.", 503) from None
+    return CreateRecordResponse(record_id=rid)
+
+
+@router.post("/records/{rid}/retry", status_code=status.HTTP_202_ACCEPTED, response_model=CreateRecordResponse)
+async def retry_record(
+    rid: str,
+    request: RetryRecordRequest,
+    user: Annotated[dict[str, Any], Depends(require_user)],
+) -> CreateRecordResponse:
+    record, should_enqueue, previous_photos = await asyncio.to_thread(
+        _start_analysis, user["uid"], rid, request.expected_run, "retry", request.photos
+    )
+    if previous_photos:
+        try:
+            delete_photos([photo["path"] for photo in previous_photos])
+        except Exception:
+            raise _error("PHOTO_CLEANUP_FAILED", "교체한 사진을 정리하지 못했습니다.", 503) from None
+    return await _resume_analysis(user["uid"], rid, record, should_enqueue, "retry")
+
+
+@router.post("/records/{rid}/free", status_code=status.HTTP_202_ACCEPTED, response_model=CreateRecordResponse)
+async def save_as_free_record(
+    rid: str,
+    request: AnalysisRunRequest,
+    user: Annotated[dict[str, Any], Depends(require_user)],
+) -> CreateRecordResponse:
+    record, should_enqueue, _ = await asyncio.to_thread(
+        _start_analysis, user["uid"], rid, request.expected_run, "free"
+    )
+    return await _resume_analysis(user["uid"], rid, record, should_enqueue, "free")
+
+
+@router.post("/records/{rid}/redraft", status_code=status.HTTP_202_ACCEPTED, response_model=CreateRecordResponse)
+async def redraft_record(
+    rid: str,
+    request: AnalysisRunRequest,
+    user: Annotated[dict[str, Any], Depends(require_user)],
+) -> CreateRecordResponse:
+    record, should_enqueue, _ = await asyncio.to_thread(
+        _start_analysis, user["uid"], rid, request.expected_run, "redraft"
+    )
+    return await _resume_analysis(user["uid"], rid, record, should_enqueue, "redraft")
+
+
+@router.delete("/records/{rid}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+def delete_record(
+    rid: str,
+    user: Annotated[dict[str, Any], Depends(require_user)],
+) -> Response:
+    user_ref = get_firestore_client().collection("users").document(user["uid"])
+    record_ref = user_ref.collection("records").document(rid)
+    snapshot = record_ref.get()
+    if not snapshot.exists:
+        raise _error("RECORD_NOT_FOUND", "기록을 찾을 수 없습니다.", 404)
+    record = snapshot.to_dict() or {}
+    try:
+        delete_photos(
+            [photo["path"] for photo in record.get("photos", [])]
+            + (record.get("photo_cleanup_pending") or [])
+        )
+    except Exception:
+        raise _error("PHOTO_CLEANUP_FAILED", "기록 사진을 정리하지 못했습니다.", 503) from None
+    record_ref.delete()
+    if record.get("status") == "saved":
+        recalculate_cultivation_progress(user["uid"], record["cultivation_id"])
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

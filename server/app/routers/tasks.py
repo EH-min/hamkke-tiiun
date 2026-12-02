@@ -8,7 +8,7 @@ from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import id_token
 
 from app.models import AnalyzeRecordTask
-from app.services.fake_worker import run_fake_analysis
+from app.services.analysis import RetryableAnalysisError, process_analysis_job
 
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -52,6 +52,13 @@ def require_task_caller(authorization: Annotated[str | None, Header()] = None) -
 async def analyze_record_task(
     task: AnalyzeRecordTask,
     _caller: Annotated[None, Depends(require_task_caller)],
+    retry_count: Annotated[int, Header(alias="X-CloudTasks-TaskRetryCount")] = 0,
 ) -> Response:
-    await asyncio.to_thread(run_fake_analysis, task.model_dump())
+    try:
+        await asyncio.to_thread(process_analysis_job, task.model_dump(), retry_count)
+    except RetryableAnalysisError:
+        raise HTTPException(
+            status_code=500,
+            detail={"code": "ANALYSIS_RETRYABLE", "message": "Record analysis will be retried."},
+        ) from None
     return Response(status_code=status.HTTP_200_OK)

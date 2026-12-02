@@ -89,7 +89,8 @@ interface RecordDoc {
   record_date: string;             // 'YYYY-MM-DD' KST
   status: RecordStatus;
   progress?: Progress;             // analyzing일 때만
-  photos: Photo[];                 // 1~5장, 올린 순서
+  photos: Photo[]; // 1-5 photos in upload order
+  photo_cleanup_pending?: string[]; // Storage paths scheduled for deletion after save commit
   cover_index?: number;
   draft_text?: string;             // 호칭이 들어간 초안
   final_text?: string;
