@@ -62,7 +62,7 @@ class _Model(BaseModel):
 class UserDoc(_Model):
     child_name: str
     call_name: str
-    child_age: Literal[4, 5, 6, 7]
+    child_age: int = Field(ge=1, le=13)
     tone: Tone
     push_enabled: bool
     push_token: Omittable[str] = None

@@ -39,7 +39,7 @@ export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL' | 'CO
 interface UserDoc {
   child_name: string;              // 입력한 이름 (애칭 가능). AI로 보내지 않는다
   call_name: string;               // 받침 없는 호칭. 받침 있으면 '이' 추가 (하윤 → 하윤이)
-  child_age: 4 | 5 | 6 | 7;
+  child_age: number;               // 정수 1~13 (01-decisions.md "아이 나이")
   tone: Tone;                      // 기본 'parent'
   push_enabled: boolean;           // 기본 true
   push_token?: string;             // Expo 푸시 토큰
