@@ -723,6 +723,10 @@ def _after_stage(state: AgentState) -> str:
     return "match" if state.get("stage_trusted") else "draft"
 
 
+def _after_write(state: AgentState) -> str:
+    return "end" if not state.get("active") else "check"
+
+
 def _after_check(state: AgentState) -> str:
     if state.get("error_code"):
         return "fail"
@@ -747,7 +751,7 @@ _builder.add_conditional_edges("check_quality", _after_quality, {"end": END, "re
 _builder.add_conditional_edges("understand_photos", _after_understand, {"end": END, "retake": "request_retake", "stage": "stage_gate", "draft": "write_draft"})
 _builder.add_conditional_edges("stage_gate", _after_stage, {"match": "match_roadmap", "draft": "write_draft"})
 _builder.add_edge("match_roadmap", "write_draft")
-_builder.add_edge("write_draft", "check_draft")
+_builder.add_conditional_edges("write_draft", _after_write, {"end": END, "check": "check_draft"})
 _builder.add_conditional_edges("check_draft", _after_check, {"draft": "write_draft", "cover": "select_cover", "fail": "save_failed"})
 _builder.add_edge("select_cover", "save_result")
 _builder.add_edge("save_result", END)
