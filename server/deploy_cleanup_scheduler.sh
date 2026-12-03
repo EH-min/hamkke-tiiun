@@ -22,6 +22,9 @@ if [[ -z "$WORKER_URL" ]]; then
   echo "Set WORKER_URL or deploy the Cloud Run service first." >&2
   exit 1
 fi
+while [[ "$WORKER_URL" == */ ]]; do
+  WORKER_URL="${WORKER_URL%/}"
+done
 
 SCHEDULER_ARGS=(
   --project "$GCP_PROJECT"

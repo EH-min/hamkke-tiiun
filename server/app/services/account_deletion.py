@@ -14,6 +14,7 @@ from app.services.storage import get_storage_bucket
 # Cloud Storage resumable upload sessions remain usable for up to one week.
 # The extra day makes the final object sweep strictly later than that window.
 UPLOAD_SESSION_DRAIN = timedelta(days=8)
+AUTH_TOKEN_DRAIN = timedelta(hours=2)
 RETRYABLE_BULK_WRITER_CODES = {2, 4, 8, 10, 13, 14}
 MAX_BULK_WRITER_ATTEMPTS = 15
 
@@ -57,8 +58,8 @@ def begin_account_deletion(uid: str) -> dict:
     return create_or_resume(client.transaction())
 
 
-def account_deletion_task_name(uid: str, deletion_id: str) -> str:
-    identity = f"{uid}\0{deletion_id}".encode("utf-8")
+def account_deletion_task_name(uid: str, deletion_id: str, phase: str = "drain") -> str:
+    identity = f"{uid}\0{deletion_id}\0{phase}".encode("utf-8")
     return f"account-delete-{sha256(identity).hexdigest()[:32]}"
 
 
@@ -101,15 +102,15 @@ def _delete_firestore_tree(uid: str) -> None:
         raise RuntimeError("Firestore account deletion had terminal write failures")
 
 
-def finalize_account_deletion(uid: str, deletion_id: str) -> None:
+def finalize_account_deletion(uid: str, deletion_id: str) -> datetime | None:
     client = get_firestore_client()
     deletion_ref = client.collection("account_deletions").document(uid)
     snapshot = deletion_ref.get()
     if not snapshot.exists:
-        return
+        return None
     marker = snapshot.to_dict() or {}
     if marker.get("deletion_id") != deletion_id:
-        return
+        return None
     cleanup_after = marker.get("cleanup_after")
     if not isinstance(cleanup_after, datetime) or cleanup_after > datetime.now(timezone.utc):
         raise AccountDeletionNotReady("Storage upload sessions have not expired")
@@ -119,15 +120,31 @@ def finalize_account_deletion(uid: str, deletion_id: str) -> None:
     _delete_storage_prefix(uid)
     _delete_firestore_tree(uid)
 
+    if not marker.get("auth_deleted_at"):
+        try:
+            auth.delete_user(uid, app=get_firebase_app())
+        except auth.UserNotFoundError:
+            pass
+
+        auth_deleted_at = datetime.now(timezone.utc)
+        release_after = auth_deleted_at + AUTH_TOKEN_DRAIN
+        deletion_ref.update({
+            "auth_deleted_at": auth_deleted_at,
+            "cleanup_after": release_after,
+        })
+        return release_after
+
+    # A still-valid ID token can outlive Auth deletion. Keep the tombstone for
+    # that token window, then sweep once more before removing the access fence.
     try:
         auth.delete_user(uid, app=get_firebase_app())
     except auth.UserNotFoundError:
         pass
-
     current = deletion_ref.get()
     current_marker = current.to_dict() or {} if current.exists else {}
     if current_marker.get("deletion_id") == deletion_id:
         deletion_ref.delete()
+    return None
 
 
 def finalize_due_account_deletions() -> None:

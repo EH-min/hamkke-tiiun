@@ -181,10 +181,11 @@ interface AccountDeletionDoc {
   deletion_id: string; // 예약 작업 세대
   created_at: Timestamp;
   cleanup_after: Timestamp; // 삭제 요청 8일 후
+  auth_deleted_at?: Timestamp; // Auth 삭제 후 발급 ID 토큰의 만료 대기 시작
 }
 ```
 
-`DELETE /me`는 tombstone을 먼저 기록해 Firestore·Storage 규칙에서 해당 UID의 앱 읽기와 새 업로드를 차단한 뒤, `cleanup_after` 시각의 named Cloud Task를 등록하고 Firebase Auth 계정을 삭제한다. 이미 시작된 Cloud Storage resumable upload는 최대 1주일 뒤 만료되므로 마지막 Storage pass는 8일 뒤 실행한다. `POST /tasks/delete-account`가 그 시점 이후 Storage와 `users/{uid}` 문서 트리를 재귀 정리하고, 모두 성공한 뒤에만 tombstone을 지운다. BulkWriter의 일시 오류는 재시도하고 최종 삭제 오류는 작업 실패로 처리한다. Cloud Tasks가 재시도 한도를 소진한 경우를 위해 매일 실행되는 `POST /tasks/cleanup`도 만료 tombstone을 재처리한다. 정리가 끝날 때까지 tombstone을 유지해 앱 접근과 UID 재생성을 차단한다.
+`DELETE /me`는 tombstone을 먼저 기록해 Firestore·Storage 규칙에서 해당 UID의 앱 읽기와 새 업로드를 차단한 뒤, `cleanup_after` 시각의 named Cloud Task를 등록하고 Firebase Auth 계정을 삭제한다. 이미 시작된 Cloud Storage resumable upload는 최대 1주일 뒤 만료되므로 첫 Storage pass는 8일 뒤 실행한다. 워커는 Storage와 `users/{uid}` 문서 트리를 재귀 정리하고 Auth 삭제를 재확인한 다음 `auth_deleted_at`과 새 `cleanup_after`를 기록한다. Firebase ID 토큰은 Auth 삭제 후에도 최대 1시간 유효하므로 2시간 대기한 뒤 두 번째 Storage·Firestore pass를 수행하고 tombstone을 지운다. [Firebase ID 토큰은 1시간 유효](https://firebase.google.com/docs/auth/admin/manage-sessions?hl=en). BulkWriter의 일시 오류는 재시도하고 최종 삭제 오류는 작업 실패로 처리한다. Cloud Tasks가 재시도 한도를 소진한 경우를 위해 매일 실행되는 `POST /tasks/cleanup`도 만료 tombstone을 재처리한다. 정리가 끝날 때까지 tombstone을 유지해 앱 접근과 UID 재생성을 차단한다.
 
 ## 문서 예시 (첫 흐름: 로그인 → 재배 시작 → 사진 1장 → 분석 중 → 초안 → 저장)
 
@@ -398,4 +399,4 @@ service firebase.storage {
 }
 ```
 
-Storage Rules가 `firestore.exists()`를 사용하므로 최초 배포 전에 `bash firebase/enable_storage_firestore_rules.sh <GCP_PROJECT_ID>`를 실행하거나 Firebase CLI가 요청하는 기본 Firestore 연동 권한을 승인해야 한다. 이 권한이 빠지면 규칙은 fail-closed되어 앱 Storage 접근이 거부된다. 계정 삭제 복구용 Scheduler는 `bash server/deploy_cleanup_scheduler.sh`로 생성·갱신한다.
+Storage Rules가 `firestore.exists()`를 사용하므로 최초 배포는 IAM 권한을 설정한 뒤 Rules를 배포하는 `bash firebase/deploy_rules.sh <GCP_PROJECT_ID>`를 사용한다. 계정 삭제 복구용 Scheduler는 `bash server/deploy_cleanup_scheduler.sh`로 생성·갱신한다.

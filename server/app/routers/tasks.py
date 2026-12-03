@@ -11,9 +11,11 @@ from app.models import AnalyzeRecordTask, BuildAlbumTask, DeleteAccountTask, Emp
 from app.services.analysis import RetryableAnalysisError, process_analysis_job
 from app.services.albums import RetryableAlbumError, process_album_job
 from app.services.account_deletion import (
+    account_deletion_task_name,
     finalize_account_deletion,
     finalize_due_account_deletions,
 )
+from app.services.queue import enqueue_account_deletion
 
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -91,7 +93,15 @@ async def delete_account_task(
     _caller: Annotated[None, Depends(require_task_caller)],
 ) -> Response:
     try:
-        await asyncio.to_thread(finalize_account_deletion, task.uid, task.deletion_id)
+        cleanup_after = await asyncio.to_thread(
+            finalize_account_deletion, task.uid, task.deletion_id
+        )
+        if cleanup_after is not None:
+            await enqueue_account_deletion(
+                {"uid": task.uid, "deletion_id": task.deletion_id},
+                name=account_deletion_task_name(task.uid, task.deletion_id, "release"),
+                schedule_time=cleanup_after,
+            )
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
