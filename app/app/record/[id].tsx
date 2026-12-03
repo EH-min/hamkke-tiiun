@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
@@ -44,6 +44,14 @@ function useRun() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const running = useRef(false); // 버튼을 아주 빠르게 두 번 눌러도 요청이 겹치지 않게 한다
+  // 응답이 늦게 와서 그 사이 사용자가 이 화면을 나갔다면, 성공 뒤 이동(after)을 하지 않는다. 새로 연 화면을 덮어쓰지 않게 한다.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   async function run(fn: () => Promise<unknown>, after?: () => void) {
     if (running.current) return;
     running.current = true;
@@ -51,7 +59,7 @@ function useRun() {
     setError(null);
     try {
       await fn();
-      after?.();
+      if (mounted.current) after?.();
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -223,6 +231,7 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
   const usable = record.photos.filter((p) => p.usable !== false);
   const [text, setText] = useState(manual ? '' : (record.final_text ?? record.draft_text ?? ''));
   const [focused, setFocused] = useState(false);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [step, setStep] = useState<RoadmapStep | undefined>(manual ? undefined : record.step);
   const [stepChanged, setStepChanged] = useState(false);
   const [cover, setCover] = useState(manual ? 0 : (record.cover_index ?? 0));
@@ -271,13 +280,20 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
       <View style={{ gap: 6 }}>
         <View style={styles.labelRow}>
           <Text style={styles.label}>{manual ? '일기 본문' : edited ? '수정한 일기' : 'AI가 쓴 초안'}</Text>
+          {!manual && (
+            <Pressable onPress={() => input.current?.focus()} disabled={busy} accessibilityRole="button" accessibilityLabel="글 고치기" style={styles.fix}>
+              <Text style={styles.fixText}>글 고치기</Text>
+            </Pressable>
+          )}
         </View>
         <TextInput
+          ref={input}
           value={text}
           onChangeText={setText}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           multiline
+          editable={!busy}
           maxLength={1200}
           placeholder="사진 속 순간을 기억나는 대로 적어 보세요."
           placeholderTextColor={colors.textSub}
@@ -298,7 +314,7 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
                 <Text style={styles.stepTitle}>성장 단계</Text>
                 {!manual && !stepChanged && record.stage_source === 'ai' && !!record.stage_reason && <Text style={styles.reason}>AI 판단 · {record.stage_reason}</Text>}
               </View>
-              <Pressable onPress={() => setSheet('step')} accessibilityRole="button" accessibilityLabel="성장 단계 고르기" style={styles.stepButton}>
+              <Pressable onPress={() => setSheet('step')} disabled={busy} accessibilityRole="button" accessibilityLabel="성장 단계 고르기" style={styles.stepButton}>
                 <Text style={styles.stepButtonText}>{step ? STEP_LABEL[step] : '단계 고르기'}</Text>
                 <Text style={styles.chevron}>⌄</Text>
               </Pressable>
@@ -306,10 +322,10 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
           )}
         </View>
         <View style={styles.actions}>
-          {!manual && <ActionButton label="AI로 다시 쓰기" disabled={left <= 0 || busy} onPress={() => run(() => redraftRecord(rid, record.analysis_run))} />}
-          <ActionButton label="대표 사진 바꾸기" onPress={() => setSheet('cover')} />
+          {!manual && record.status === 'draft' && <ActionButton label="AI로 다시 쓰기" disabled={left <= 0 || busy} onPress={() => run(() => redraftRecord(rid, record.analysis_run))} />}
+          <ActionButton label="대표 사진 바꾸기" disabled={busy} onPress={() => setSheet('cover')} />
         </View>
-        {!manual && <Text style={styles.helper}>{left > 0 ? `다시 쓰기는 ${left}번 더 할 수 있어요.` : '다시 쓰기 3번을 모두 썼어요.'}</Text>}
+        {!manual && record.status === 'draft' && <Text style={styles.helper}>{left > 0 ? `다시 쓰기는 ${left}번 더 할 수 있어요.` : '다시 쓰기 3번을 모두 썼어요.'}</Text>}
       </View>
 
       <BottomSheet visible={sheet === 'cover'} onClose={() => setSheet(null)}>
@@ -381,6 +397,8 @@ const styles = StyleSheet.create({
 
   labelRow: { height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   label: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 23, color: colors.text },
+  fix: { height: 44, justifyContent: 'center' },
+  fixText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   input: { minHeight: 132, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised, paddingHorizontal: 14, paddingVertical: 13, fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, color: colors.text, textAlignVertical: 'top' },
   inputFocused: { borderWidth: 1.5, borderColor: colors.green700 },
   helper: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.textSub },
