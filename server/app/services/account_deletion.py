@@ -78,6 +78,16 @@ def _delete_storage_prefix(uid: str) -> None:
             continue
 
 
+def _has_remaining_documents(doc_ref) -> bool:
+    if doc_ref.get().exists:
+        return True
+    for subcol in doc_ref.collections():
+        for child_ref in subcol.list_documents():
+            if _has_remaining_documents(child_ref):
+                return True
+    return False
+
+
 def _delete_firestore_tree(uid: str) -> None:
     client = get_firestore_client()
     bulk_writer = client.bulk_writer()
@@ -101,9 +111,7 @@ def _delete_firestore_tree(uid: str) -> None:
     )
     if terminal_errors:
         raise RuntimeError("Firestore account deletion had terminal write failures")
-    if user_ref.get().exists or any(
-        any(subcol.limit(1).stream()) for subcol in user_ref.collections()
-    ):
+    if _has_remaining_documents(user_ref):
         raise RuntimeError("Firestore account deletion left remaining documents")
 
 
