@@ -1,6 +1,6 @@
 # 05 · AI 에이전트 (LangGraph)
 
-원칙: **볼 수 있는 것은 AI, 정해진 것은 코드, 최종 결정은 부모.** 기본은 Gemini 1차 이해와 2차 글쓰기다. 일기 초안이 완전히 비었을 때만 2회까지 다시 생성한다.
+원칙: **볼 수 있는 것은 AI, 정해진 것은 코드, 최종 결정은 부모.** 기본은 Gemini 1차 이해와 2차 글쓰기다. 일기 초안이 완전히 비었거나 호칭 치환 후 1,200자를 넘을 때만 2회까지 다시 생성한다.
 
 ## 일기 그래프 (`server/agent/graph.py`)
 
@@ -13,7 +13,7 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
                     ▼
                stage_gate ─(믿을 만함)─▶ match_roadmap ─┐
                     │(아니오 또는 mode=free)            │
-                    └────────────────────────────────▶ write_draft ⇄ check_draft (빈 결과면 최대 2회 다시)
+                    └────────────────────────────────▶ write_draft ⇄ check_draft (빈 결과·1,200자 초과면 최대 2회 다시)
                                                          ▼
                                                    select_cover → save_result → END
 ```
@@ -36,7 +36,7 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 | `stage_gate` | **기준 단계** = 이 기록의 `record_date`와 같거나 이전 날짜의 저장된 기록 중 가장 뒤 단계, 없으면 `plant` (지난 날짜 기록이 나중에 올라와도 그 날 기준으로 판단하기 위해서. 오늘 기록이면 사실상 `current_step`). 믿을 만함 = `stage_confidence ≥ STAGE_CONF_MIN`(기본 0.7) **그리고** 기준 단계보다 이전이 아님 **그리고** 기준 단계에서 두 단계 이상 점프가 아님. 칸 수를 셀 때 `wait`(② 싹 기다리기)는 빼고 센다: `plant → sprout`(첫 새싹)은 1칸이라 통과, `plant → leaf`는 2칸이라 보류. 보류하면 기록의 `step` = 기준 단계(그대로 유지)로 두고, 부모가 단계 칩으로 고칠 수 있다. 초안은 그대로 쓴다. 통과하면 1차 결과의 `stage_reason`을 기록에 저장하고, 보류하면 저장하지 않는다(보이는 단계와 이유가 어긋나므로) |
 | `match_roadmap` | `GrowthStage → RoadmapStep`. `record_date == planted_at`이면 `plant`. 기록의 `step` 저장. 재배의 단계·달성일은 저장 시점(PATCH)의 재계산 함수가 확정 |
 | `write_draft` | Gemini 2차. 1차 JSON + 현재 단계 이름 + 보호자 메모 + 말투로 3~4개 문장을 생성하고, 각 문장을 `lines` 배열의 별도 항목으로 받는다. 과거 일기 텍스트는 보내지 않는다. `activities`는 큰 분류이며, 사진 설명에 명시된 행동은 코드에 없더라도 쓸 수 있다. 분석·메모에 없는 사실은 추가하지 않는다. 표시 기준을 넘은 변화 문장이 있으면 사실로 써도 된다. `care_note`는 일기에 넣지 않는다. 아이는 `{아이}`로만, 바로 뒤 조사는 항상 가/는/를/와/랑 |
-| `check_draft` | 비었거나 공백뿐인 초안만 다시 생성한다(최대 2회). 내용이 있는 초안은 줄 수나 문장을 편집하지 않고 그대로 `draft_text`로 전달한다. 세 번째 결과도 비어 있으면 실패 처리하며 대체 문구를 만들지 않는다 |
+| `check_draft` | 비었거나 공백뿐인 초안, 또는 `{아이}`를 `call_name`으로 치환한 최종 문장 길이(줄바꿈 포함)가 1,200자를 넘는 초안만 다시 생성한다(최대 2회). 유효한 초안은 줄 수나 문장을 편집하지 않고 그대로 `draft_text`로 전달한다. 세 번째 결과도 유효하지 않으면 해당 분석을 `failed`(`AI_ERROR`)로 끝내며 대체 문구를 만들지 않는다 |
 | `select_cover` | 점수 = 주인공(`config/cover_weights.json`: both 3 · plant 2 · child 1) + 좋은 표정 1 + 선명도. 동점이면 앞 순서 |
 | `save_result` | `{아이}` → `call_name` 치환, `status=draft`. 비교 사진이 있었으면 `change` 저장: `prev_*`와 `photo_index`(이번 기록의 `plant_closeup` 첫 사진, 없으면 대표 사진)는 항상, `kind`·`text`·`confidence`는 `change.confidence ≥ CHANGE_CONF_MIN`(기본 0.7)일 때만. `kind=roadmap`이고 1차 결과의 `care_note.confidence ≥ CARE_NOTE_CONF_MIN`(기본 0.85)이면 `care_note` 저장, 아니면 두지 않음 |
 | `request_retake` | `status=needs_retake`, `retake_reason`, `retake_tip` |
@@ -83,15 +83,15 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 
 **`care_note` 원칙** (같은 `prompts/understand.txt`, 예방용 관찰 메모): **식물에 보이는 모습만** 한 줄 · 신호는 `brown_tips`(잎 끝이 갈색) / `yellowing`(잎이 노랗게 보임) / `drooping`(잎·줄기가 처져 보임) / `white_spots`(하얀 솜 같은 것이 보임) 4가지뿐 · 출력은 `{ "sign", "text", "confidence" }` 또는 `null` · **원인 추정, 병 이름, 처방, 숫자, 아이 언급 금지** (예: "잎 끝이 조금 갈색으로 보여요") · **틔운 LED 때문에 보라·분홍빛으로 보이는 색은 신호로 보지 않는다** · 떡잎이 시들어 떨어지는 것처럼 자라면서 생기는 정상 변화는 신호가 아니다 · 조금이라도 애매하면 `null`. 문제없어 보이면 `null`이 정상이다.
 
-**`prompts/write_draft.txt` 원칙**: 3~4개의 줄바꿈된 한국어 문장 · 아이는 `{아이}`로만, 바로 뒤에 문맥에 맞는 조사 가/는/를/와/랑 사용 · 사진 설명과 보호자 메모에 없는 사실 금지 · `activities`는 큰 분류이므로 사진 설명에 명시된 행동을 제한하지 않음 · 감정은 `mood` 범위 안에서 · 짧고 따뜻한 육아 일기 · 말투 `parent`(보호자가 쓰는 일기) / `child`(아이가 쓰는 일기) · `kind=free`면 로드맵 언급 없이 사진 속 활동 중심.
+**`prompts/write_draft.txt` 원칙**: 3~4개의 줄바꿈된 한국어 문장 · 아이는 `{아이}`로만, 바로 뒤에 문맥에 맞는 조사 가/는/를/와/랑 사용 · 사진 설명과 보호자 메모에 없는 사실 금지 · `activities`는 큰 분류이므로 사진 설명에 명시된 행동을 제한하지 않음 · 감정은 `mood` 범위 안에서 · 짧고 따뜻한 육아 일기 · 말투 `parent`(보호자가 쓰는 일기) / `child`(아이가 쓰는 일기) · `kind=free`면 로드맵 언급 없이 사진 속 활동 중심. 생성된 초안이 비어 있거나 `{아이}`를 `call_name`으로 치환한 최종 문장 길이(줄바꿈 포함)가 1,200자를 초과하면 최대 2회 재생성하고, 3회차에도 유효하지 않으면 해당 분석을 `failed`(`AI_ERROR`)로 종료한다.
 
 ## 앨범 그래프 (`server/agent/album_graph.py`)
 
 1. `load_context`: 앨범이 현재 `building`이고 작업의 `build_id`가 앨범 문서와 일치하며 재배가 완료 상태인지 확인한다. 해당 재배의 `status=saved`이고 삭제 대기 중이 아닌 기록만 읽는다. 저장 기록이 없으면 현재 build의 앨범을 `failed`로 끝낸다.
-2. `collect_records`: 저장된 기록을 단계별로 모은다. 기록 없는 단계는 빼고, 각 챕터에 그 단계 기록의 가장 이른 `record_date`인 `first_date`와 가장 늦은 `last_date`를 저장한다. `free` 기록은 수확 전이면 그 날짜에 해당하는 가장 최근 단계 챕터에, 수확 이후면 `extra`(번외 페이지)에 둔다.
+2. `collect_records`: 저장된 기록에서 번외(`extra`)와 본편을 먼저 나눈다. 수확일(`harvested_at`) 이후 날짜이거나 수확 확인(`album.created_at`) 뒤 처음 저장(`saved_at`)된 기록은 종류와 상관없이 모두 `extra`(번외 페이지)에 두고, 본편 기록만 단계 매칭 기준에 쓴다. 기록 없는 단계는 빼고, 각 챕터에 그 단계 기록의 가장 이른 `record_date`인 `first_date`와 가장 늦은 `last_date`를 저장한다. 본편의 `free`·단계 없는(`step` 없음) 기록은 그 날짜에 해당하는 본편의 가장 최근 단계 챕터에 둔다. 앨범을 다시 만들면 그 시점의 기록 값을 쓴다. 묶인 기록이 없으면 현재 build의 앨범을 `failed`로 끝낸다.
 3. `write_chapters` (Gemini): 프로필 변경 전 이름이 남을 수 있는 저장 일기 텍스트와 원본 사진 바이트는 보내지 않는다. 날짜·단계와 사진 분석에서 만든 구조화된 집계 관찰값만 입력으로 사용한다.
 4. 사진·표지 선택 (코드): 아이 사진은 식물만 나온 사진을 제외하고 표정·선명도가 좋은 사진을 고른다. 식물 사진은 클로즈업 중 선명도가 좋은 사진을 고르고, `plant_sequence`는 클로즈업을 날짜순으로 둔다. 표지는 첫날·마지막 날의 아이 사진과 식물 클로즈업으로 만든다.
-5. `save_album`: 앨범이 여전히 `building`이고 작업 `build_id`가 현재 문서와 일치할 때만 챕터·날짜 범위·사진 참조와 `status=done`을 저장한다. 기록 삭제는 현재 앨범 build를 무효화하고 파생 결과를 지운다.
+5. `save_album`: 앨범이 여전히 `building`이고 작업 `build_id`가 현재 문서와 일치할 때만 챕터·날짜 범위·사진 참조와 `status=done`을 저장한다. 기록 삭제는 만드는 중(`building`)인 앨범만 무효화하고, 완성된(`done`) 앨범에서는 해당 기록 ID와 삭제된 사진 참조만 뺀다.
 
 **`mask_child_name(text, call_name, child_name)`** (`server/agent/privacy.py`): 현재 이름들의 겹치는 구간을 함께 `{아이}`로 바꾸고, 이미 있는 `{아이}` 표기는 보존한다. 보호자 메모와 현재 생성한 초안에 적용한다. 프로필 변경 전 이름이 남아 있을 수 있는 저장 일기 텍스트는 Gemini에 보내지 않는다.
 

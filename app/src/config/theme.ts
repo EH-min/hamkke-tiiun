@@ -10,8 +10,13 @@ export const colors = {
   textSub: '#657269',
   raised: '#ffffff',
   surface: '#f2f5f3',
+  warm: '#faf9f5', // 오늘의 가이드 카드 바탕
+  sunBg: '#fdf3de', // 안내 배너·살펴볼 점 (status/sun/bg)
+  sunText: '#8a5a0a', // (status/sun/text)
   line: '#e6eae7',
+  gray300: '#d3d9d5',
   gray500: '#87928a',
+  gray700: '#4b584f',
   onPrimary: '#ffffff',
   primaryButtonFill: '#1a7f35',
   primaryButtonPressed: '#156029',

@@ -1,0 +1,253 @@
+import { useRouter } from 'expo-router';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SvgXml } from 'react-native-svg';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppBar } from '@/components/AppBar';
+import { Icon } from '@/components/Icon';
+import { iconXml, type IconName } from '@/components/iconXml';
+import { colors, fonts } from '@/config/theme';
+import { useAuth } from '@/hooks/useAuth';
+import { useCultivation, usePastCultivations } from '@/hooks/useCultivation';
+import { usePhotoUrls } from '@/hooks/usePhotoUrls';
+import { useSavedRecords } from '@/hooks/useSavedRecords';
+import { useToday } from '@/hooks/useToday';
+import { useUser } from '@/hooks/useUser';
+import { displayStep, plantedDay, STEP_ORDER, stepGuide, stepNumber, stepTitle } from '@/services/cultivation';
+import { formatMonthDay } from '@/services/kst';
+import { recordStep, thumbPath } from '@/services/records';
+import type { CultivationDoc } from '@/types/cultivation';
+import type { RoadmapStep } from '@/types/enums';
+import type { RecordDoc } from '@/types/record';
+
+// S5 성장 로드맵 (02-ux.md): 단계 5개 세로 목록. 지난 단계는 ✓와 달성일·사진, 현재 단계는 가이드 목록, 앞 단계는 "예정", ⑤는 예상 시기만.
+// 현재 단계는 display_step 기준(심은 다음 날부터 ②)이다.
+// TODO(docs): 가이드의 짧은 제목(시안의 "잎 세기"·"키 재기"·"솎아주기")은 템플릿(schedule)에 없어서 안내 문장을 그대로 보여 준다.
+// TODO(docs): 기록 없이 지난 단계 문구는 문서의 "지나감 · 기록 없음"을 쓰되, 시안이 싹 기다리기만 "지난 기간"으로 둬서 같은 규칙으로 따랐다.
+// TODO(docs): 예상 시기는 키트의 expected_days가 모두 null이라 ⑤는 "예상 시기 미정", 나머지는 "예정"으로 둔다.
+type State = 'achieved' | 'period' | 'skipped' | 'current' | 'future';
+
+const STEP_ICON: Record<RoadmapStep, IconName> = { plant: 'step-plant', wait: 'step-wait', sprout: 'step-sprout', leaf: 'step-leaf', harvest: 'step-harvest' };
+
+// 현재 단계 앞에 놓인 관리 일정(솎아주기 등)의 제목. 같은 단계의 가이드 목록 위에 함께 보여 준다.
+function managementBefore(c: CultivationDoc, step: RoadmapStep): string[] {
+  const out: string[] = [];
+  for (const item of c.schedule) {
+    if (item.kind === 'growth') {
+      if (item.step === step) return out;
+      out.length = 0;
+    } else out.push(item.title);
+  }
+  return [];
+}
+
+// 단계별 달성일 사진: 그 단계로 저장된 기록 중 달성일의 기록, 없으면 가장 이른 기록
+function achievedPhoto(records: { id: string; data: RecordDoc }[], step: RoadmapStep, doneAt: string | undefined): string | undefined {
+  const mine = records.filter((r) => recordStep(r.data) === step).sort((a, b) => a.data.record_date.localeCompare(b.data.record_date) || a.data.created_at.toMillis() - b.data.created_at.toMillis());
+  const pick = mine.find((r) => r.data.record_date === doneAt) ?? mine[0];
+  return pick ? thumbPath(pick.data) : undefined;
+}
+
+export default function RoadmapScreen() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const { user: profile, loading: profileLoading } = useUser(user?.uid);
+  const activeId = profile?.active_cultivation_id;
+  const { loading: pastLoading, past } = usePastCultivations(user?.uid, !activeId);
+  const cid = activeId ?? past[0]?.id; // 진행 중인 재배가 없으면 가장 최근에 끝난 재배를 보여 준다
+  const { loading: cultivationLoading, cultivation } = useCultivation(user?.uid, cid);
+  const loading = profileLoading || (!activeId && pastLoading) || cultivationLoading;
+  const records = useSavedRecords(user?.uid, cid);
+  const today = useToday();
+
+  const paths = cultivation && records ? STEP_ORDER.map((s) => achievedPhoto(records, s, cultivation.step_done_at?.[s])).filter((p): p is string => !!p) : [];
+  const urls = usePhotoUrls(paths);
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <AppBar title="성장 로드맵" variant="detail" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      {!cultivation ? (
+        <Text style={[styles.sub, { paddingHorizontal: 24 }]}>{loading ? '재배 정보를 불러오는 중이에요.' : '재배 정보를 불러오지 못했어요. 뒤로 가서 다시 열어 주세요.'}</Text>
+      ) : (
+        <Body c={cultivation} today={today} records={records} urls={urls} />
+      )}
+    </SafeAreaView>
+  );
+}
+
+function Body({ c, today, records, urls }: { c: CultivationDoc; today: string; records: { id: string; data: RecordDoc }[] | null; urls: Record<string, string> }) {
+  const finished = c.status === 'done';
+  const current = displayStep(c, today);
+  const currentIndex = finished ? STEP_ORDER.length : STEP_ORDER.indexOf(current);
+  const todayGuide = stepGuide(c, current);
+  const item = c.schedule.find((i) => i.kind === 'growth' && i.step === current);
+  // guide_index가 가이드 수를 넘으면 stepGuide처럼 첫 가이드로 본다
+  const guideIndex = current === 'leaf' && item?.guides[c.guide_index] !== undefined ? c.guide_index : 0;
+
+  return (
+    <ScrollView contentContainerStyle={styles.body}>
+      <View style={styles.head}>
+        <Text style={styles.name}>{c.plant_name}</Text>
+        {!finished && (
+          <View style={styles.chip}>
+            <Text style={styles.chipText}>{`${stepNumber(current)}단계`}</Text>
+          </View>
+        )}
+      </View>
+      <Text style={styles.sub}>{`${formatMonthDay(c.planted_at)}에 심음 · ${plantedDay(c, finished ? (c.harvested_at ?? today) : today)}일째`}</Text>
+      <View style={styles.divider} />
+
+      <View style={styles.list}>
+        <View style={styles.line} />
+        {STEP_ORDER.map((step, i) => {
+          const doneAt = c.step_done_at?.[step];
+          const state: State = i < currentIndex ? (doneAt ? 'achieved' : step === 'wait' ? 'period' : 'skipped') : i === currentIndex ? 'current' : 'future';
+          const title = `${stepNumber(step)}. ${stepTitle(c, step) ?? step}`;
+          const photo = state === 'achieved' && records ? achievedPhoto(records, step, doneAt) : undefined;
+          return (
+            <View key={step} style={styles.row}>
+              <Marker step={step} ring={state === 'achieved' || state === 'current'} faded={state === 'skipped' || (state === 'future' && step === 'harvest')} number={step === 'harvest' && c.plant_type === 'flower'} />
+              {state === 'current' ? (
+                <View style={styles.card}>
+                  <View style={styles.cardHead}>
+                    <Text style={styles.cardTitle}>{title}</Text>
+                    <View style={[styles.chip, { height: 28 }]}>
+                      <Text style={styles.chipText}>현재</Text>
+                    </View>
+                  </View>
+                  <CurrentGuide c={c} step={step} guideIndex={guideIndex} fallback={todayGuide} />
+                </View>
+              ) : (
+                <View style={styles.content}>
+                  <Text style={[styles.stepTitle, state === 'future' && styles.stepTitleOff]}>{title}</Text>
+                  {state === 'achieved' && doneAt ? (
+                    <View style={styles.doneRow}>
+                      <Icon name="analysis-done" size={14} />
+                      <Text style={styles.doneText}>{formatMonthDay(doneAt)}</Text>
+                    </View>
+                  ) : (
+                    <Text style={styles.stepSub}>{state === 'period' ? '지난 기간' : state === 'skipped' ? '지나감 · 기록 없음' : step === 'harvest' ? '예상 시기 미정' : '예정'}</Text>
+                  )}
+                </View>
+              )}
+              {photo && urls[photo] ? <Image source={{ uri: urls[photo] }} style={styles.photo} accessibilityIgnoresInvertColors /> : null}
+            </View>
+          );
+        })}
+      </View>
+    </ScrollView>
+  );
+}
+
+// 현재 단계 카드 안: 가이드가 여럿이면 목록(오늘 것 강조), 하나면 "오늘의 가이드" + 질문 (시안 ①·②·③·④)
+function CurrentGuide({ c, step, guideIndex, fallback }: { c: CultivationDoc; step: RoadmapStep; guideIndex: number; fallback: { guide: string; question: string } | null }) {
+  const item = c.schedule.find((i) => i.kind === 'growth' && i.step === step);
+  const before = managementBefore(c, step);
+  const guides = item?.guides ?? [];
+  const question = item?.questions[guideIndex] ?? item?.questions[0] ?? fallback?.question;
+
+  // ⑤ 수확은 현재여도 예상 시기만 보여 준다 (02-ux.md S5)
+  if (step === 'harvest') return <Text style={styles.stepSub}>예상 시기 미정</Text>;
+
+  if (before.length === 0 && guides.length <= 1) {
+    return (
+      <>
+        <Text style={styles.todayLabel}>오늘의 가이드</Text>
+        <Text style={styles.todayGuide}>{fallback?.guide ?? guides[0] ?? ''}</Text>
+        {!!question && (
+          <>
+            <View style={styles.cardLine} />
+            <Text style={styles.question}>{question}</Text>
+          </>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <View style={{ gap: 4 }}>
+        {before.map((t) => (
+          <Dot key={t} text={t} />
+        ))}
+        {guides.map((g, i) =>
+          i === guideIndex ? (
+            <View key={g} style={styles.todayBox}>
+              <View style={styles.todayBar} />
+              <Text style={styles.todayText}>{g}</Text>
+              <Text style={styles.todayTag}>오늘</Text>
+            </View>
+          ) : (
+            <Dot key={g} text={g} />
+          ),
+        )}
+      </View>
+      {!!question && (
+        <>
+          <View style={styles.cardLine} />
+          <Text style={styles.question}>{question}</Text>
+        </>
+      )}
+    </>
+  );
+}
+
+function Dot({ text }: { text: string }) {
+  return (
+    <View style={styles.dotRow}>
+      <View style={styles.dot} />
+      <Text style={styles.dotText}>{text}</Text>
+    </View>
+  );
+}
+
+// 42칸 원 + 안의 단계 그림(원본 크기). 달성·현재 단계는 초록 테두리, 기록 없이 지난 단계와 앞의 수확은 흐리게 (시안)
+function Marker({ step, ring, faded, number }: { step: RoadmapStep; ring: boolean; faded: boolean; number: boolean }) {
+  const xml = iconXml[STEP_ICON[step]];
+  const [w, h] = /width="([\d.]+)" height="([\d.]+)"/.exec(xml)!.slice(1).map(Number);
+  return (
+    <View style={[styles.marker, ring && styles.markerRing]}>
+      {number ? <Text style={styles.markerNumber}>{stepNumber(step)}</Text> : <View style={{ opacity: faded ? 0.43 : 1 }}><SvgXml xml={xml} width={w} height={h} /></View>}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.raised },
+  body: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 24 },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  name: { flex: 1, fontFamily: fonts.bold, fontSize: 27, lineHeight: 33, color: colors.text },
+  chip: { minWidth: 43, height: 28, paddingHorizontal: 14, borderRadius: 14, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  chipText: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 18, color: colors.green800 },
+  sub: { marginTop: 6, fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.textSub },
+  divider: { marginTop: 14, height: 1, backgroundColor: colors.line },
+
+  list: { marginTop: 16 },
+  line: { position: 'absolute', left: 20, top: 26, bottom: 26, width: 1, backgroundColor: colors.line },
+  row: { minHeight: 74, flexDirection: 'row', gap: 14 },
+  marker: { width: 42, height: 42, marginTop: 8, borderRadius: 21, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
+  markerRing: { borderWidth: 1.5, borderColor: colors.green800 },
+  markerNumber: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 23, color: colors.textSub },
+  content: { flex: 1, paddingTop: 10, gap: 1 },
+  stepTitle: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 23, color: colors.text },
+  stepTitleOff: { fontFamily: fonts.medium, color: colors.textSub },
+  stepSub: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  doneRow: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 19 },
+  doneText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  photo: { position: 'absolute', right: 0, top: 6, width: 58, height: 58, borderRadius: 8, backgroundColor: colors.surface },
+
+  card: { flex: 1, marginLeft: -4, marginBottom: 12, padding: 13, borderRadius: 12, borderWidth: 1.1, borderColor: colors.green800, backgroundColor: colors.raised, gap: 10 },
+  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  cardTitle: { flex: 1, fontFamily: fonts.bold, fontSize: 18, lineHeight: 24, color: colors.text },
+  cardLine: { height: 1, backgroundColor: colors.line },
+  todayLabel: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 18, color: colors.green800 },
+  todayGuide: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 25, color: colors.text },
+  question: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 21, color: colors.textSub },
+  dotRow: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 29, paddingLeft: 3 },
+  dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.gray500 },
+  dotText: { flex: 1, fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  // 시안의 오늘 가이드 바탕(#f7f9f6)과 왼쪽 막대
+  todayBox: { minHeight: 59, justifyContent: 'center', paddingVertical: 9, paddingLeft: 12, paddingRight: 44, borderRadius: 7, backgroundColor: '#f7f9f6' },
+  todayBar: { position: 'absolute', left: 0, top: 11, bottom: 13, width: 3, borderRadius: 1.5, backgroundColor: colors.green800 },
+  todayText: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 21, color: colors.text },
+  todayTag: { position: 'absolute', right: 8, top: 10, fontFamily: fonts.bold, fontSize: 12, lineHeight: 18, color: colors.green800 },
+});

@@ -1,3 +1,4 @@
+import type { CreateRecordRequest, CreateRecordResponse, SaveRecordRequest, UploadedPhoto } from '@/types/api';
 import { getFirebaseAuth } from './firebase';
 
 // 04-api.md: 모든 공개 API 요청에 `Authorization: Bearer <Firebase ID 토큰>`, 오류 본문은 { error: { code, message } }.
@@ -24,7 +25,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: 'POST', path: string, body: unknown): Promise<T> {
+async function request<T>(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   if (!BASE_URL) throw new ApiError('NOT_CONFIGURED', 0, 'EXPO_PUBLIC_API_BASE_URL is empty');
   const user = getFirebaseAuth()?.currentUser;
   if (!user) throw new ApiError('UNAUTHENTICATED', 401, 'not signed in');
@@ -60,3 +61,21 @@ async function request<T>(method: 'POST', path: string, body: unknown): Promise<
 export function startCultivation(input: { kit_id: string; planted_at: string }): Promise<{ cultivation_id: string }> {
   return request('POST', '/cultivations', input);
 }
+
+/** S6 [올리기] 사진 업로드가 끝난 뒤. 같은 record_id로 다시 보내도 서버가 중복을 막는다 (04-api.md). */
+export function createRecord(input: CreateRecordRequest): Promise<CreateRecordResponse> {
+  return request('POST', '/records', input);
+}
+
+/** S7 [저장]. 대표 사진 인덱스는 usable != false 사진만 남긴 배열 기준이다. 저장할 수 없는 상태는 409 RECORD_NOT_SAVABLE. */
+export function saveRecord(rid: string, input: SaveRecordRequest): Promise<unknown> {
+  return request('PATCH', `/records/${rid}`, input);
+}
+
+// 화면에 보이는 기록의 analysis_run을 expected_run으로 보낸다. 버튼을 두 번 눌러도 서버가 분석을 한 번만 새로 시작한다 (06-app.md).
+export const retryRecord = (rid: string, expected_run: number, photos?: UploadedPhoto[]): Promise<unknown> => request('POST', `/records/${rid}/retry`, photos ? { expected_run, photos } : { expected_run });
+export const freeRecord = (rid: string, expected_run: number): Promise<unknown> => request('POST', `/records/${rid}/free`, { expected_run });
+export const redraftRecord = (rid: string, expected_run: number): Promise<unknown> => request('POST', `/records/${rid}/redraft`, { expected_run });
+
+/** S9 [삭제]. 글과 사진이 함께 지워진다. 앨범이 만들어지는 중이면 서버가 그 작업을 무효로 한다 (04-api.md). */
+export const deleteRecord = (rid: string): Promise<unknown> => request('DELETE', `/records/${rid}`);

@@ -4,14 +4,14 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
+import { usePastCultivations } from '@/hooks/useCultivation';
 import { RefreshUserContext, useUser } from '@/hooks/useUser';
 import { fonts } from '@/config/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // 02-ux.md "앱을 켤 때 첫 화면": 로그인 안 됨 → S1, consent_at 없음 → S1-1, child_name 없음 → S2, 진행 중 재배 없음 → S3.
-// TODO(docs): 문서는 "진행 중·지난 재배 둘 다 없음"일 때만 S3이고, 지난 재배만 있으면 홈([새 재배 시작])이다.
-// 지난 재배(cultivations 목록) 확인은 홈·앨범을 만들 때 추가한다. 지금은 진행 중 재배(active_cultivation_id)만 본다.
+// 진행 중 재배가 없어도 지난 재배(status=done)가 있으면 홈([새 재배 시작])으로 간다. 둘 다 없을 때만 S3이다.
 function RootStack() {
   const { loading, user } = useAuth();
   const { loading: profileLoading, user: profile, refresh } = useUser(user?.uid);
@@ -21,8 +21,12 @@ function RootStack() {
     [fonts.semibold]: require('../assets/fonts/Pretendard-SemiBold.otf'),
     [fonts.bold]: require('../assets/fonts/Pretendard-Bold.otf'),
   });
+  const { loading: pastLoading, past } = usePastCultivations(
+    user?.uid,
+    !!profile?.consent_at && !!profile?.child_name && !profile?.active_cultivation_id,
+  );
   // 폰트를 못 불러와도 앱은 열린다(시스템 글꼴).
-  const ready = !loading && !profileLoading && (fontsLoaded || !!fontError);
+  const ready = !loading && !profileLoading && !pastLoading && (fontsLoaded || !!fontError);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
@@ -34,12 +38,17 @@ function RootStack() {
   const consented = !!profile?.consent_at;
   const hasProfile = !!profile?.child_name;
   const hasCultivation = !!profile?.active_cultivation_id;
+  const hasPast = past.length > 0;
 
   return (
     <RefreshUserContext.Provider value={refresh}>
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={!!user && consented && hasProfile && hasCultivation}>
+        <Stack.Protected guard={!!user && consented && hasProfile && (hasCultivation || hasPast)}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="record/[id]" />
+          <Stack.Screen name="record/detail/[id]" />
+          <Stack.Screen name="roadmap" />
+          <Stack.Screen name="capture" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', gestureEnabled: false }} />
         </Stack.Protected>
         <Stack.Protected guard={!!user && consented && hasProfile && !hasCultivation}>
           <Stack.Screen name="(onboarding)/start" />

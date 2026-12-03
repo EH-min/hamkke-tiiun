@@ -21,15 +21,15 @@ export function AgreeRow({ checked, onToggle, label }: { checked: boolean; onTog
 const styles = StyleSheet.create({
   row: {
     minHeight: 72, // 시스템 글자 크기가 커져 문구가 더 줄바꿈돼도 행이 같이 커지게 한다
-    paddingVertical: 14,
-    borderRadius: 16,
+    paddingVertical: 12,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.gray300,
     paddingLeft: 14,
     paddingRight: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    gap: 12,
   },
-  label: { flex: 1, fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: colors.text },
+  label: { flex: 1, fontFamily: fonts.semibold, fontSize: 16, lineHeight: 23, color: colors.text },
 });

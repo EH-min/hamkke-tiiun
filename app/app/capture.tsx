@@ -1,0 +1,423 @@
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button } from '@/components/Button';
+import { Icon } from '@/components/Icon';
+import { colors, fonts } from '@/config/theme';
+import { useAuth } from '@/hooks/useAuth';
+import { useUser } from '@/hooks/useUser';
+import { formatMonthDay, todayKst } from '@/services/kst';
+import { cancelUpload, newRecordId, newUploadControl, postRecord, uploadPhotos, type LocalPhoto, type UploadControl } from '@/services/upload';
+import { ApiError, createRecord, retryRecord } from '@/services/api';
+import type { CreateRecordRequest, UploadedPhoto } from '@/types/api';
+
+// S6 촬영 (02-ux.md, 06-app.md): 촬영·갤러리로 1~5장 담기 → 담은 사진 확인 → 올리기 → POST /records.
+// TODO(docs): 진행 중인 재배가 없을 때(수확 후 등)의 화면과 업로드 취소 버튼 모양은 시안에 없다. 안내 + [새 재배 시작]으로 두었고, 업로드 중에도 닫기를 눌러 멈출 수 있게 했다.
+// TODO(docs): 카메라 권한을 거절했을 때 화면은 시안에 없다. 안내 + [카메라 허용]으로 두었고 갤러리는 그대로 쓸 수 있다.
+const MAX = 5;
+type Step = 'camera' | 'confirm' | 'upload';
+type Phase = 'uploading' | 'partial' | 'failed';
+type Session = { rid: string; key: string; uploaded: Map<string, UploadedPhoto>; post?: CreateRecordRequest; uncertain?: boolean };
+
+export default function CaptureScreen() {
+  const router = useRouter();
+  const { user } = useAuth();
+  // rid·run은 [다시 찍기]로 열었을 때 기존 기록의 사진을 바꾸려고 넘어온다 (POST /records/{rid}/retry).
+  const { date: dateParam, rid: retakeRid, run: retakeRun } = useLocalSearchParams<{ date?: string; rid?: string; run?: string }>();
+  const retake = retakeRid && retakeRun ? { rid: retakeRid, run: Number(retakeRun) } : null;
+  const { user: profile, loading: profileLoading } = useUser(user?.uid);
+  const [today] = useState(() => todayKst()); // 화면을 연 날의 날짜. 자정이 지나도 표시한 날짜 그대로 요청에 보낸다
+  const date = dateParam || today;
+  const dateLabel = date === today ? `오늘 · ${formatMonthDay(date)}` : formatMonthDay(date);
+
+  const [step, setStep] = useState<Step>('camera');
+  const [photos, setPhotos] = useState<LocalPhoto[]>([]);
+  const [phase, setPhase] = useState<Phase>('uploading');
+  const [done, setDone] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const [postFailed, setPostFailed] = useState(false);
+  // 같은 사진 묶음의 업로드 상태. 업로드 결과(uploaded)와 등록 요청(post)이 이 세션에만 속해서, 취소된 이전 업로드가 늦게 끝나도 새 세션에 섞이지 않는다.
+  // post는 등록(POST /records)을 처음 시도할 때 기록 ID·날짜·사진 목록을 고정한 것이다. 응답이 끊겨도 같은 요청으로만 다시 보낸다 (서버가 같은 ID는 새로 만들지 않는다, 04-api.md).
+  const session = useRef<Session | null>(null);
+  const control = useRef<UploadControl | null>(null);
+  const [registering, setRegistering] = useState(false);
+  // 등록 요청을 한 번 보낸 뒤(서버에 기록이 이미 만들어졌을 수 있다)에는 사진을 고칠 수 없다. 같은 요청으로 다시 시도하거나 화면을 닫는 것만 가능하다.
+  const [pinned, setPinned] = useState(false);
+
+  const hasCultivation = !!profile?.active_cultivation_id;
+  const uploading = step === 'upload' && phase === 'uploading';
+  // 사진을 올리는 중에 뒤로 가기·닫기를 누르면 전송을 멈추고 확인 화면으로 돌아간다. 등록 요청을 보내는 중에는 결과가 나올 때까지 막고,
+  // 이미 등록을 시도한 뒤에는 확인 화면(사진 편집)으로 돌아가지 못하게 화면을 닫는다.
+  const stop = useCallback(() => {
+    if (registering) return;
+    if (pinned) return router.back();
+    if (control.current) cancelUpload(control.current);
+    setStep('confirm');
+  }, [registering, pinned, router]);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (registering) return true;
+      if (uploading) stop();
+      else if (step === 'upload') {
+        if (pinned) return false; // 사진 편집으로 돌아가지 않고 화면을 나간다
+        setStep('confirm');
+      } else if (step === 'confirm') setStep('camera');
+      else return false;
+      return true;
+    });
+    return () => sub.remove();
+  }, [step, uploading, registering, pinned, stop]);
+  // 화면을 나가면 남은 업로드도 멈춘다
+  useEffect(
+    () => () => {
+      if (control.current) cancelUpload(control.current);
+    },
+    [],
+  );
+
+  const add = (items: Omit<LocalPhoto, 'id'>[]) =>
+    setPhotos((cur) => [...cur, ...items.slice(0, MAX - cur.length).map((p) => ({ ...p, id: `${Date.now()}-${Math.random()}` }))]);
+  const remove = (id: string) => {
+    const next = photos.filter((p) => p.id !== id);
+    setPhotos(next);
+    if (next.length === 0) setStep('camera');
+  };
+
+  // 등록 요청은 처음 만든 내용을 그대로 다시 보낸다 (사진을 더 올렸더라도 서버에 이미 기록이 있을 수 있어서 내용이 달라지면 안 된다).
+  async function send(c: UploadControl, ses: Session) {
+    ses.post ??= { record_id: ses.rid, record_date: date, photos: photos.filter((p) => ses.uploaded.has(p.id)).map((p) => ses.uploaded.get(p.id)!) };
+    setPinned(true);
+    setPhase('uploading');
+    setRegistering(true);
+    try {
+      const post = ses.post;
+      await postRecord(() => (retake ? retryRecord(retake.rid, retake.run, post.photos) : createRecord(post)), () => (ses.uncertain = true));
+      if (!c.cancelled) router.replace({ pathname: '/record/[id]', params: { id: ses.rid } });
+    } catch (e) {
+      // 서버가 거절(4xx)한 요청은 기록이 만들어지지 않았으므로 고정을 풀어 사진을 고쳐서 다시 올릴 수 있게 한다.
+      // 단, 앞선 시도 중 결과를 알 수 없었던 것(연결 끊김 등)이 한 번이라도 있었다면 서버에 기록이 이미 있을 수 있어서 고정을 유지한다.
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && !ses.uncertain) {
+        ses.post = undefined;
+        setPinned(false);
+      }
+      if (c.cancelled) return;
+      setPostFailed(true);
+      setPhase('failed');
+    } finally {
+      setRegistering(false);
+    }
+  }
+
+  async function upload() {
+    if (!user || !hasCultivation) return;
+    // 사진 묶음이 그대로면 이어서(같은 record_id, 이미 올라간 사진은 건너뜀), 바뀌었으면 새 기록으로 시작한다.
+    const key = photos.map((p) => p.id).join(',');
+    if (session.current?.key !== key) session.current = { rid: retake?.rid ?? newRecordId(user.uid), key, uploaded: new Map() };
+    const ses = session.current;
+    const c = newUploadControl();
+    control.current = c;
+    setStep('upload');
+    setPhase('uploading');
+    setRetrying(ses.uploaded.size > 0 || !!ses.post);
+    setPostFailed(false);
+    setDone(ses.post ? ses.post.photos.length : ses.uploaded.size);
+    // 이미 등록을 시도한 묶음이면 사진은 더 올리지 않고 같은 요청만 다시 보낸다.
+    if (ses.post) return send(c, ses);
+    const got = await uploadPhotos(user.uid, ses.rid, photos.filter((p) => !ses.uploaded.has(p.id)), () => !c.cancelled && setDone((d) => d + 1), c);
+    if (c.cancelled || session.current !== ses) return; // 취소되었거나 사진 묶음이 바뀐 뒤에 끝난 결과는 버린다
+    got.forEach((v, k) => ses.uploaded.set(k, v));
+    if (ses.uploaded.size === 0) setPhase('failed');
+    else if (ses.uploaded.size < photos.length) setPhase('partial');
+    else await send(c, ses);
+  }
+
+  // 수확 후처럼 진행 중인 재배가 없으면 POST /records가 409로 거절되어 사진만 남는다. 촬영 전에 막는다.
+  if (!profileLoading && !hasCultivation) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <Header title="사진 담기" left="close" onLeft={() => router.back()} />
+        <View style={[styles.body, { gap: 12, paddingVertical: 14 }]}>
+          <Text style={styles.headline}>진행 중인 재배가 없어요</Text>
+          <Text style={styles.sub}>재배를 시작하면 사진을 기록할 수 있어요.</Text>
+        </View>
+        <View style={styles.footer}>
+          <Button label="새 재배 시작" onPress={() => router.replace('/start')} />
+          <Button label="닫기" variant="secondary" onPress={() => router.back()} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (step === 'camera') {
+    return <CameraStep photos={photos} dateLabel={dateLabel} onAdd={add} onClose={() => router.back()} onNext={() => setStep('confirm')} />;
+  }
+
+  if (step === 'confirm') {
+    return (
+      <ConfirmStep
+        photos={photos}
+        dateLabel={dateLabel}
+        onBack={() => setStep('camera')}
+        onRemove={remove}
+        onMore={() => setStep('camera')}
+        onUpload={() => upload()}
+      />
+    );
+  }
+
+  const total = photos.length;
+  const title = {
+    uploading: retrying ? '남은 사진을 올리고 있어요' : '사진을 올리고 있어요',
+    partial: `${total}장 중 ${done}장만 올라갔어요`,
+    failed: '사진을 올리지 못했어요',
+  }[phase];
+  const sub = {
+    uploading: '',
+    partial: `올라간 ${done}장으로 이어가거나, 나머지 ${total - done}장만 다시 올릴 수 있어요.`,
+    failed: '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
+  }[phase];
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <Header title="사진 업로드" left={registering ? 'close-off' : uploading || pinned ? 'close' : 'back'} onLeft={stop} />
+      <View style={[styles.body, { gap: 18, paddingVertical: 14 }]}>
+        <View style={styles.summary}>
+          <View style={styles.chip}>
+            <Icon name="calendar-line" size={18} />
+            <Text style={styles.chipText}>{dateLabel}</Text>
+          </View>
+          <Text style={styles.meta}>선택한 사진 {total}장</Text>
+        </View>
+        <Text style={styles.headline}>{title}</Text>
+        {!!sub && <Text style={styles.sub}>{sub}</Text>}
+        {phase !== 'failed' && (
+          <View style={styles.progress}>
+            <View style={styles.progressRow}>
+              <Text style={styles.progressLabel}>{retrying ? '전체 업로드' : '사진 업로드'}</Text>
+              <Text style={styles.progressCount}>
+                {done}/{total}장
+              </Text>
+            </View>
+            <View style={styles.track}>
+              <View style={[styles.fill, { width: `${(done / total) * 100}%` }]} />
+            </View>
+          </View>
+        )}
+        {phase === 'uploading' && <Text style={styles.note}>사진이 올라가면 AI가 일기 초안을 쓰기 시작해요.</Text>}
+      </View>
+      <View style={styles.footer}>
+        {phase === 'uploading' && <Button label="" loading loadingLabel={`사진 올리는 중 ${done}/${total}`} />}
+        {phase === 'partial' && (
+          <>
+            <Button label="이대로 진행" onPress={() => control.current && session.current && send(control.current, session.current)} />
+            <Button label="다시 시도" variant="secondary" onPress={() => upload()} />
+          </>
+        )}
+        {phase === 'failed' && <Button label="다시 시도" onPress={() => (postFailed ? control.current && session.current && send(control.current, session.current) : upload())} />}
+      </View>
+    </SafeAreaView>
+  );
+}
+
+function Header({ title, left, onLeft }: { title: string; left: 'back' | 'close' | 'close-off'; onLeft: () => void }) {
+  return (
+    <View style={styles.header}>
+      <Pressable
+        onPress={onLeft}
+        disabled={left === 'close-off'}
+        accessibilityRole="button"
+        accessibilityLabel={left === 'back' ? '뒤로 가기' : '닫기'}
+        style={[styles.headerButton, left === 'close-off' && { opacity: 0.35 }]}
+      >
+        <Icon name={left === 'back' ? 'back' : 'close'} />
+      </Pressable>
+      <Text style={styles.headerTitle} accessibilityRole="header">
+        {title}
+      </Text>
+      <View style={styles.headerButton} />
+    </View>
+  );
+}
+
+function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: LocalPhoto[]; dateLabel: string; onAdd: (p: Omit<LocalPhoto, 'id'>[]) => void; onClose: () => void; onNext: () => void }) {
+  const [permission, requestPermission] = useCameraPermissions();
+  const camera = useRef<CameraView>(null);
+  const [busy, setBusy] = useState(false);
+  const full = photos.length >= MAX;
+  const tip = full ? `사진 ${MAX}장을 담았어요.` : photos.length === 0 ? '아이가 틔운을 보는 모습을 담아 보세요.' : '성장 비교용으로 식물만 한 장 더 찍어도 좋아요.';
+
+  async function shoot() {
+    if (busy || full) return;
+    setBusy(true);
+    try {
+      const pic = await camera.current?.takePictureAsync({ quality: 0.9 });
+      if (pic) onAdd([{ uri: pic.uri, width: pic.width, height: pic.height }]);
+    } catch {
+      // 카메라가 준비되지 않았으면 다시 누르면 된다
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pick() {
+    if (full) return;
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: MAX - photos.length });
+    if (!r.canceled) onAdd(r.assets.map((a) => ({ uri: a.uri, width: a.width, height: a.height })));
+  }
+
+  const last = photos[photos.length - 1];
+  return (
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <View style={styles.cameraBar}>
+        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="닫기" style={styles.headerButton}>
+          <Icon name="close" />
+        </Pressable>
+        <View style={styles.dateChip}>
+          <Text style={styles.dateChipText}>{dateLabel}</Text>
+        </View>
+        <View style={styles.headerButton}>
+          <Text style={styles.count} accessibilityLabel={`담은 사진 ${photos.length}장, 최대 ${MAX}장`}>
+            {photos.length}/{MAX}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.preview}>
+        {permission?.granted ? (
+          <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" />
+        ) : (
+          <View style={styles.permission}>
+            <Text style={styles.permissionText}>사진을 찍으려면 카메라 접근을 허용해 주세요.</Text>
+            {permission?.canAskAgain !== false && <Button label="카메라 허용" onPress={requestPermission} />}
+          </View>
+        )}
+        <View style={styles.guideBox} pointerEvents="none">
+          <View style={styles.guide}>
+            {(['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'] as const).map((c) => (
+              <View key={c} style={[styles.corner, styles[`corner${c}`]]} />
+            ))}
+          </View>
+        </View>
+        <View style={styles.tip} pointerEvents="none">
+          <Text style={styles.tipText}>{tip}</Text>
+        </View>
+      </View>
+
+      <View style={styles.cameraBottom}>
+        <View style={styles.controls}>
+          <Pressable onPress={pick} disabled={full} accessibilityRole="button" accessibilityLabel="갤러리" style={[styles.side, full && { opacity: 0.4 }]}>
+            <View style={styles.sideIcon}>
+              <Icon name="capture-gallery" size={22} />
+            </View>
+            <Text style={styles.sideLabel}>갤러리</Text>
+          </Pressable>
+          <Pressable onPress={shoot} disabled={full || !permission?.granted} accessibilityRole="button" accessibilityLabel="사진 찍기">
+            <Icon name={full ? 'capture-shutter-off' : 'capture-shutter'} size={74} />
+          </Pressable>
+          {last ? (
+            <Pressable onPress={onNext} accessibilityRole="button" accessibilityLabel="담은 사진 보기" style={styles.side}>
+              <Image source={{ uri: last.uri }} style={styles.sideIcon} accessibilityIgnoresInvertColors />
+              <Text style={styles.sideLabel}>담은 사진</Text>
+            </Pressable>
+          ) : (
+            <View style={styles.side} />
+          )}
+        </View>
+        <Button label={photos.length ? `사진 ${photos.length}장 확인` : '사진 확인'} disabled={photos.length === 0} onPress={onNext} />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+function ConfirmStep({ photos, dateLabel, onBack, onRemove, onMore, onUpload }: { photos: LocalPhoto[]; dateLabel: string; onBack: () => void; onRemove: (id: string) => void; onMore: () => void; onUpload: () => void }) {
+  const { width } = useWindowDimensions();
+  const half = (width - 48 - 12) / 2;
+  const one = photos.length === 1;
+  return (
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <Header title="담은 사진" left="back" onLeft={onBack} />
+      <ScrollView contentContainerStyle={[styles.body, { paddingVertical: 12, gap: 16 }]}>
+        <View style={styles.summary}>
+          <Text style={styles.confirmTitle}>{one ? '찍은 사진 확인' : `담은 사진 ${photos.length}장`}</Text>
+          <Text style={styles.confirmDate}>{dateLabel}</Text>
+        </View>
+        <View style={styles.tiles}>
+          {photos.map((p, i) => (
+            <View key={p.id} style={[styles.tile, one ? { width: '100%', height: 238 } : { width: half, height: 124 }]}>
+              <Image source={{ uri: p.uri }} style={StyleSheet.absoluteFill} accessibilityLabel={`사진 ${i + 1}`} />
+              <Pressable onPress={() => onRemove(p.id)} accessibilityRole="button" accessibilityLabel={`사진 ${i + 1} 빼기`} style={styles.remove}>
+                <Icon name="close-sm" size={20} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+        {photos.length < MAX && (
+          <Pressable onPress={onMore} accessibilityRole="button" style={styles.more}>
+            <Text style={styles.moreText}>사진 더 담기</Text>
+          </Pressable>
+        )}
+      </ScrollView>
+      <View style={styles.footer}>
+        <Text style={styles.helper}>사진을 올리면 AI가 일기 초안을 써줘요.</Text>
+        <Button label={`${photos.length}장 올리기`} onPress={onUpload} />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.raised },
+  header: { height: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24 },
+  headerButton: { width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { flex: 1, textAlign: 'center', fontFamily: fonts.bold, fontSize: 20, lineHeight: 28, color: colors.text },
+  body: { paddingHorizontal: 24, flexGrow: 1 },
+  footer: { paddingHorizontal: 24, paddingVertical: 10, gap: 8 },
+  helper: { textAlign: 'center', fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.textSub },
+
+  cameraBar: { height: 68, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 },
+  dateChip: { backgroundColor: colors.surface, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
+  dateChipText: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: colors.text },
+  count: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 23, color: colors.text },
+  preview: { flex: 1, marginHorizontal: 16, borderRadius: 20, backgroundColor: '#1c2720', overflow: 'hidden', justifyContent: 'flex-end', paddingBottom: 15 },
+  permission: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 },
+  permissionText: { textAlign: 'center', fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.raised },
+  guideBox: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  guide: { width: 152, height: 152 },
+  corner: { position: 'absolute', width: 24, height: 24, borderColor: '#bec7c2' },
+  cornerTopLeft: { top: 0, left: 0, borderTopWidth: 1, borderLeftWidth: 1 },
+  cornerTopRight: { top: 0, right: 0, borderTopWidth: 1, borderRightWidth: 1 },
+  cornerBottomLeft: { bottom: 0, left: 0, borderBottomWidth: 1, borderLeftWidth: 1 },
+  cornerBottomRight: { bottom: 0, right: 0, borderBottomWidth: 1, borderRightWidth: 1 },
+  tip: { marginHorizontal: 8, borderRadius: 12, backgroundColor: 'rgba(15,23,18,0.84)', paddingHorizontal: 12, paddingVertical: 9, alignItems: 'center' },
+  tipText: { textAlign: 'center', fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.raised },
+  cameraBottom: { paddingHorizontal: 16, paddingBottom: 12 },
+  controls: { height: 100, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 },
+  side: { width: 92, height: 70, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  sideIcon: { width: 46, height: 44, borderRadius: 12, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  sideLabel: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.text },
+
+  summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  confirmTitle: { fontFamily: fonts.bold, fontSize: 25, lineHeight: 31, color: colors.text },
+  confirmDate: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  tile: { borderRadius: 12, backgroundColor: colors.surface, overflow: 'hidden', padding: 8, alignItems: 'flex-end' },
+  remove: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
+  more: { height: 48, alignItems: 'center', justifyContent: 'center' },
+  moreText: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: colors.green800 },
+
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: colors.surface, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
+  chipText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.text },
+  meta: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.textSub },
+  headline: { fontFamily: fonts.bold, fontSize: 27, lineHeight: 33, color: colors.text },
+  sub: { marginTop: -2, fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: colors.textSub },
+  progress: { paddingVertical: 13, gap: 10 },
+  progressRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  progressLabel: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: colors.text },
+  progressCount: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 21, color: colors.green800 },
+  track: { height: 5, borderRadius: 2.5, backgroundColor: colors.line, overflow: 'hidden' },
+  fill: { height: 5, borderRadius: 2.5, backgroundColor: colors.green700 },
+  note: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
+});
