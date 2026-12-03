@@ -3,9 +3,10 @@ import { colors, fonts } from '@/config/theme';
 import { Chevron } from './Icon';
 
 // Figma S4 최근 기록 행: 사진 55 + 일기 첫 줄(한 줄 말줄임) + "날짜 · 단계 이름" + 꺾쇠. 높이 71, 아래 구분선.
-export function ListRow({ title, subtitle, image, onPress }: { title: string; subtitle: string; image: ImageSourcePropType | null; onPress: () => void }) {
+export function ListRow({ title, subtitle, image, onPress }: { title: string; subtitle: string; image: ImageSourcePropType | null; onPress?: () => void }) {
+  const Row = onPress ? Pressable : View; // 이동할 곳이 없으면 눌리지 않는 행으로 둔다
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${subtitle}`} style={styles.row}>
+    <Row {...(onPress ? { onPress, accessibilityRole: 'button' as const } : {})} accessibilityLabel={`${title}, ${subtitle}`} style={styles.row}>
       {image ? <Image source={image} style={styles.photo} accessibilityIgnoresInvertColors /> : <View style={[styles.photo, styles.photoEmpty]} />}
       <View style={styles.texts}>
         <Text style={styles.title} numberOfLines={1}>
@@ -15,10 +16,12 @@ export function ListRow({ title, subtitle, image, onPress }: { title: string; su
           {subtitle}
         </Text>
       </View>
-      <View style={styles.chevron}>
-        <Chevron />
-      </View>
-    </Pressable>
+      {onPress && (
+        <View style={styles.chevron}>
+          <Chevron />
+        </View>
+      )}
+    </Row>
   );
 }
 

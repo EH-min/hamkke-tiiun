@@ -4,17 +4,50 @@
       "collectionGroup": "records",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "cultivation_id", "order": "ASCENDING" },
-        { "fieldPath": "record_date", "order": "ASCENDING" }
+        {
+          "fieldPath": "cultivation_id",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "record_date",
+          "order": "ASCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "records",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "cultivation_id", "order": "ASCENDING" },
-        { "fieldPath": "status", "order": "ASCENDING" },
-        { "fieldPath": "record_date", "order": "ASCENDING" }
+        {
+          "fieldPath": "cultivation_id",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "record_date",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "records",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "cultivation_id",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "record_date",
+          "order": "DESCENDING"
+        }
       ]
     }
   ],

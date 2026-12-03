@@ -68,7 +68,8 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
   const step = displayStep(cultivation, today);
   const guide = stepGuide(cultivation, step);
   const open = useOpenRecord(uid, cid); // 저장하지 않은 기록이 있으면 S7로 돌아갈 수 있다
-  const records = useRecentRecords(uid, cid); // null이면 불러오는 중
+  const result = useRecentRecords(uid, cid); // null이면 불러오는 중
+  const records = Array.isArray(result) ? result : null;
   const photos = records?.map((r) => coverPath(r.data)) ?? [];
   const urls = usePhotoUrls(photos.filter((p): p is string => !!p));
   const title = stepTitle(cultivation, step) ?? '';
@@ -118,7 +119,9 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
 
       <View style={styles.recent}>
         <Text style={styles.sectionTitle}>최근 기록</Text>
-        {records && records.length === 0 ? (
+        {result === 'failed' ? (
+          <Text style={styles.empty}>최근 기록을 불러오지 못했어요.</Text>
+        ) : records && records.length === 0 ? (
           <Text style={styles.empty}>아직 남긴 기록이 없어요.</Text>
         ) : (
           <View style={styles.rows}>
@@ -126,11 +129,11 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
               <ListRow
                 key={r.id}
                 title={r.data.final_text?.trim() || '일기'}
-                subtitle={`${formatMonthDay(r.data.record_date)} · ${r.data.kind === 'free' ? '✿ 자유 기록' : ((r.data.step && stepTitle(cultivation, r.data.step)) ?? '')}`}
+                subtitle={[formatMonthDay(r.data.record_date), r.data.kind === 'free' ? '✿ 자유 기록' : r.data.step && stepTitle(cultivation, r.data.step)].filter(Boolean).join(' · ')}
                 image={photos[i] && urls[photos[i]] ? { uri: urls[photos[i]] } : null}
-                onPress={todo}
               />
             ))}
+            {/* TODO(docs): S9 기록 상세가 생기면 행에 onPress를 연결한다. 그 전에는 눌러도 동작하지 않는 행이라 화살표를 보이지 않는다. */}
           </View>
         )}
       </View>

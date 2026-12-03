@@ -335,6 +335,7 @@ analyzing ─(updated_at 5분 넘게 그대로 → 다시 시도: POST /records/
 
 - `records`: (`cultivation_id` ASC, `record_date` ASC) — 달력 월 단위
 - `records`: (`cultivation_id` ASC, `status` ASC, `record_date` ASC) — 홈 "초안 도착", 단계 재계산
+- `records`: (`cultivation_id` ASC, `status` ASC, `record_date` DESC) — 홈 "최근 기록"(저장된 기록 최근 3개). 내림차순 정렬 쿼리는 오름차순 인덱스로 처리되지 않는다
 - (여유 되면) 컬렉션 그룹 `records`: (`status` ASC, `created_at` ASC) — 7일 정리
 
 ## 보안 규칙 (앱 개발자 관리, 배포 전 에뮬레이터로 확인)
