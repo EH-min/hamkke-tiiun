@@ -40,6 +40,10 @@
 - [ ] Secret Manager: Expo 푸시 액세스 토큰 등 비밀 값
 - [ ] 배포 스크립트 `server/deploy.sh` (빌드 → Cloud Run 배포 한 번에)
 
+Cloud Run 런타임 서비스 계정(기본 이름 `tiiun-api-runner`)에는 Firebase Auth의 `firebaseauth.users.get`과 `firebaseauth.users.delete` 권한이 필요하다. 둘 다 포함하는 `roles/firebaseauth.admin`을 부여하거나, 최소 권한을 원하면 두 권한을 포함하는 커스텀 역할을 만들어 해당 계정에 부여한다. [Firebase Auth 역할 및 권한](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseauth)
+
+계정 삭제 API가 노출되기 전에 `bash firebase/deploy_rules.sh <GCP_PROJECT_ID>`를 먼저 실행해 tombstone을 검사하는 Firestore·Storage Rules를 배포한다. 삭제 tombstone이 남아 있는 동안 기존 규칙으로 되돌리지 않는다. 이 스크립트 밖에서 수동 배포할 때도 Storage 서비스 에이전트의 Firestore Rules 권한을 먼저 부여해야 한다. 권한 연동 없이 규칙만 배포하면 해당 Firebase 프로젝트의 Storage 읽기와 업로드가 차단될 수 있다.
+
 ## 앱 빌드와 시연용 배포 (앱 개발자)
 
 | 빌드 | EAS 프로필 | 용도 | 설치 |

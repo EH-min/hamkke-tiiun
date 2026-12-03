@@ -112,7 +112,13 @@ def finalize_account_deletion(uid: str, deletion_id: str) -> datetime | None:
     if marker.get("deletion_id") != deletion_id:
         return None
     cleanup_after = marker.get("cleanup_after")
-    if not isinstance(cleanup_after, datetime) or cleanup_after > datetime.now(timezone.utc):
+    if not isinstance(cleanup_after, datetime):
+        raise AccountDeletionNotReady("Storage upload sessions have not expired")
+    if cleanup_after > datetime.now(timezone.utc):
+        # A retry of the first task repairs a possibly lost release-task
+        # handoff after Auth deletion, even while the token-drain window runs.
+        if marker.get("auth_deleted_at"):
+            return cleanup_after
         raise AccountDeletionNotReady("Storage upload sessions have not expired")
 
     # The tombstone has denied new Storage sessions since deletion began. Wait
