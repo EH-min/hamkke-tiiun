@@ -61,18 +61,28 @@ def _thresholds() -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _is_blocked_reason(value: object) -> bool:
+    upper = str(value).upper()
+    return "SAFETY" in upper or "BLOCKLIST" in upper or "PROHIBITED_CONTENT" in upper
+
+
 def _safety_blocked(exc: Exception) -> bool:
-    message = str(exc).upper()
-    return "SAFETY" in message or "BLOCKLIST" in message or "PROHIBITED_CONTENT" in message
+    return _is_blocked_reason(exc)
 
 
 def _response_safety_blocked(response: object) -> bool:
     feedback = getattr(response, "prompt_feedback", None)
     reason = getattr(feedback, "block_reason", None)
-    if reason is None:
-        return False
-    normalized = str(reason).upper()
-    return normalized not in {"", "0"} and not normalized.endswith("UNSPECIFIED")
+    if reason is not None:
+        normalized = str(reason).upper()
+        if normalized not in {"", "0"} and not normalized.endswith("UNSPECIFIED"):
+            return True
+    candidates = getattr(response, "candidates", None) or []
+    if candidates:
+        finish_reason = getattr(candidates[0], "finish_reason", None)
+        if finish_reason is not None and _is_blocked_reason(finish_reason):
+            return True
+    return False
 
 
 def inspect_image(image_bytes: bytes) -> tuple[float, float]:
@@ -191,11 +201,6 @@ def understand_photos(
         raise SafetyBlockedError("The image request was blocked by the model safety filter.")
     if response.parsed is not None:
         return response.parsed
-    finish_reason = ""
-    if response.candidates:
-        finish_reason = str(response.candidates[0].finish_reason)
-    if "SAFETY" in finish_reason.upper() or "BLOCKLIST" in finish_reason.upper():
-        raise SafetyBlockedError("The image request was blocked by the model safety filter.")
     raise ValueError("Gemini returned no structured photo analysis.")
 
 
@@ -234,11 +239,7 @@ def draft_diary(
         raise SafetyBlockedError("The diary request was blocked by the model safety filter.")
     if response.parsed is not None:
         return "\n".join(response.parsed.lines)
-    if response.candidates:
-        finish_reason = str(response.candidates[0].finish_reason)
-        if "SAFETY" in finish_reason.upper() or "BLOCKLIST" in finish_reason.upper():
-            raise SafetyBlockedError("The diary request was blocked by the model safety filter.")
-    raise ValueError("Gemini returned no diary draft.")
+    return ""
 
 
 def quality_thresholds() -> dict:
