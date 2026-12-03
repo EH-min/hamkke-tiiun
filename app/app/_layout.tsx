@@ -53,6 +53,8 @@ function RootStack() {
           <Stack.Screen name="roadmap" />
           <Stack.Screen name="harvest" />
           <Stack.Screen name="then-now" />
+          <Stack.Screen name="profile-edit" />
+          <Stack.Screen name="policy" />
           <Stack.Screen name="album/[cid]" />
           <Stack.Screen name="capture" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', gestureEnabled: false }} />
         </Stack.Protected>

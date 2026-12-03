@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button } from '@/components/Button';
+import { BottomSheet, SheetTitle } from '@/components/RecordParts';
 import { colors, fonts, type } from '@/config/theme';
+import { setAccountNotice, useAccountNotice } from '@/services/accountNotice';
 import { signInWithGoogle } from '@/services/auth';
 import { isFirebaseConfigured, missingConfigKeys } from '@/services/firebase';
 
 // S1 로그인 (02-ux.md). 성공하면 루트 레이아웃이 로그인 상태를 보고 다음 화면으로 보낸다.
 // TODO(docs): 시연용 이메일 로그인(D10)은 Google 로그인이 막혔을 때만 연다. 지금은 만들지 않는다.
 export default function LoginScreen() {
+  const accountNotice = useAccountNotice();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
 
@@ -67,6 +71,12 @@ export default function LoginScreen() {
           <Text style={[type.buttonLabel, { color: colors.text }]}>{busy ? '로그인 중…' : 'Google로 계속하기'}</Text>
         </Pressable>
       </View>
+      {/* 계정 삭제를 요청한 직후에는 로그아웃된 이 화면에서 접수 안내를 보여 준다 (S12 계정 삭제 요청 접수) */}
+      <BottomSheet visible={accountNotice === 'deletion-requested'} onClose={() => {}} bottom={24}>
+        <SheetTitle title="삭제 요청을 받았어요" />
+        <Text style={{ fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: colors.textSub }}>계정과 함께 저장된 기록의 삭제를 진행해요.</Text>
+        <Button label="확인" onPress={() => setAccountNotice(null)} />
+      </BottomSheet>
     </SafeAreaView>
   );
 }

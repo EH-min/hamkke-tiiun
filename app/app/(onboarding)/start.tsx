@@ -4,12 +4,14 @@ import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'reac
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
+import { DeleteAccountSheet } from '@/components/DeleteAccountSheet';
 import { KitCard } from '@/components/KitCard';
 import { MonthCalendar } from '@/components/MonthCalendar';
 import { TextField } from '@/components/TextField';
 import { colors, fonts } from '@/config/theme';
 import { ApiError, startCultivation } from '@/services/api';
 import { signOut } from '@/services/auth';
+import { useAuth } from '@/hooks/useAuth';
 import { useRefreshUser } from '@/hooks/useUser';
 import { formatDate, parseDate, todayKst, toDateString } from '@/services/kst';
 import { KITS } from '@/services/kits';
@@ -51,6 +53,8 @@ export default function StartScreen() {
   const [draftDate, setDraftDate] = useState(today);
   const [ymd, setYmd] = useState({ y: '', m: '', d: '' });
   const refreshUser = useRefreshUser();
+  const { user } = useAuth();
+  const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false);
   const locked = saving; // 요청을 보낸 뒤에는 화면의 선택과 서버에 저장되는 값이 달라지지 않게 잠근다
   const [error, setError] = useState<{ message: string; needsLogin: boolean } | null>(null);
@@ -229,7 +233,16 @@ export default function StartScreen() {
           </View>
           {kit?.plant_type === 'leafy' && <Text style={styles.helper}>엽채류는 약 4주 뒤 수확해요.</Text>}
         </View>
+
+        {/* 첫 재배를 시작하기 전에는 마이 탭에 들어갈 수 없어서, 여기서도 계정과 데이터를 삭제할 수 있게 한다.
+            TODO(docs): 이 링크는 시안에 없다. 위치와 문구는 기획 확인이 필요하다. */}
+        {!router.canGoBack() && (
+          <Pressable onPress={() => setDeleting(true)} disabled={locked} accessibilityRole="button" style={styles.textButton}>
+            <Text style={styles.deleteLabel}>계정과 데이터 삭제</Text>
+          </Pressable>
+        )}
       </ScrollView>
+      <DeleteAccountSheet visible={deleting} uid={user?.uid} onClose={() => setDeleting(false)} />
 
       <View style={styles.footer}>
         {created && waitingSync && (
@@ -277,6 +290,7 @@ const styles = StyleSheet.create({
   dateText: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22, color: colors.text },
   chevron: { fontFamily: fonts.semibold, fontSize: 22, lineHeight: 32, color: colors.green800 },
   textButton: { height: 48, alignItems: 'center', justifyContent: 'center' },
+  deleteLabel: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.tomatoText },
   textButtonLabel: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22, color: colors.green800 },
   ymd: { flexDirection: 'row', gap: 12 },
   footer: { paddingHorizontal: 24, paddingTop: 10, paddingBottom: 10, gap: 14 },

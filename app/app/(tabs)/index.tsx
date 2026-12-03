@@ -15,7 +15,6 @@ import { usePhotoUrls } from '@/hooks/usePhotoUrls';
 import { useRecentRecords } from '@/hooks/useRecentRecords';
 import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
-import { signOut } from '@/services/auth';
 import { displayStep, plantedDay, stepGuide, stepHeadline, stepIcon, stepNumber, stepTitle } from '@/services/cultivation';
 import { kitImage } from '@/services/kits';
 import { formatMonthDay } from '@/services/kst';
@@ -46,11 +45,6 @@ export default function HomeScreen() {
         ) : activeId && !loading ? (
           <Text style={styles.empty}>재배 정보를 불러오지 못했어요. 잠시 후 다시 열어 주세요.</Text>
         ) : null}
-
-        {/* TODO(docs): 로그아웃은 S12 마이로 옮기고 이 링크는 지운다. 마이가 생기기 전까지 세션을 끝낼 방법으로 모든 빌드에 둔다. */}
-        <Pressable onPress={() => signOut()} accessibilityRole="button" accessibilityLabel="로그아웃">
-          <Text style={styles.devLink}>로그아웃</Text>
-        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -182,7 +176,6 @@ const styles = StyleSheet.create({
   // 아래 40은 촬영 버튼이 하단 바 위로 겹치는 자리(30)와 여백이다.
   content: { paddingTop: 16, paddingHorizontal: 24, paddingBottom: 40, gap: 15 },
   empty: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
-  devLink: { fontFamily: fonts.regular, fontSize: 12, color: colors.textSub, paddingVertical: 12, textAlign: 'center' },
 
   draft: { height: 49, borderRadius: 8, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 8, gap: 11 },
   draftBar: { width: 3, height: 28, borderRadius: 1.5, backgroundColor: colors.green800 },
