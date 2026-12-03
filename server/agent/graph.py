@@ -506,6 +506,20 @@ def check_draft(state: AgentState) -> dict:
     valid = 3 <= len(lines) <= 4 and not unsupported
     if valid:
         return {"draft_valid": True, "draft_text": "\n".join(lines)}
+    failure_reasons = []
+    if len(lines) < 3:
+        failure_reasons.append("too_few_lines")
+    elif len(lines) > 4:
+        failure_reasons.append("too_many_lines")
+    if unsupported:
+        failure_reasons.append("unsupported_activity")
+    logger.info(
+        "Draft validation rejected: attempt=%d line_count=%d reasons=%s unsupported_activities=%s",
+        state.get("draft_attempt", 0),
+        len(lines),
+        failure_reasons,
+        unsupported,
+    )
     if state.get("draft_attempt", 0) < 3:
         reason = "3~4줄로 다시 쓰고, 사진에 보이거나 분석된 활동만 포함하세요."
         if unsupported:
