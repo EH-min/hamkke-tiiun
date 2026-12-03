@@ -20,7 +20,7 @@ import { formatMonthDay } from '@/services/kst';
 import type { CultivationDoc } from '@/types/cultivation';
 
 // S4 홈 (02-ux.md). 재배 카드와 오늘의 가이드는 재배 문서에서 만든다.
-// TODO(docs): 이동 대상 화면(S5 로드맵, S13 그때와 지금, S6 촬영, S7 초안, S9 기록 상세, S10 재배 완료, S11 앨범)이 생기면 onPress를 연결한다.
+// TODO(docs): 이동 대상 화면(S5 로드맵, S13 그때와 지금, S7 초안, S9 기록 상세, S10 재배 완료, S11 앨범)이 생기면 onPress를 연결한다.
 // TODO(docs): 가이드가 "조금 더 기다려 봐요"로 바뀌는 기준(예상 시기)은 템플릿에 날짜가 없어 아직 적용하지 않는다.
 // TODO(docs): 백엔드 PR #5(가족 활동 추천)와 가이드의 관계가 정해지면 가이드 출처를 바꾼다. 지금은 템플릿 schedule의 guides/questions다.
 // TODO(docs): 새 시안의 "첫 일기를 남겼어요"(씨앗 심은 날 첫 기록 뒤)와 "새 재배" 홈 상태는 기록 API·문서가 정해지면 만든다.
@@ -56,6 +56,7 @@ export default function HomeScreen() {
 }
 
 function ActiveHome({ cultivation, who }: { cultivation: CultivationDoc; who: string }) {
+  const router = useRouter();
   const today = useToday();
   const step = displayStep(cultivation, today);
   const guide = stepGuide(cultivation, step);
@@ -84,7 +85,7 @@ function ActiveHome({ cultivation, who }: { cultivation: CultivationDoc; who: st
           question={guide.question}
           // 일반 빌드는 기록 구독 전이라 records가 항상 비어 있다. 실제 기록이 연결되기 전까지는 "지금 찍기"로 통일한다.
           buttonLabel={__DEV__ && records.length === 0 ? '첫 사진 찍기' : '지금 찍기'}
-          onCapture={todo}
+          onCapture={() => router.push('/capture')}
         />
       )}
 

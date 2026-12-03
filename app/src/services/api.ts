@@ -1,3 +1,4 @@
+import type { CreateRecordRequest, CreateRecordResponse } from '@/types/api';
 import { getFirebaseAuth } from './firebase';
 
 // 04-api.md: 모든 공개 API 요청에 `Authorization: Bearer <Firebase ID 토큰>`, 오류 본문은 { error: { code, message } }.
@@ -59,4 +60,9 @@ async function request<T>(method: 'POST', path: string, body: unknown): Promise<
 /** S3 재배 시작. 진행 중인 재배가 있으면 409 ACTIVE_EXISTS, 등록되지 않은 키트면 422 INVALID_KIT. */
 export function startCultivation(input: { kit_id: string; planted_at: string }): Promise<{ cultivation_id: string }> {
   return request('POST', '/cultivations', input);
+}
+
+/** S6 [올리기] 사진 업로드가 끝난 뒤. 같은 record_id로 다시 보내도 서버가 중복을 막는다 (04-api.md). */
+export function createRecord(input: CreateRecordRequest): Promise<CreateRecordResponse> {
+  return request('POST', '/records', input);
 }

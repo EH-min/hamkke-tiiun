@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, getReactNativePersistence, initializeAuth, type Auth } from 'firebase/auth';
 import { getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
 // 06-app.md: Firebase JS SDK. Auth 세션은 AsyncStorage에 저장해 앱을 껐다 켜도 유지한다.
 // 값은 app/.env.example의 EXPO_PUBLIC_* 이름 그대로 쓴다 (비밀 값 아님, 코드에 직접 넣지 않는다).
@@ -61,4 +62,14 @@ export function getFirebaseDb(): Firestore | null {
     cachedDb = getFirestore(app);
   }
   return cachedDb;
+}
+
+/** 설정이 없으면 null. 사진 업로드(S6)에 쓴다. */
+export function getFirebaseStorage(): FirebaseStorage | null {
+  if (!isFirebaseConfigured) return null;
+  const storage = getStorage(getFirebaseApp());
+  // SDK 기본 재시도 시간은 10분이라 연결이 끊기면 업로드 화면에 오래 갇힌다. 사진 한 번의 시도를 30초로 제한한다 (06-app.md 재시도는 앱이 따로 한다).
+  storage.maxUploadRetryTime = 30_000;
+  storage.maxOperationRetryTime = 30_000;
+  return storage;
 }
