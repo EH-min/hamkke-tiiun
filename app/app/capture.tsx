@@ -1,7 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
@@ -11,7 +11,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { useUser } from '@/hooks/useUser';
 import { formatMonthDay, todayKst } from '@/services/kst';
 import { cancelUpload, newRecordId, newUploadControl, postRecord, uploadPhotos, type LocalPhoto, type UploadControl } from '@/services/upload';
-import type { UploadedPhoto } from '@/types/api';
+import { ApiError } from '@/services/api';
+import type { CreateRecordRequest, UploadedPhoto } from '@/types/api';
 
 // S6 촬영 (02-ux.md, 06-app.md): 촬영·갤러리로 1~5장 담기 → 담은 사진 확인 → 올리기 → POST /records.
 // TODO(docs): 업로드가 끝나면 S7(/record/{rid})로 가야 한다. S7을 만들면 router.back() 대신 replace로 바꾼다.
@@ -20,6 +21,7 @@ import type { UploadedPhoto } from '@/types/api';
 const MAX = 5;
 type Step = 'camera' | 'confirm' | 'upload';
 type Phase = 'uploading' | 'partial' | 'failed';
+type Session = { rid: string; key: string; uploaded: Map<string, UploadedPhoto>; post?: CreateRecordRequest };
 
 export default function CaptureScreen() {
   const router = useRouter();
@@ -36,20 +38,23 @@ export default function CaptureScreen() {
   const [done, setDone] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const [postFailed, setPostFailed] = useState(false);
-  // 등록(POST)을 한 번 시도한 뒤 응답이 끊겨도 같은 사진이면 같은 record_id로 다시 보낸다. 서버가 중복을 막는다 (04-api.md).
-  const session = useRef<{ rid: string; key: string } | null>(null);
-  const uploaded = useRef(new Map<string, UploadedPhoto>());
+  // 같은 사진 묶음의 업로드 상태. 업로드 결과(uploaded)와 등록 요청(post)이 이 세션에만 속해서, 취소된 이전 업로드가 늦게 끝나도 새 세션에 섞이지 않는다.
+  // post는 등록(POST /records)을 처음 시도할 때 기록 ID·날짜·사진 목록을 고정한 것이다. 응답이 끊겨도 같은 요청으로만 다시 보낸다 (서버가 같은 ID는 새로 만들지 않는다, 04-api.md).
+  const session = useRef<Session | null>(null);
   const control = useRef<UploadControl | null>(null);
+  const [registering, setRegistering] = useState(false);
 
   const hasCultivation = !!profile?.active_cultivation_id;
   const uploading = step === 'upload' && phase === 'uploading';
-  // 올리는 중에 뒤로 가기·닫기를 누르면 업로드를 멈추고 확인 화면으로 돌아간다. 그 밖에는 한 단계씩 돌아간다.
-  const stop = () => {
+  // 사진을 올리는 중에 뒤로 가기·닫기를 누르면 전송을 멈추고 확인 화면으로 돌아간다. 등록 요청을 보내는 중에는 결과가 나올 때까지 막는다.
+  const stop = useCallback(() => {
+    if (registering) return;
     if (control.current) cancelUpload(control.current);
     setStep('confirm');
-  };
+  }, [registering]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (registering) return true;
       if (uploading) stop();
       else if (step === 'upload') setStep('confirm');
       else if (step === 'confirm') setStep('camera');
@@ -57,7 +62,7 @@ export default function CaptureScreen() {
       return true;
     });
     return () => sub.remove();
-  }, [step, uploading]);
+  }, [step, uploading, registering, stop]);
   // 화면을 나가면 남은 업로드도 멈춘다
   useEffect(
     () => () => {
@@ -74,40 +79,46 @@ export default function CaptureScreen() {
     if (next.length === 0) setStep('camera');
   };
 
-  async function send(c: UploadControl) {
-    const items = photos.filter((p) => uploaded.current.has(p.id)).map((p) => uploaded.current.get(p.id)!);
+  // 등록 요청은 처음 만든 내용을 그대로 다시 보낸다 (사진을 더 올렸더라도 서버에 이미 기록이 있을 수 있어서 내용이 달라지면 안 된다).
+  async function send(c: UploadControl, ses: Session) {
+    ses.post ??= { record_id: ses.rid, record_date: date, photos: photos.filter((p) => ses.uploaded.has(p.id)).map((p) => ses.uploaded.get(p.id)!) };
     setPhase('uploading');
+    setRegistering(true);
     try {
-      await postRecord({ record_id: session.current!.rid, record_date: date, photos: items });
+      await postRecord(ses.post);
       if (!c.cancelled) router.back(); // TODO(docs): S7로 이동
-    } catch {
+    } catch (e) {
+      // 서버가 거절(4xx)한 요청은 기록이 만들어지지 않았으므로 고정을 풀어 사진을 고쳐서 다시 올릴 수 있게 한다.
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) ses.post = undefined;
       if (c.cancelled) return;
       setPostFailed(true);
       setPhase('failed');
+    } finally {
+      setRegistering(false);
     }
   }
 
-  async function upload(again: boolean) {
+  async function upload() {
     if (!user || !hasCultivation) return;
     // 사진 묶음이 그대로면 이어서(같은 record_id, 이미 올라간 사진은 건너뜀), 바뀌었으면 새 기록으로 시작한다.
     const key = photos.map((p) => p.id).join(',');
-    if (session.current?.key !== key) {
-      session.current = { rid: newRecordId(user.uid), key };
-      uploaded.current = new Map();
-    }
+    if (session.current?.key !== key) session.current = { rid: newRecordId(user.uid), key, uploaded: new Map() };
+    const ses = session.current;
     const c = newUploadControl();
     control.current = c;
     setStep('upload');
     setPhase('uploading');
-    setRetrying(again || uploaded.current.size > 0);
+    setRetrying(ses.uploaded.size > 0 || !!ses.post);
     setPostFailed(false);
-    setDone(uploaded.current.size);
-    const got = await uploadPhotos(user.uid, session.current.rid, photos.filter((p) => !uploaded.current.has(p.id)), () => setDone((d) => d + 1), c);
-    got.forEach((v, k) => uploaded.current.set(k, v));
-    if (c.cancelled) return;
-    if (uploaded.current.size === 0) setPhase('failed');
-    else if (uploaded.current.size < photos.length) setPhase('partial');
-    else await send(c);
+    setDone(ses.post ? ses.post.photos.length : ses.uploaded.size);
+    // 이미 등록을 시도한 묶음이면 사진은 더 올리지 않고 같은 요청만 다시 보낸다.
+    if (ses.post) return send(c, ses);
+    const got = await uploadPhotos(user.uid, ses.rid, photos.filter((p) => !ses.uploaded.has(p.id)), () => !c.cancelled && setDone((d) => d + 1), c);
+    if (c.cancelled || session.current !== ses) return; // 취소되었거나 사진 묶음이 바뀐 뒤에 끝난 결과는 버린다
+    got.forEach((v, k) => ses.uploaded.set(k, v));
+    if (ses.uploaded.size === 0) setPhase('failed');
+    else if (ses.uploaded.size < photos.length) setPhase('partial');
+    else await send(c, ses);
   }
 
   // 수확 후처럼 진행 중인 재배가 없으면 POST /records가 409로 거절되어 사진만 남는다. 촬영 전에 막는다.
@@ -139,7 +150,7 @@ export default function CaptureScreen() {
         onBack={() => setStep('camera')}
         onRemove={remove}
         onMore={() => setStep('camera')}
-        onUpload={() => upload(false)}
+        onUpload={() => upload()}
       />
     );
   }
@@ -158,7 +169,7 @@ export default function CaptureScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <Header title="사진 업로드" left={uploading ? 'close' : 'back'} onLeft={stop} />
+      <Header title="사진 업로드" left={registering ? 'close-off' : uploading ? 'close' : 'back'} onLeft={stop} />
       <View style={[styles.body, { gap: 18, paddingVertical: 14 }]}>
         <View style={styles.summary}>
           <View style={styles.chip}>
@@ -188,20 +199,26 @@ export default function CaptureScreen() {
         {phase === 'uploading' && <Button label="" loading loadingLabel={`사진 올리는 중 ${done}/${total}`} />}
         {phase === 'partial' && (
           <>
-            <Button label="이대로 진행" onPress={() => control.current && send(control.current)} />
-            <Button label="다시 시도" variant="secondary" onPress={() => upload(true)} />
+            <Button label="이대로 진행" onPress={() => control.current && session.current && send(control.current, session.current)} />
+            <Button label="다시 시도" variant="secondary" onPress={() => upload()} />
           </>
         )}
-        {phase === 'failed' && <Button label="다시 시도" onPress={() => (postFailed ? control.current && send(control.current) : upload(uploaded.current.size > 0))} />}
+        {phase === 'failed' && <Button label="다시 시도" onPress={() => (postFailed ? control.current && session.current && send(control.current, session.current) : upload())} />}
       </View>
     </SafeAreaView>
   );
 }
 
-function Header({ title, left, onLeft }: { title: string; left: 'back' | 'close'; onLeft: () => void }) {
+function Header({ title, left, onLeft }: { title: string; left: 'back' | 'close' | 'close-off'; onLeft: () => void }) {
   return (
     <View style={styles.header}>
-      <Pressable onPress={onLeft} accessibilityRole="button" accessibilityLabel={left === 'back' ? '뒤로 가기' : '닫기'} style={styles.headerButton}>
+      <Pressable
+        onPress={onLeft}
+        disabled={left === 'close-off'}
+        accessibilityRole="button"
+        accessibilityLabel={left === 'back' ? '뒤로 가기' : '닫기'}
+        style={[styles.headerButton, left === 'close-off' && { opacity: 0.35 }]}
+      >
         <Icon name={left === 'back' ? 'back' : 'close'} />
       </Pressable>
       <Text style={styles.headerTitle} accessibilityRole="header">
