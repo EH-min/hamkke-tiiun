@@ -45,7 +45,7 @@ export default function ThenNowScreen() {
   const activeId = profile?.active_cultivation_id;
   const { loading: pastLoading, past } = usePastCultivations(user?.uid, !activeId);
   const cid = cidParam ?? activeId ?? past[0]?.id;
-  const { loading: cultivationLoading, cultivation } = useCultivation(user?.uid, cid);
+  const { loading: cultivationLoading, cultivation, failed: cultivationFailed, reload: reloadCultivation } = useCultivation(user?.uid, cid);
   const { records, failed, reload } = useSavedRecordsState(user?.uid, cid);
   const [broken, setBroken] = useState<Record<string, true>>({});
   const today = useToday();
@@ -67,11 +67,18 @@ export default function ThenNowScreen() {
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const home = () => router.replace('/');
 
-  if (failed) {
+  // 읽기에 실패한 것은 없는 것과 다르다: 다시 불러올 수 있게 한다
+  if (failed || cultivationFailed) {
     return (
       <Frame onBack={back}>
-        <Text style={styles.sub}>기록을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 불러와 주세요.</Text>
-        <Button label="다시 불러오기" onPress={reload} />
+        <Text style={styles.sub}>{failed ? '기록을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 불러와 주세요.' : '재배 정보를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 불러와 주세요.'}</Text>
+        <Button
+          label="다시 불러오기"
+          onPress={() => {
+            if (failed) reload();
+            if (cultivationFailed) reloadCultivation();
+          }}
+        />
       </Frame>
     );
   }
@@ -115,6 +122,8 @@ export default function ThenNowScreen() {
             <Text style={[styles.tileText, { color: colors.textSub, fontFamily: fonts.medium }]}>다음 기록</Text>
           </View>
         </View>
+        {/* 시안(사진 없음)에는 스티커가 없지만, 씨앗을 심은 단계는 사진 없이도 모은 것이라 보여 준다 (02-ux.md S13) */}
+        {stickers}
         <View style={{ flex: 1, minHeight: 24 }} />
         {/* 촬영 화면은 진행 중인 재배에만 기록을 더한다. 지난 재배를 보고 있을 때는 이 버튼을 두지 않는다. */}
         {cid === activeId && <Button label="첫 사진 찍기" onPress={() => router.push('/capture')} />}
