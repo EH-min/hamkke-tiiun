@@ -1,4 +1,12 @@
+import type { GrowthStage, RoadmapStep } from '@/types/enums';
 import type { Photo, RecordDoc } from '@/types/record';
+
+// 03-data-model.md: GrowthStage → RoadmapStep. 서버의 단계 달성일 계산(services/stages.py)과 같은 규칙이다.
+const STAGE_TO_STEP: Record<GrowthStage, RoadmapStep> = { no_sprout: 'wait', sprout: 'sprout', leaf_growth: 'leaf', harvest_bloom: 'harvest' };
+
+/** 기록의 로드맵 단계. step이 없는 기존 기록은 stage로 대신하고, 자유 기록은 단계가 없다. */
+export const recordStep = (r: RecordDoc): RoadmapStep | undefined => (r.kind === 'free' ? undefined : (r.step ?? (r.stage ? STAGE_TO_STEP[r.stage] : undefined)));
+
 
 /** 대표 사진 = usable 사진만 남긴 배열의 cover_index번째 (04-api.md). 없으면 undefined */
 export const coverPath = (r: RecordDoc): string | undefined => r.photos.filter((p) => p.usable !== false)[r.cover_index ?? 0]?.path;

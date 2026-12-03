@@ -23,7 +23,7 @@ import { coverPath } from '@/services/records';
 import type { CultivationDoc } from '@/types/cultivation';
 
 // S4 홈 (02-ux.md). 재배 카드와 오늘의 가이드는 재배 문서에서 만든다.
-// TODO(docs): 이동 대상 화면(S5 로드맵, S13 그때와 지금, S10 재배 완료, S11 앨범)이 생기면 onPress를 연결한다.
+// TODO(docs): 이동 대상 화면(S13 그때와 지금, S10 재배 완료, S11 앨범)이 생기면 onPress를 연결한다.
 // TODO(docs): 가이드가 "조금 더 기다려 봐요"로 바뀌는 기준(예상 시기)은 템플릿에 날짜가 없어 아직 적용하지 않는다.
 // TODO(docs): 백엔드 PR #5(가족 활동 추천)와 가이드의 관계가 정해지면 가이드 출처를 바꾼다. 지금은 템플릿 schedule의 guides/questions다.
 // TODO(docs): 초안 외 상태(분석 중·다시 찍기·실패)의 홈 줄 문구는 시안에 없어 "작성 중인 기록"으로 임시로 둔다.
@@ -107,7 +107,7 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
         subtitle={`${formatMonthDay(cultivation.planted_at)}에 심음 · ${plantedDay(cultivation, today)}일째`}
         progress={stepNumber(step)}
         stepName={title}
-        onRoadmap={todo}
+        onRoadmap={() => router.push('/roadmap')}
         onCompare={todo}
       />
 
