@@ -77,5 +77,8 @@ export const retryRecord = (rid: string, expected_run: number, photos?: Uploaded
 export const freeRecord = (rid: string, expected_run: number): Promise<unknown> => request('POST', `/records/${rid}/free`, { expected_run });
 export const redraftRecord = (rid: string, expected_run: number): Promise<unknown> => request('POST', `/records/${rid}/redraft`, { expected_run });
 
+/** S10 [수확하고 앨범 만들기] / [다시 만들기]. 서버가 재배를 끝내고 앨범 만들기를 등록한다 (04-api.md). 앨범이 이미 만들어지는 중이면 아무것도 하지 않는다. */
+export const completeCultivation = (cid: string): Promise<unknown> => request('POST', `/cultivations/${cid}/complete`, {});
+
 /** S9 [삭제]. 글과 사진이 함께 지워진다. 앨범이 만들어지는 중이면 서버가 그 작업을 무효로 한다 (04-api.md). */
 export const deleteRecord = (rid: string): Promise<unknown> => request('DELETE', `/records/${rid}`);

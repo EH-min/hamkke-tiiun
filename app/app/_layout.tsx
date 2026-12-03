@@ -2,7 +2,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { usePastCultivations } from '@/hooks/useCultivation';
 import { RefreshUserContext, useUser } from '@/hooks/useUser';
@@ -21,6 +21,7 @@ function RootStack() {
     [fonts.semibold]: require('../assets/fonts/Pretendard-SemiBold.otf'),
     [fonts.bold]: require('../assets/fonts/Pretendard-Bold.otf'),
   });
+  const [started, setStarted] = useState(false);
   const { loading: pastLoading, past } = usePastCultivations(
     user?.uid,
     !!profile?.consent_at && !!profile?.child_name && !profile?.active_cultivation_id,
@@ -33,7 +34,9 @@ function RootStack() {
   }, [ready]);
 
   // 저장된 로그인 세션, 동의 여부, 폰트를 확인하는 동안은 스플래시를 유지한다.
-  if (!ready) return null;
+  // 한 번 열린 뒤에는 닫지 않는다: 수확하면 진행 중 재배가 사라져 지난 재배를 다시 읽는데, 그 동안 화면(S10)이 내려가면 안 된다.
+  if (ready && !started) setStarted(true);
+  if (!ready && !started) return null;
 
   const consented = !!profile?.consent_at;
   const hasProfile = !!profile?.child_name;
@@ -43,14 +46,15 @@ function RootStack() {
   return (
     <RefreshUserContext.Provider value={refresh}>
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={!!user && consented && hasProfile && (hasCultivation || hasPast)}>
+        <Stack.Protected guard={!!user && consented && hasProfile && (hasCultivation || hasPast || pastLoading)}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="record/[id]" />
           <Stack.Screen name="record/detail/[id]" />
           <Stack.Screen name="roadmap" />
+          <Stack.Screen name="harvest" />
           <Stack.Screen name="capture" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', gestureEnabled: false }} />
         </Stack.Protected>
-        <Stack.Protected guard={!!user && consented && hasProfile && !hasCultivation}>
+        <Stack.Protected guard={!!user && consented && hasProfile && !hasCultivation && !pastLoading}>
           <Stack.Screen name="(onboarding)/start" />
         </Stack.Protected>
         <Stack.Protected guard={!!user && consented && !hasProfile}>
