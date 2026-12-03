@@ -43,26 +43,32 @@ export default function CaptureScreen() {
   const session = useRef<Session | null>(null);
   const control = useRef<UploadControl | null>(null);
   const [registering, setRegistering] = useState(false);
+  // 등록 요청을 한 번 보낸 뒤(서버에 기록이 이미 만들어졌을 수 있다)에는 사진을 고칠 수 없다. 같은 요청으로 다시 시도하거나 화면을 닫는 것만 가능하다.
+  const [pinned, setPinned] = useState(false);
 
   const hasCultivation = !!profile?.active_cultivation_id;
   const uploading = step === 'upload' && phase === 'uploading';
-  // 사진을 올리는 중에 뒤로 가기·닫기를 누르면 전송을 멈추고 확인 화면으로 돌아간다. 등록 요청을 보내는 중에는 결과가 나올 때까지 막는다.
+  // 사진을 올리는 중에 뒤로 가기·닫기를 누르면 전송을 멈추고 확인 화면으로 돌아간다. 등록 요청을 보내는 중에는 결과가 나올 때까지 막고,
+  // 이미 등록을 시도한 뒤에는 확인 화면(사진 편집)으로 돌아가지 못하게 화면을 닫는다.
   const stop = useCallback(() => {
     if (registering) return;
+    if (pinned) return router.back();
     if (control.current) cancelUpload(control.current);
     setStep('confirm');
-  }, [registering]);
+  }, [registering, pinned, router]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (registering) return true;
       if (uploading) stop();
-      else if (step === 'upload') setStep('confirm');
-      else if (step === 'confirm') setStep('camera');
+      else if (step === 'upload') {
+        if (pinned) return false; // 사진 편집으로 돌아가지 않고 화면을 나간다
+        setStep('confirm');
+      } else if (step === 'confirm') setStep('camera');
       else return false;
       return true;
     });
     return () => sub.remove();
-  }, [step, uploading, registering, stop]);
+  }, [step, uploading, registering, pinned, stop]);
   // 화면을 나가면 남은 업로드도 멈춘다
   useEffect(
     () => () => {
@@ -82,6 +88,7 @@ export default function CaptureScreen() {
   // 등록 요청은 처음 만든 내용을 그대로 다시 보낸다 (사진을 더 올렸더라도 서버에 이미 기록이 있을 수 있어서 내용이 달라지면 안 된다).
   async function send(c: UploadControl, ses: Session) {
     ses.post ??= { record_id: ses.rid, record_date: date, photos: photos.filter((p) => ses.uploaded.has(p.id)).map((p) => ses.uploaded.get(p.id)!) };
+    setPinned(true);
     setPhase('uploading');
     setRegistering(true);
     try {
@@ -89,7 +96,10 @@ export default function CaptureScreen() {
       if (!c.cancelled) router.back(); // TODO(docs): S7로 이동
     } catch (e) {
       // 서버가 거절(4xx)한 요청은 기록이 만들어지지 않았으므로 고정을 풀어 사진을 고쳐서 다시 올릴 수 있게 한다.
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500) ses.post = undefined;
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+        ses.post = undefined;
+        setPinned(false);
+      }
       if (c.cancelled) return;
       setPostFailed(true);
       setPhase('failed');
@@ -169,7 +179,7 @@ export default function CaptureScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <Header title="사진 업로드" left={registering ? 'close-off' : uploading ? 'close' : 'back'} onLeft={stop} />
+      <Header title="사진 업로드" left={registering ? 'close-off' : uploading || pinned ? 'close' : 'back'} onLeft={stop} />
       <View style={[styles.body, { gap: 18, paddingVertical: 14 }]}>
         <View style={styles.summary}>
           <View style={styles.chip}>
