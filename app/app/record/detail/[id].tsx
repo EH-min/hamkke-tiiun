@@ -187,6 +187,7 @@ function Editor({ rid, record, who, stepName, albumDone, onClose }: { rid: strin
   const [text, setText] = useState(record.final_text ?? '');
   const [focused, setFocused] = useState(false);
   const [cover, setCover] = useState(record.cover_index ?? 0);
+  const [startStep] = useState(record.step); // 편집을 연 시점의 단계. record는 실시간으로 바뀌므로 비교 기준으로 쓰지 않는다
   const [step, setStep] = useState<RoadmapStep | undefined>(record.step);
   const [sheet, setSheet] = useState(false);
   const urls = usePhotoUrls(usable.map((p) => p.path));
@@ -203,8 +204,8 @@ function Editor({ rid, record, who, stepName, albumDone, onClose }: { rid: strin
     return () => sub.remove();
   });
 
-  // 편집을 시작할 때의 단계와 다를 때만 step을 보낸다. 서버는 step이 오면 stage_source를 parent로 바꾼다.
-  const save = () => run(() => saveRecord(rid, { final_text: text.trim(), cover_index: cover, ...(step && step !== record.step && !free ? { step } : {}) }), onClose);
+  // 편집을 시작할 때의 단계와 다를 때만 step을 보낸다. 서버는 step이 오면 stage_source를 parent로 바꾸고, 다른 기기에서 바꾼 단계를 덮어쓰지 않게 한다.
+  const save = () => run(() => saveRecord(rid, { final_text: text.trim(), cover_index: cover, ...(step && step !== startStep && !free ? { step } : {}) }), onClose);
 
   return (
     <>
