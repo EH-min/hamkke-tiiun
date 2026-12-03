@@ -92,14 +92,19 @@ def _delete_firestore_tree(uid: str) -> None:
         terminal_errors.append(str(error.code))
         return False
 
+    user_ref = client.collection("users").document(uid)
     bulk_writer.on_write_error(record_write_error)
     client.recursive_delete(
-        client.collection("users").document(uid),
+        user_ref,
         bulk_writer=bulk_writer,
         chunk_size=400,
     )
     if terminal_errors:
         raise RuntimeError("Firestore account deletion had terminal write failures")
+    if user_ref.get().exists or any(
+        any(subcol.limit(1).stream()) for subcol in user_ref.collections()
+    ):
+        raise RuntimeError("Firestore account deletion left remaining documents")
 
 
 def finalize_account_deletion(uid: str, deletion_id: str) -> datetime | None:

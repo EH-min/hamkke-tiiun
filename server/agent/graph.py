@@ -10,7 +10,6 @@ from google.cloud import vision
 from langgraph.graph import END, StateGraph
 
 from app.firestore import get_firestore_client
-from app.models import GrowthStage
 from app.services.account_deletion import account_deletion_pending
 from app.services.firestore import write_if_current
 from app.services.storage import get_storage_bucket, object_generation

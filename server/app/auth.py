@@ -25,7 +25,7 @@ def require_user(
     app = get_firebase_app()
     try:
         decoded = auth.verify_id_token(credentials.credentials, app=app, check_revoked=True)
-    except (ValueError, auth.InvalidIdTokenError, auth.UserDisabledError):
+    except (ValueError, auth.InvalidIdTokenError, auth.UserDisabledError, auth.UserNotFoundError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "INVALID_TOKEN", "message": "Firebase ID token is invalid or expired."},
