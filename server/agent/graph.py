@@ -303,6 +303,15 @@ def check_quality(state: AgentState) -> dict:
                 comparison_photo = None
         else:
             comparison_photo = None
+    if not write_if_current(
+        state["uid"],
+        state["record_id"],
+        state["run"],
+        state["record_instance_id"],
+        state["mode"],
+        {"photos": assessed},
+    ):
+        return {"active": False}
     return {
         "photos": assessed,
         "image_bytes": images,
@@ -487,15 +496,32 @@ def write_draft(state: AgentState) -> dict:
     return {"draft_candidate": candidate, "draft_attempt": attempt}
 
 
+MAX_DRAFT_CHARS = 1200
+
+
 def check_draft(state: AgentState) -> dict:
     candidate = state.get("draft_candidate", "")
+    user = state.get("user", {})
+    child_name = user.get("child_name", "")
+    call_name = user.get("call_name", "")
+    rendered = restore_child_name(
+        mask_child_name(candidate, call_name, child_name), call_name
+    )
+    feedback = None
     if not candidate.strip():
+        feedback = "초안이 비어 있습니다. 사진 분석과 보호자 메모에 근거해 내용을 다시 작성하세요."
+    elif len(rendered) > MAX_DRAFT_CHARS:
+        feedback = f"초안이 너무 깁니다. 호칭 치환과 줄바꿈을 포함해 {MAX_DRAFT_CHARS}자 이내의 짧은 3~4줄로 다시 작성하세요."
+    if feedback is not None:
         if state.get("draft_attempt", 0) < 3:
             return {
                 "draft_valid": False,
-                "draft_feedback": "초안이 비어 있습니다. 사진 분석과 보호자 메모에 근거해 내용을 다시 작성하세요.",
+                "draft_feedback": feedback,
             }
-        raise ValueError("Gemini returned an empty diary draft after retries.")
+        return {
+            "draft_valid": False,
+            "error_code": "AI_ERROR",
+        }
     return {
         "draft_valid": True,
         "draft_text": candidate,
@@ -617,6 +643,25 @@ def save_result(state: AgentState) -> dict:
     return {"active": saved}
 
 
+def save_failed(state: AgentState) -> dict:
+    photos = [
+        {key: value for key, value in photo.items() if key != "image_bytes"}
+        for photo in state.get("photos", [])
+    ]
+    updates: dict[str, Any] = {
+        "status": "failed",
+        "progress": firestore.DELETE_FIELD,
+        "error": state.get("error_code", "AI_ERROR"),
+    }
+    if photos:
+        updates["photos"] = photos
+    saved = write_if_current(
+        state["uid"], state["record_id"], state["run"],
+        state["record_instance_id"], state["mode"], updates,
+    )
+    return {"active": saved}
+
+
 def request_retake(state: AgentState) -> dict:
     photos = state.get("photos", [])
     reason = state.get("retake_reason")
@@ -679,6 +724,8 @@ def _after_stage(state: AgentState) -> str:
 
 
 def _after_check(state: AgentState) -> str:
+    if state.get("error_code"):
+        return "fail"
     return "draft" if not state.get("draft_valid") else "cover"
 
 
@@ -692,6 +739,7 @@ _builder.add_node("write_draft", write_draft)
 _builder.add_node("check_draft", check_draft)
 _builder.add_node("select_cover", select_cover)
 _builder.add_node("save_result", save_result)
+_builder.add_node("save_failed", save_failed)
 _builder.add_node("request_retake", request_retake)
 _builder.set_entry_point("load_context")
 _builder.add_conditional_edges("load_context", _after_load, {"end": END, "quality": "check_quality", "draft": "write_draft"})
@@ -700,9 +748,10 @@ _builder.add_conditional_edges("understand_photos", _after_understand, {"end": E
 _builder.add_conditional_edges("stage_gate", _after_stage, {"match": "match_roadmap", "draft": "write_draft"})
 _builder.add_edge("match_roadmap", "write_draft")
 _builder.add_edge("write_draft", "check_draft")
-_builder.add_conditional_edges("check_draft", _after_check, {"draft": "write_draft", "cover": "select_cover"})
+_builder.add_conditional_edges("check_draft", _after_check, {"draft": "write_draft", "cover": "select_cover", "fail": "save_failed"})
 _builder.add_edge("select_cover", "save_result")
 _builder.add_edge("save_result", END)
+_builder.add_edge("save_failed", END)
 _builder.add_edge("request_retake", END)
 
 diary_graph = _builder.compile()
