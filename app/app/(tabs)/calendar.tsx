@@ -11,10 +11,11 @@ import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useCultivation, usePastCultivations } from '@/hooks/useCultivation';
 import { useMonthRecords, type MonthRecord } from '@/hooks/useMonthRecords';
+import { hasPendingCleanup } from '@/hooks/useOpenRecord';
 import { usePhotoUrls } from '@/hooks/usePhotoUrls';
 import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
-import { circledStep, stepTitle } from '@/services/cultivation';
+import { circledStep, STEP_ORDER, stepTitle } from '@/services/cultivation';
 import { formatDateDay, parseDate, toDateString } from '@/services/kst';
 import { thumbPath } from '@/services/records';
 
@@ -27,7 +28,8 @@ const clamp = (date: string, from: string, to: string) => (date < from ? from : 
 
 export default function CalendarScreen() {
   const router = useRouter();
-  const { date: dateParam } = useLocalSearchParams<{ date?: string }>();
+  // at은 저장하고 돌아올 때마다 바뀌는 값이다. 날짜가 같아도 다시 그 날짜를 고르게 한다.
+  const { date: dateParam, at } = useLocalSearchParams<{ date?: string; at?: string }>();
   const { user } = useAuth();
   const { user: profile } = useUser(user?.uid);
   const activeId = profile?.active_cultivation_id;
@@ -44,16 +46,22 @@ export default function CalendarScreen() {
     return { year, month };
   });
   // 다른 화면(S7 저장 뒤 등)에서 날짜를 넘겨 열면 그날로 이동한다
-  const [appliedParam, setAppliedParam] = useState(dateParam);
-  if (dateParam && dateParam !== appliedParam) {
+  const paramKey = dateParam ? `${dateParam}|${at ?? ''}` : '';
+  const [appliedParam, setAppliedParam] = useState(paramKey);
+  if (dateParam && paramKey !== appliedParam) {
     const { year, month } = parseDate(dateParam);
-    setAppliedParam(dateParam);
+    setAppliedParam(paramKey);
     setSelected(dateParam);
     setView({ year, month });
   }
 
   const sel = clamp(selected, from, to);
-  const result = useMonthRecords(user?.uid, cid, view.year, view.month);
+  // 재배 정보가 늦게 오거나 범위가 바뀌어도 보이는 달은 항상 심은 달~마지막 달 안에 둔다
+  const fromYM = parseDate(from);
+  const toYM = parseDate(to);
+  const shownIndex = Math.min(toYM.year * 12 + toYM.month - 1, Math.max(fromYM.year * 12 + fromYM.month - 1, view.year * 12 + view.month - 1));
+  const shown = { year: Math.floor(shownIndex / 12), month: (shownIndex % 12) + 1 };
+  const result = useMonthRecords(user?.uid, cid, shown.year, shown.month);
   const records = Array.isArray(result) ? result : [];
   const byDate = new Map<string, MonthRecord[]>();
   for (const r of records) byDate.set(r.data.record_date, [...(byDate.get(r.data.record_date) ?? []), r]);
@@ -65,35 +73,41 @@ export default function CalendarScreen() {
 
   // 단계 달성일 → ①~⑤ (기록과 같은 날 숫자 옆)
   const achieved: Record<string, string> = {};
-  for (const [step, date] of Object.entries(cultivation?.step_done_at ?? {})) if (date) achieved[date] = circledStep(step as Parameters<typeof circledStep>[0]);
+  for (const step of STEP_ORDER) {
+    const date = cultivation?.step_done_at?.[step];
+    if (date) achieved[date] = circledStep(step); // 같은 날 여러 단계면 더 뒤 단계가 남는다
+  }
 
   const marks: Record<string, DayMark> = {};
   for (const [date, list] of byDate) {
-    const shown = list.some((r) => r.data.status === 'saved' || r.data.status === 'draft');
     marks[date] = {
-      count: shown ? list.length : 0,
+      count: list.length,
+      shown: list.some((r) => r.data.status === 'saved' || r.data.status === 'draft'),
       thumb: image(thumbOf(list)),
-      badge: list.some((r) => r.data.kind === 'free') ? '✿' : achieved[date],
+      badge: `${achieved[date] ?? ''}${list.some((r) => r.data.kind === 'free') ? '✿' : ''}` || undefined,
       note: list.some((r) => r.data.status === 'needs_retake') ? { text: '재촬영', tone: 'sun' } : list.some((r) => r.data.status === 'analyzing') ? { text: '분석 중', tone: 'sub' } : undefined,
     };
   }
-  for (const [date, badge] of Object.entries(achieved)) if (!marks[date]) marks[date] = { count: 0, badge };
+  for (const [date, badge] of Object.entries(achieved)) if (!marks[date]) marks[date] = { count: 0, shown: false, badge };
 
   const moveMonth = (delta: number) => {
-    const index = view.year * 12 + (view.month - 1) + delta;
+    const index = shownIndex + delta;
     const next = { year: Math.floor(index / 12), month: (index % 12) + 1 };
     setView(next);
     setSelected(clamp(next.year === parseDate(today).year && next.month === parseDate(today).month ? today : toDateString(next.year, next.month, 1), from, to));
   };
 
+  // 삭제가 끝나지 않은 기록은 S9에서 삭제를 다시 시도한다. 사진 정리가 남은 저장 기록은 S7에서 이어 간다.
   const open = (r: MonthRecord) =>
-    r.data.status === 'saved' ? router.push({ pathname: '/record/detail/[id]', params: { id: r.id } }) : router.push({ pathname: '/record/[id]', params: { id: r.id } });
+    r.data.delete_pending || (r.data.status === 'saved' && !hasPendingCleanup(r.data))
+      ? router.push({ pathname: '/record/detail/[id]', params: { id: r.id } })
+      : router.push({ pathname: '/record/[id]', params: { id: r.id } });
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <AppBar title="달력" />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
-        <RecordCalendar year={view.year} month={view.month} selected={sel} from={from} to={to} marks={marks} onSelect={setSelected} onMonth={moveMonth} />
+        <RecordCalendar year={shown.year} month={shown.month} selected={sel} from={from} to={to} marks={marks} onSelect={setSelected} onMonth={moveMonth} />
         <View style={styles.divider} />
 
         <View style={{ gap: 8 }}>
@@ -121,6 +135,7 @@ export default function CalendarScreen() {
 function DayRow({ record, stepName, image, onPress }: { record: MonthRecord; stepName?: string; image: { uri: string } | null; onPress: () => void }) {
   const r = record.data;
   const line = (() => {
+    if (r.delete_pending) return { title: r.final_text?.trim() || '일기', sub: '삭제를 마치지 못했어요', color: colors.tomatoText };
     switch (r.status) {
       case 'saved':
         return { title: r.final_text?.trim() || '일기', sub: r.kind === 'free' ? '✿ 자유 기록' : (stepName ?? ''), color: undefined };

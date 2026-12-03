@@ -207,7 +207,7 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
     onSave();
     return run(
       () => saveRecord(rid, { final_text: text.trim(), cover_index: cover, ...((manual || stepChanged) && step ? { step } : {}) }),
-      () => router.replace({ pathname: '/calendar', params: { date: record.record_date } }),
+      () => router.replace({ pathname: '/calendar', params: { date: record.record_date, at: String(Date.now()) } }),
     );
   };
 

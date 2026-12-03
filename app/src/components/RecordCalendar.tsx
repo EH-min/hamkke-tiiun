@@ -9,6 +9,8 @@ const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 export type DayMark = {
   /** 그날 기록 전체 수 */
   count: number;
+  /** true면 썸네일과 개수 배지를 그린다. false면 note(분석 중·재촬영)만 보인다 */
+  shown: boolean;
   /** 썸네일 주소. 없으면 회색 자리 표시 */
   thumb?: ImageSourcePropType | null;
   /** 날짜 숫자 옆 표시 (자유 기록 ✿, 단계 달성 ①~⑤) */
@@ -76,7 +78,7 @@ export function RecordCalendar({ year, month, selected, from, to, marks, onSelec
                 onPress={() => onSelect(date)}
                 disabled={!enabled}
                 accessibilityRole="button"
-                accessibilityLabel={`${month}월 ${day}일${mark ? `, 기록 ${mark.count}개` : ''}`}
+                accessibilityLabel={`${month}월 ${day}일${mark && mark.count > 0 ? `, 기록 ${mark.count}개` : ''}`}
                 accessibilityState={{ selected: on, disabled: !enabled }}
                 style={[styles.cell, !enabled && styles.cellOff]}
               >
@@ -87,7 +89,7 @@ export function RecordCalendar({ year, month, selected, from, to, marks, onSelec
                   </View>
                   {!!mark?.badge && <Text style={styles.badge}>{mark.badge}</Text>}
                 </View>
-                {mark && mark.count > 0 ? (
+                {mark?.shown ? (
                   <View style={styles.thumb}>
                     {mark.thumb ? <Image source={mark.thumb} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface }]} />}
                     <View style={styles.count}>
