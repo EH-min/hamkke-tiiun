@@ -14,7 +14,7 @@ import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
 import { displayStep, plantedDay, STEP_ORDER, stepGuide, stepNumber, stepTitle } from '@/services/cultivation';
 import { formatMonthDay } from '@/services/kst';
-import { thumbPath } from '@/services/records';
+import { recordStep, thumbPath } from '@/services/records';
 import type { CultivationDoc } from '@/types/cultivation';
 import type { RoadmapStep } from '@/types/enums';
 import type { RecordDoc } from '@/types/record';
@@ -42,7 +42,7 @@ function managementBefore(c: CultivationDoc, step: RoadmapStep): string[] {
 
 // 단계별 달성일 사진: 그 단계로 저장된 기록 중 달성일의 기록, 없으면 가장 이른 기록
 function achievedPhoto(records: { id: string; data: RecordDoc }[], step: RoadmapStep, doneAt: string | undefined): string | undefined {
-  const mine = records.filter((r) => r.data.step === step).sort((a, b) => a.data.record_date.localeCompare(b.data.record_date) || a.data.created_at.toMillis() - b.data.created_at.toMillis());
+  const mine = records.filter((r) => recordStep(r.data) === step).sort((a, b) => a.data.record_date.localeCompare(b.data.record_date) || a.data.created_at.toMillis() - b.data.created_at.toMillis());
   const pick = mine.find((r) => r.data.record_date === doneAt) ?? mine[0];
   return pick ? thumbPath(pick.data) : undefined;
 }
@@ -50,11 +50,12 @@ function achievedPhoto(records: { id: string; data: RecordDoc }[], step: Roadmap
 export default function RoadmapScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const { user: profile } = useUser(user?.uid);
+  const { user: profile, loading: profileLoading } = useUser(user?.uid);
   const activeId = profile?.active_cultivation_id;
-  const { past } = usePastCultivations(user?.uid, !activeId);
+  const { loading: pastLoading, past } = usePastCultivations(user?.uid, !activeId);
   const cid = activeId ?? past[0]?.id; // 진행 중인 재배가 없으면 가장 최근에 끝난 재배를 보여 준다
-  const { cultivation } = useCultivation(user?.uid, cid);
+  const { loading: cultivationLoading, cultivation } = useCultivation(user?.uid, cid);
+  const loading = profileLoading || (!activeId && pastLoading) || cultivationLoading;
   const records = useSavedRecords(user?.uid, cid);
   const today = useToday();
 
@@ -65,7 +66,7 @@ export default function RoadmapScreen() {
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <AppBar title="성장 로드맵" variant="detail" onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       {!cultivation ? (
-        <Text style={[styles.sub, { paddingHorizontal: 24 }]}>재배 정보를 불러오는 중이에요.</Text>
+        <Text style={[styles.sub, { paddingHorizontal: 24 }]}>{loading ? '재배 정보를 불러오는 중이에요.' : '재배 정보를 불러오지 못했어요. 뒤로 가서 다시 열어 주세요.'}</Text>
       ) : (
         <Body c={cultivation} today={today} records={records} urls={urls} />
       )}
@@ -78,7 +79,9 @@ function Body({ c, today, records, urls }: { c: CultivationDoc; today: string; r
   const current = displayStep(c, today);
   const currentIndex = finished ? STEP_ORDER.length : STEP_ORDER.indexOf(current);
   const todayGuide = stepGuide(c, current);
-  const guideIndex = current === 'leaf' ? c.guide_index : 0;
+  const item = c.schedule.find((i) => i.kind === 'growth' && i.step === current);
+  // guide_index가 가이드 수를 넘으면 stepGuide처럼 첫 가이드로 본다
+  const guideIndex = current === 'leaf' && item?.guides[c.guide_index] !== undefined ? c.guide_index : 0;
 
   return (
     <ScrollView contentContainerStyle={styles.body}>
@@ -90,7 +93,7 @@ function Body({ c, today, records, urls }: { c: CultivationDoc; today: string; r
           </View>
         )}
       </View>
-      <Text style={styles.sub}>{`${formatMonthDay(c.planted_at)}에 심음 · ${plantedDay(c, today)}일째`}</Text>
+      <Text style={styles.sub}>{`${formatMonthDay(c.planted_at)}에 심음 · ${plantedDay(c, finished ? (c.harvested_at ?? today) : today)}일째`}</Text>
       <View style={styles.divider} />
 
       <View style={styles.list}>
@@ -141,6 +144,9 @@ function CurrentGuide({ c, step, guideIndex, fallback }: { c: CultivationDoc; st
   const before = managementBefore(c, step);
   const guides = item?.guides ?? [];
   const question = item?.questions[guideIndex] ?? item?.questions[0] ?? fallback?.question;
+
+  // ⑤ 수확은 현재여도 예상 시기만 보여 준다 (02-ux.md S5)
+  if (step === 'harvest') return <Text style={styles.stepSub}>예상 시기 미정</Text>;
 
   if (before.length === 0 && guides.length <= 1) {
     return (
