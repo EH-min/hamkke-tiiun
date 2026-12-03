@@ -68,7 +68,8 @@ export function getFirebaseDb(): Firestore | null {
 export function getFirebaseStorage(): FirebaseStorage | null {
   if (!isFirebaseConfigured) return null;
   const storage = getStorage(getFirebaseApp());
-  // SDK 기본 재시도 시간은 10분이라 연결이 끊기면 업로드 화면에 오래 갇힌다. 사진 한 번의 시도를 30초로 제한한다 (06-app.md 재시도는 앱이 따로 한다).
+  // SDK 기본 재시도 시간은 10분이라 연결이 끊기면 업로드 화면에 오래 갇힌다. 재시도 대기 시간을 30초로 줄인다.
+  // 이미 나간 요청이 멈춘 경우는 이 설정으로 끊기지 않아서 upload.ts가 진전이 없는 시도를 따로 취소한다 (06-app.md 재시도는 앱이 한다).
   storage.maxUploadRetryTime = 30_000;
   storage.maxOperationRetryTime = 30_000;
   return storage;

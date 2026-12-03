@@ -12,6 +12,7 @@ export type LocalPhoto = { id: string; uri: string; width: number; height: numbe
 const MAX_SIDE = 1600;
 const CONCURRENCY = 3; // 한 장씩은 느리고 5장 한꺼번에는 약한 네트워크에서 실패가 는다
 const TRIES = 3; // 처음 + 자동 2번 더
+const STALL_MS = 30_000; // 전송이 이만큼 진전이 없으면 그 시도를 끊고 다음 시도로 넘어간다
 
 /** 진행 중인 업로드를 멈출 때 쓴다. 멈추면 실행 중인 전송을 취소하고 남은 사진은 시작하지 않는다. */
 export type UploadControl = { cancelled: boolean; tasks: Set<UploadTask> };
@@ -27,8 +28,9 @@ export function newRecordId(uid: string): string {
 }
 
 // 다시 저장하면 사진 정보(EXIF)가 빠진다. 방향은 manipulator가 반영한다.
+// 불러올 때부터 긴 변을 MAX_SIDE로 제한한다. 8000px대 원본 3장을 한꺼번에 풀면 저사양 기기에서 메모리가 모자라 앱이 종료될 수 있다.
 async function shrink(p: LocalPhoto): Promise<string> {
-  const ctx = ImageManipulator.manipulate(p.uri);
+  const ctx = ImageManipulator.manipulate(p.uri, { maxWidth: MAX_SIDE, maxHeight: MAX_SIDE });
   if (Math.max(p.width, p.height) > MAX_SIDE) ctx.resize(p.width >= p.height ? { width: MAX_SIDE } : { height: MAX_SIDE });
   const image = await ctx.renderAsync();
   return (await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 })).uri;
@@ -46,12 +48,20 @@ async function uploadOne(uid: string, rid: string, p: LocalPhoto, ctl: UploadCon
       const task = uploadBytesResumable(ref(storage, path), blob, { contentType: 'image/jpeg' });
       ctl.tasks.add(task);
       if (ctl.cancelled) task.cancel();
+      // SDK의 재시도 시간 제한은 진행 중인 요청을 끊지 못한다. 진전(바이트 전송)이 STALL_MS 동안 없으면 이 시도를 직접 취소한다.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const arm = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => task.cancel(), STALL_MS);
+      };
       try {
-        await new Promise<void>((resolve, reject) => task.on('state_changed', null, reject, () => resolve()));
+        arm();
+        await new Promise<void>((resolve, reject) => task.on('state_changed', arm, reject, () => resolve()));
         return { photo_id, path };
       } catch {
         // 다음 시도 (취소되면 반복 조건에서 멈춘다)
       } finally {
+        clearTimeout(timer);
         ctl.tasks.delete(task);
       }
     }
