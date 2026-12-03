@@ -1,8 +1,8 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { collection, doc } from 'firebase/firestore';
 import { ref, uploadBytesResumable, type UploadTask } from 'firebase/storage';
-import type { CreateRecordRequest, UploadedPhoto } from '@/types/api';
-import { ApiError, createRecord } from './api';
+import type { UploadedPhoto } from '@/types/api';
+import { ApiError } from './api';
 import { getFirebaseDb, getFirebaseStorage } from './firebase';
 
 // 06-app.md "업로드 순서". 사진마다 축소(긴 변 1600, JPEG 0.8)·위치 등 사진 정보 제거 → Storage → 끝나면 POST /records.
@@ -83,11 +83,11 @@ export async function uploadPhotos(uid: string, rid: string, photos: LocalPhoto[
  * POST /records. 연결 문제나 서버 오류는 자동으로 2번 더 시도하고, 4xx는 다시 보내도 같아서 바로 던진다.
  * 결과를 알 수 없이 끝난 시도(연결 끊김, 5xx)가 있으면 onUncertain을 부른다. 그 요청은 서버에서 기록을 만들었을 수 있다.
  */
-export async function postRecord(input: CreateRecordRequest, onUncertain?: () => void): Promise<void> {
+export async function postRecord(send: () => Promise<unknown>, onUncertain?: () => void): Promise<void> {
   let last: unknown;
   for (let i = 0; i < TRIES; i++) {
     try {
-      await createRecord(input);
+      await send();
       return;
     } catch (e) {
       last = e;

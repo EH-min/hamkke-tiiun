@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
@@ -17,7 +17,6 @@ import type { RecordDoc } from '@/types/record';
 
 // S7 기록 쓰기 (02-ux.md, 06-app.md): record.status 하나로 화면을 나눈다. 분석 결과는 Firestore 구독으로 받는다.
 // TODO(docs): 저장 뒤에는 S8 그날 / S13 미리보기로 가야 한다. 두 화면이 생기면 router.replace('/')를 바꾼다.
-// TODO(docs): [다시 찍기]는 새 기록으로 촬영 화면을 연다. 같은 기록의 사진만 바꾸는 POST /records/{rid}/retry(photos)는 아직 연결하지 않았다.
 // TODO(docs): 단계 이름(수확·꽃)과 TOO_DARK/TOO_BRIGHT 재촬영 제목은 시안·문서에 한 곳으로 정해진 문구가 없어 임시로 둔다.
 const STALE_MS = 5 * 60 * 1000; // 5분 넘게 진행이 없으면 "시간이 오래 걸리고 있어요" (02-ux.md)
 const STEP_LABEL: Record<RoadmapStep, string> = { plant: '씨앗 심기', wait: '싹 기다리기', sprout: '새싹 만나기', leaf: '잎이 자라요', harvest: '수확·꽃' };
@@ -43,7 +42,10 @@ function errorMessage(e: unknown): string {
 function useRun() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const running = useRef(false); // 버튼을 아주 빠르게 두 번 눌러도 요청이 겹치지 않게 한다
   async function run(fn: () => Promise<unknown>, after?: () => void) {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -52,6 +54,7 @@ function useRun() {
     } catch (e) {
       setError(errorMessage(e));
     }
+    running.current = false;
     setBusy(false);
   }
   return { busy, error, run };
@@ -64,6 +67,8 @@ export default function RecordScreen() {
   const { user: profile } = useUser(user?.uid);
   const { loading, record } = useRecord(user?.uid, id);
   const [manual, setManual] = useState(false);
+  // 이 화면에서 저장을 시작했으면 true. 서버가 saved를 쓴 뒤 사진 정리에서 실패(503)해도 입력과 [저장]을 유지해 같은 요청을 다시 보낼 수 있게 한다.
+  const [saving, setSaving] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const status = record?.status;
 
@@ -75,8 +80,8 @@ export default function RecordScreen() {
   }, [status]);
   // 이미 저장된 기록은 상세(S9)에서 본다
   useEffect(() => {
-    if (status === 'saved') router.replace('/');
-  }, [status, router]);
+    if (status === 'saved' && !saving) router.replace('/');
+  }, [status, saving, router]);
 
   const who = profile?.call_name ?? '아이';
   if (loading) {
@@ -95,7 +100,7 @@ export default function RecordScreen() {
   }
 
   const stale = record.status === 'analyzing' && now - (record.updated_at?.toMillis?.() ?? now) > STALE_MS;
-  if (manual && record.status === 'failed') return <Editor key="manual" rid={id} record={record} who={who} manual />;
+  if (manual && (record.status === 'failed' || saving)) return <Editor key="manual" rid={id} record={record} who={who} manual onSave={() => setSaving(true)} />;
   switch (record.status) {
     case 'analyzing':
       return stale ? <Failed rid={id} record={record} stuck onManual={() => {}} /> : <Analyzing record={record} />;
@@ -104,7 +109,9 @@ export default function RecordScreen() {
     case 'failed':
       return <Failed rid={id} record={record} onManual={() => setManual(true)} />;
     case 'draft':
-      return <Editor key={record.analysis_run} rid={id} record={record} who={who} />;
+      return <Editor key={record.analysis_run} rid={id} record={record} who={who} onSave={() => setSaving(true)} />;
+    case 'saved':
+      return saving ? <Editor key={record.analysis_run} rid={id} record={record} who={who} onSave={() => {}} /> : null;
     default:
       return null;
   }
@@ -194,7 +201,7 @@ function Retake({ rid, record }: { rid: string; record: RecordDoc }) {
         <Text style={styles.sheetTip}>{record.retake_tip ?? info.tip}</Text>
         <View style={{ gap: 8 }}>
           {!!error && <Text style={styles.error}>{error}</Text>}
-          <Button label="다시 찍기" onPress={() => router.replace({ pathname: '/capture', params: { date: record.record_date } })} />
+          <Button label="다시 찍기" onPress={() => router.replace({ pathname: '/capture', params: { date: record.record_date, rid, run: String(record.analysis_run) } })} />
           {record.retake_reason === 'IRRELEVANT' && (
             <Button label="자유 기록으로 저장" variant="secondary" loading={busy} loadingLabel="요청하는 중…" onPress={() => run(() => freeRecord(rid, record.analysis_run))} />
           )}
@@ -208,7 +215,7 @@ function Retake({ rid, record }: { rid: string; record: RecordDoc }) {
 }
 
 // B·C. 초안 확인·수정 / 직접 쓰기. key가 바뀌면(다시 쓰기 회차가 바뀌면) 입력값이 새 초안으로 다시 시작한다.
-function Editor({ rid, record, who, manual }: { rid: string; record: RecordDoc; who: string; manual?: boolean }) {
+function Editor({ rid, record, who, manual, onSave }: { rid: string; record: RecordDoc; who: string; manual?: boolean; onSave: () => void }) {
   const router = useRouter();
   const { busy, error, run } = useRun();
   const free = record.kind === 'free';
@@ -229,11 +236,13 @@ function Editor({ rid, record, who, manual }: { rid: string; record: RecordDoc; 
   const edited = !manual && text !== record.draft_text;
   const canSave = text.trim().length > 0;
 
-  const save = () =>
-    run(
+  const save = () => {
+    onSave();
+    return run(
       () => saveRecord(rid, { final_text: text.trim(), cover_index: cover, ...((manual || stepChanged) && step ? { step } : {}) }),
       () => router.replace('/'),
     );
+  };
 
   return (
     <Screen

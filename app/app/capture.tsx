@@ -11,7 +11,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useUser } from '@/hooks/useUser';
 import { formatMonthDay, todayKst } from '@/services/kst';
 import { cancelUpload, newRecordId, newUploadControl, postRecord, uploadPhotos, type LocalPhoto, type UploadControl } from '@/services/upload';
-import { ApiError } from '@/services/api';
+import { ApiError, createRecord, retryRecord } from '@/services/api';
 import type { CreateRecordRequest, UploadedPhoto } from '@/types/api';
 
 // S6 촬영 (02-ux.md, 06-app.md): 촬영·갤러리로 1~5장 담기 → 담은 사진 확인 → 올리기 → POST /records.
@@ -25,7 +25,9 @@ type Session = { rid: string; key: string; uploaded: Map<string, UploadedPhoto>;
 export default function CaptureScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const { date: dateParam } = useLocalSearchParams<{ date?: string }>();
+  // rid·run은 [다시 찍기]로 열었을 때 기존 기록의 사진을 바꾸려고 넘어온다 (POST /records/{rid}/retry).
+  const { date: dateParam, rid: retakeRid, run: retakeRun } = useLocalSearchParams<{ date?: string; rid?: string; run?: string }>();
+  const retake = retakeRid && retakeRun ? { rid: retakeRid, run: Number(retakeRun) } : null;
   const { user: profile, loading: profileLoading } = useUser(user?.uid);
   const [today] = useState(() => todayKst()); // 화면을 연 날의 날짜. 자정이 지나도 표시한 날짜 그대로 요청에 보낸다
   const date = dateParam || today;
@@ -91,7 +93,8 @@ export default function CaptureScreen() {
     setPhase('uploading');
     setRegistering(true);
     try {
-      await postRecord(ses.post, () => (ses.uncertain = true));
+      const post = ses.post;
+      await postRecord(() => (retake ? retryRecord(retake.rid, retake.run, post.photos) : createRecord(post)), () => (ses.uncertain = true));
       if (!c.cancelled) router.replace({ pathname: '/record/[id]', params: { id: ses.rid } });
     } catch (e) {
       // 서버가 거절(4xx)한 요청은 기록이 만들어지지 않았으므로 고정을 풀어 사진을 고쳐서 다시 올릴 수 있게 한다.
@@ -112,7 +115,7 @@ export default function CaptureScreen() {
     if (!user || !hasCultivation) return;
     // 사진 묶음이 그대로면 이어서(같은 record_id, 이미 올라간 사진은 건너뜀), 바뀌었으면 새 기록으로 시작한다.
     const key = photos.map((p) => p.id).join(',');
-    if (session.current?.key !== key) session.current = { rid: newRecordId(user.uid), key, uploaded: new Map() };
+    if (session.current?.key !== key) session.current = { rid: retake?.rid ?? newRecordId(user.uid), key, uploaded: new Map() };
     const ses = session.current;
     const c = newUploadControl();
     control.current = c;

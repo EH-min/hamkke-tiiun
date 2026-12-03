@@ -1,4 +1,4 @@
-import type { CreateRecordRequest, CreateRecordResponse, SaveRecordRequest } from '@/types/api';
+import type { CreateRecordRequest, CreateRecordResponse, SaveRecordRequest, UploadedPhoto } from '@/types/api';
 import { getFirebaseAuth } from './firebase';
 
 // 04-api.md: 모든 공개 API 요청에 `Authorization: Bearer <Firebase ID 토큰>`, 오류 본문은 { error: { code, message } }.
@@ -73,6 +73,6 @@ export function saveRecord(rid: string, input: SaveRecordRequest): Promise<unkno
 }
 
 // 화면에 보이는 기록의 analysis_run을 expected_run으로 보낸다. 버튼을 두 번 눌러도 서버가 분석을 한 번만 새로 시작한다 (06-app.md).
-export const retryRecord = (rid: string, expected_run: number): Promise<unknown> => request('POST', `/records/${rid}/retry`, { expected_run });
+export const retryRecord = (rid: string, expected_run: number, photos?: UploadedPhoto[]): Promise<unknown> => request('POST', `/records/${rid}/retry`, photos ? { expected_run, photos } : { expected_run });
 export const freeRecord = (rid: string, expected_run: number): Promise<unknown> => request('POST', `/records/${rid}/free`, { expected_run });
 export const redraftRecord = (rid: string, expected_run: number): Promise<unknown> => request('POST', `/records/${rid}/redraft`, { expected_run });

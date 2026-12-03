@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { colors, fonts } from '@/config/theme';
 import type { Progress, RetakeReason } from '@/types/enums';
@@ -93,10 +94,12 @@ export function ProgressSteps({ progress, free }: { progress: Progress; free: bo
 
 /** 지난번과 비교 카드 (B·C 상태, change가 있을 때만) */
 export function CompareCard({ prevUrl, thisUrl, label, text }: { prevUrl: string; thisUrl?: string; label: string; text: string }) {
+  const [broken, setBroken] = useState(false); // 이전 사진이 지워졌거나 못 불러오면 카드 전체를 숨긴다
+  if (broken) return null;
   return (
     <View style={styles.compare}>
       <View style={styles.compareThumbs}>
-        <Image source={{ uri: prevUrl }} style={styles.thumb} accessibilityIgnoresInvertColors />
+        <Image source={{ uri: prevUrl }} style={styles.thumb} onError={() => setBroken(true)} accessibilityIgnoresInvertColors />
         <Text style={styles.arrow}>→</Text>
         {thisUrl ? <Image source={{ uri: thisUrl }} style={styles.thumb} accessibilityIgnoresInvertColors /> : <View style={styles.thumb} />}
       </View>
