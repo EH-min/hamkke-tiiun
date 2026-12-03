@@ -1,0 +1,82 @@
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { collection, doc } from 'firebase/firestore';
+import { ref, uploadBytes } from 'firebase/storage';
+import type { CreateRecordRequest, UploadedPhoto } from '@/types/api';
+import { ApiError, createRecord } from './api';
+import { getFirebaseDb, getFirebaseStorage } from './firebase';
+
+// 06-app.md "업로드 순서". 사진마다 축소(긴 변 1600, JPEG 0.8)·위치 등 사진 정보 제거 → Storage → 끝나면 POST /records.
+// 로그에 사진 경로를 남기지 않는다 (AGENTS.md 7).
+export type LocalPhoto = { id: string; uri: string; width: number; height: number };
+
+const MAX_SIDE = 1600;
+const CONCURRENCY = 3; // 한 장씩은 느리고 5장 한꺼번에는 약한 네트워크에서 실패가 는다
+const TRIES = 3; // 처음 + 자동 2번 더
+
+/** 기록 문서 id. 문서는 만들지 않는다. */
+export function newRecordId(uid: string): string {
+  return doc(collection(getFirebaseDb()!, 'users', uid, 'records')).id;
+}
+
+// 다시 저장하면 사진 정보(EXIF)가 빠진다. 방향은 manipulator가 반영한다.
+async function shrink(p: LocalPhoto): Promise<string> {
+  const ctx = ImageManipulator.manipulate(p.uri);
+  if (Math.max(p.width, p.height) > MAX_SIDE) ctx.resize(p.width >= p.height ? { width: MAX_SIDE } : { height: MAX_SIDE });
+  const image = await ctx.renderAsync();
+  return (await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 })).uri;
+}
+
+async function uploadOne(uid: string, rid: string, p: LocalPhoto): Promise<UploadedPhoto | null> {
+  const storage = getFirebaseStorage();
+  if (!storage) return null;
+  try {
+    const blob = await (await fetch(await shrink(p))).blob();
+    for (let i = 0; i < TRIES; i++) {
+      // 다시 시도할 때는 새 photo_id(새 경로)로 올린다. Storage 규칙이 같은 경로 덮어쓰기를 막는다.
+      const photo_id = `p_${Math.random().toString(16).slice(2, 10)}`;
+      const path = `users/${uid}/records/${rid}/${photo_id}.jpg`;
+      try {
+        await uploadBytes(ref(storage, path), blob, { contentType: 'image/jpeg' });
+        return { photo_id, path };
+      } catch {
+        // 다음 시도
+      }
+    }
+  } catch {
+    // 축소·읽기 실패
+  }
+  return null;
+}
+
+/** 사진들을 2~3장씩 동시에 올린다. 올라간 것만 (로컬 id → 업로드 결과)로 돌려준다. onDone은 한 장이 올라갈 때마다 불린다. */
+export async function uploadPhotos(uid: string, rid: string, photos: LocalPhoto[], onDone: () => void): Promise<Map<string, UploadedPhoto>> {
+  const out = new Map<string, UploadedPhoto>();
+  let next = 0;
+  const worker = async () => {
+    while (next < photos.length) {
+      const p = photos[next++];
+      const r = await uploadOne(uid, rid, p);
+      if (r) {
+        out.set(p.id, r);
+        onDone();
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, photos.length) }, worker));
+  return out;
+}
+
+/** POST /records. 연결 문제나 서버 오류는 자동으로 2번 더 시도하고, 4xx는 다시 보내도 같아서 바로 던진다. */
+export async function postRecord(input: CreateRecordRequest): Promise<void> {
+  let last: unknown;
+  for (let i = 0; i < TRIES; i++) {
+    try {
+      await createRecord(input);
+      return;
+    } catch (e) {
+      last = e;
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) throw e;
+    }
+  }
+  throw last;
+}

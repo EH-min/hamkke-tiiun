@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, getReactNativePersistence, initializeAuth, type Auth } from 'firebase/auth';
 import { getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 
 // 06-app.md: Firebase JS SDK. Auth 세션은 AsyncStorage에 저장해 앱을 껐다 켜도 유지한다.
 // 값은 app/.env.example의 EXPO_PUBLIC_* 이름 그대로 쓴다 (비밀 값 아님, 코드에 직접 넣지 않는다).
@@ -61,4 +62,9 @@ export function getFirebaseDb(): Firestore | null {
     cachedDb = getFirestore(app);
   }
   return cachedDb;
+}
+
+/** 설정이 없으면 null. 사진 업로드(S6)에 쓴다. */
+export function getFirebaseStorage(): FirebaseStorage | null {
+  return isFirebaseConfigured ? getStorage(getFirebaseApp()) : null;
 }
