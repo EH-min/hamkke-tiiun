@@ -47,6 +47,10 @@
         {
           "fieldPath": "record_date",
           "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "created_at",
+          "order": "DESCENDING"
         }
       ]
     }
