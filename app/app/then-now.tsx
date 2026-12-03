@@ -116,7 +116,8 @@ export default function ThenNowScreen() {
           </View>
         </View>
         <View style={{ flex: 1, minHeight: 24 }} />
-        <Button label="첫 사진 찍기" onPress={() => router.push('/capture')} />
+        {/* 촬영 화면은 진행 중인 재배에만 기록을 더한다. 지난 재배를 보고 있을 때는 이 버튼을 두지 않는다. */}
+        {cid === activeId && <Button label="첫 사진 찍기" onPress={() => router.push('/capture')} />}
         <Button label="홈으로" variant="secondary" onPress={home} />
       </Frame>
     );
