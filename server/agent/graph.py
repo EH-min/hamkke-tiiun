@@ -42,12 +42,6 @@ RETAKE_TIPS = {
     "UNSAFE": "안전한 재배 사진을 선택해 주세요.",
     "IRRELEVANT": "식물, 씨앗 키트 또는 함께 관찰하는 장면이 보이도록 다시 찍어 주세요.",
 }
-ACTION_TERMS = {
-    "plant": ("심었", "씨앗을 넣", "파종"),
-    "water_nutrient": ("물을 넣", "물 주", "물을 주", "물 줘", "물을 줘", "물 줬", "물을 줬", "물 주었", "물을 주었", "영양제를 넣", "양액"),
-    "thinning": ("솎아", "솎았", "싹을 잘랐"),
-    "harvest_taste": ("수확했", "잎을 땄", "맛을 봤", "먹어 봤"),
-}
 STEP_TITLES = {
     "plant": "씨앗 심기",
     "wait": "싹 기다리기",
@@ -498,45 +492,34 @@ def write_draft(state: AgentState) -> dict:
 def check_draft(state: AgentState) -> dict:
     text = state.get("draft_candidate", "").strip()
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    activities = set(state.get("analysis", {}).get("activities", []))
-    unsupported = []
-    for activity, terms in ACTION_TERMS.items():
-        if activity not in activities and any(term in text for term in terms):
-            unsupported.append(activity)
-    valid = 3 <= len(lines) <= 4 and not unsupported
-    if valid:
+    if 3 <= len(lines) <= 4:
         return {"draft_valid": True, "draft_text": "\n".join(lines)}
     failure_reasons = []
     if len(lines) < 3:
         failure_reasons.append("too_few_lines")
-    elif len(lines) > 4:
+    else:
         failure_reasons.append("too_many_lines")
-    if unsupported:
-        failure_reasons.append("unsupported_activity")
     logger.info(
-        "Draft validation rejected: attempt=%d line_count=%d reasons=%s unsupported_activities=%s",
+        "Draft validation rejected: attempt=%d line_count=%d reasons=%s",
         state.get("draft_attempt", 0),
         len(lines),
         failure_reasons,
-        unsupported,
     )
     if state.get("draft_attempt", 0) < 3:
-        reason = "3~4줄로 다시 쓰고, 사진에 보이거나 분석된 활동만 포함하세요."
-        if unsupported:
-            reason += " 추측된 활동 코드는 제외하세요: " + ", ".join(unsupported)
-        return {"draft_valid": False, "draft_feedback": reason}
+        return {
+            "draft_valid": False,
+            "draft_feedback": "3~4개의 줄바꿈된 문장으로 다시 작성하세요. 사진 분석에 없는 사실은 추가하지 마세요.",
+        }
     details = [
         str(item.get("description", "")).strip()
         for item in state.get("photos", [])
         if item.get("usable") and item.get("relevant") and item.get("description")
     ][:3]
     if not details:
-        details = ["등록한 식물의 모습"]
-    fallback = [f"사진에는 {details[0]}가 보여요."]
-    if len(details) > 1:
-        fallback.append(f"다른 사진에는 {details[1]}가 담겼어요.")
-    else:
-        fallback.append("이날의 식물 모습을 차분히 살펴볼 수 있어요.")
+        details = ["등록한 식물의 모습을 사진으로 살펴봤어요."]
+    fallback = details[:2]
+    if len(fallback) < 2:
+        fallback.append("식물의 모습을 함께 살펴봤어요.")
     fallback.append("오늘의 모습을 재배 일기에 남겨요.")
     return {"draft_valid": True, "draft_text": "\n".join(fallback)}
 
