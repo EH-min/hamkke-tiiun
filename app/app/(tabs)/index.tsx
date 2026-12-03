@@ -23,7 +23,7 @@ import type { CultivationDoc } from '@/types/cultivation';
 import type { RecordDoc } from '@/types/record';
 
 // S4 홈 (02-ux.md). 재배 카드와 오늘의 가이드는 재배 문서에서 만든다.
-// TODO(docs): 이동 대상 화면(S5 로드맵, S13 그때와 지금, S9 기록 상세, S10 재배 완료, S11 앨범)이 생기면 onPress를 연결한다.
+// TODO(docs): 이동 대상 화면(S5 로드맵, S13 그때와 지금, S10 재배 완료, S11 앨범)이 생기면 onPress를 연결한다.
 // TODO(docs): 가이드가 "조금 더 기다려 봐요"로 바뀌는 기준(예상 시기)은 템플릿에 날짜가 없어 아직 적용하지 않는다.
 // TODO(docs): 백엔드 PR #5(가족 활동 추천)와 가이드의 관계가 정해지면 가이드 출처를 바꾼다. 지금은 템플릿 schedule의 guides/questions다.
 // TODO(docs): 초안 외 상태(분석 중·다시 찍기·실패)의 홈 줄 문구는 시안에 없어 "작성 중인 기록"으로 임시로 둔다.
@@ -131,9 +131,9 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
                 title={r.data.final_text?.trim() || '일기'}
                 subtitle={[formatMonthDay(r.data.record_date), r.data.kind === 'free' ? '✿ 자유 기록' : r.data.step && stepTitle(cultivation, r.data.step)].filter(Boolean).join(' · ')}
                 image={photos[i] && urls[photos[i]] ? { uri: urls[photos[i]] } : null}
+                onPress={() => router.push({ pathname: '/record/detail/[id]', params: { id: r.id } })}
               />
             ))}
-            {/* TODO(docs): S9 기록 상세가 생기면 행에 onPress를 연결한다. 그 전에는 눌러도 동작하지 않는 행이라 화살표를 보이지 않는다. */}
           </View>
         )}
       </View>
