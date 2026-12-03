@@ -490,9 +490,17 @@ def write_draft(state: AgentState) -> dict:
 
 
 def check_draft(state: AgentState) -> dict:
+    candidate = state.get("draft_candidate", "")
+    if not candidate.strip():
+        if state.get("draft_attempt", 0) < 3:
+            return {
+                "draft_valid": False,
+                "draft_feedback": "초안이 비어 있습니다. 사진 분석과 보호자 메모에 근거해 내용을 다시 작성하세요.",
+            }
+        raise ValueError("Gemini returned an empty diary draft after retries.")
     return {
         "draft_valid": True,
-        "draft_text": state.get("draft_candidate", ""),
+        "draft_text": candidate,
     }
 
 

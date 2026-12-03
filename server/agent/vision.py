@@ -233,7 +233,7 @@ def draft_diary(
     if _response_safety_blocked(response):
         raise SafetyBlockedError("The diary request was blocked by the model safety filter.")
     if response.parsed is not None:
-        return "\n".join(line.strip() for line in response.parsed.lines if line.strip())
+        return "\n".join(response.parsed.lines)
     if response.candidates:
         finish_reason = str(response.candidates[0].finish_reason)
         if "SAFETY" in finish_reason.upper() or "BLOCKLIST" in finish_reason.upper():
