@@ -15,7 +15,6 @@ import { ApiError } from '@/services/api';
 import type { CreateRecordRequest, UploadedPhoto } from '@/types/api';
 
 // S6 촬영 (02-ux.md, 06-app.md): 촬영·갤러리로 1~5장 담기 → 담은 사진 확인 → 올리기 → POST /records.
-// TODO(docs): 업로드가 끝나면 S7(/record/{rid})로 가야 한다. S7을 만들면 router.back() 대신 replace로 바꾼다.
 // TODO(docs): 진행 중인 재배가 없을 때(수확 후 등)의 화면과 업로드 취소 버튼 모양은 시안에 없다. 안내 + [새 재배 시작]으로 두었고, 업로드 중에도 닫기를 눌러 멈출 수 있게 했다.
 // TODO(docs): 카메라 권한을 거절했을 때 화면은 시안에 없다. 안내 + [카메라 허용]으로 두었고 갤러리는 그대로 쓸 수 있다.
 const MAX = 5;
@@ -93,7 +92,7 @@ export default function CaptureScreen() {
     setRegistering(true);
     try {
       await postRecord(ses.post, () => (ses.uncertain = true));
-      if (!c.cancelled) router.back(); // TODO(docs): S7로 이동
+      if (!c.cancelled) router.replace({ pathname: '/record/[id]', params: { id: ses.rid } });
     } catch (e) {
       // 서버가 거절(4xx)한 요청은 기록이 만들어지지 않았으므로 고정을 풀어 사진을 고쳐서 다시 올릴 수 있게 한다.
       // 단, 앞선 시도 중 결과를 알 수 없었던 것(연결 끊김 등)이 한 번이라도 있었다면 서버에 기록이 이미 있을 수 있어서 고정을 유지한다.

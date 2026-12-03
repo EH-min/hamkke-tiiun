@@ -38,3 +38,11 @@ export function formatMonthDay(date: string): string {
   const { month, day } = parseDate(date);
   return `${month}월 ${day}일`;
 }
+
+const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** 기록 화면용 '12월 2일 수요일' */
+export function formatDateDay(date: string): string {
+  const { year, month, day } = parseDate(date);
+  return `${month}월 ${day}일 ${DAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]}요일`;
+}

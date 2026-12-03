@@ -1,4 +1,4 @@
-import type { CreateRecordRequest, CreateRecordResponse } from '@/types/api';
+import type { CreateRecordRequest, CreateRecordResponse, SaveRecordRequest } from '@/types/api';
 import { getFirebaseAuth } from './firebase';
 
 // 04-api.md: 모든 공개 API 요청에 `Authorization: Bearer <Firebase ID 토큰>`, 오류 본문은 { error: { code, message } }.
@@ -25,7 +25,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: 'POST', path: string, body: unknown): Promise<T> {
+async function request<T>(method: 'POST' | 'PATCH', path: string, body: unknown): Promise<T> {
   if (!BASE_URL) throw new ApiError('NOT_CONFIGURED', 0, 'EXPO_PUBLIC_API_BASE_URL is empty');
   const user = getFirebaseAuth()?.currentUser;
   if (!user) throw new ApiError('UNAUTHENTICATED', 401, 'not signed in');
@@ -66,3 +66,13 @@ export function startCultivation(input: { kit_id: string; planted_at: string }):
 export function createRecord(input: CreateRecordRequest): Promise<CreateRecordResponse> {
   return request('POST', '/records', input);
 }
+
+/** S7 [저장]. 대표 사진 인덱스는 usable != false 사진만 남긴 배열 기준이다. 저장할 수 없는 상태는 409 RECORD_NOT_SAVABLE. */
+export function saveRecord(rid: string, input: SaveRecordRequest): Promise<unknown> {
+  return request('PATCH', `/records/${rid}`, input);
+}
+
+// 화면에 보이는 기록의 analysis_run을 expected_run으로 보낸다. 버튼을 두 번 눌러도 서버가 분석을 한 번만 새로 시작한다 (06-app.md).
+export const retryRecord = (rid: string, expected_run: number): Promise<unknown> => request('POST', `/records/${rid}/retry`, { expected_run });
+export const freeRecord = (rid: string, expected_run: number): Promise<unknown> => request('POST', `/records/${rid}/free`, { expected_run });
+export const redraftRecord = (rid: string, expected_run: number): Promise<unknown> => request('POST', `/records/${rid}/redraft`, { expected_run });
