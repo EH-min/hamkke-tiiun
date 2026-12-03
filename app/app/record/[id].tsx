@@ -8,6 +8,7 @@ import { ActionButton, BottomSheet, CareCard, CompareCard, ExcludedBanner, Photo
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { usePhotoUrls } from '@/hooks/usePhotoUrls';
+import { hasPendingCleanup } from '@/hooks/useOpenRecord';
 import { useRecord } from '@/hooks/useRecord';
 import { useUser } from '@/hooks/useUser';
 import { ApiError, freeRecord, redraftRecord, retryRecord, saveRecord } from '@/services/api';
@@ -80,8 +81,8 @@ export default function RecordScreen() {
   }, [status]);
   // 이미 저장된 기록은 상세(S9)에서 본다
   useEffect(() => {
-    if (status === 'saved' && !saving) router.replace('/');
-  }, [status, saving, router]);
+    if (record && status === 'saved' && !saving && !hasPendingCleanup(record)) router.replace('/');
+  }, [record, status, saving, router]);
 
   const who = profile?.call_name ?? '아이';
   if (loading) {
@@ -111,7 +112,7 @@ export default function RecordScreen() {
     case 'draft':
       return <Editor key={record.analysis_run} rid={id} record={record} who={who} onSave={() => setSaving(true)} />;
     case 'saved':
-      return saving ? <Editor key={record.analysis_run} rid={id} record={record} who={who} onSave={() => {}} /> : null;
+      return saving || hasPendingCleanup(record) ? <Editor key={record.analysis_run} rid={id} record={record} who={who} onSave={() => {}} /> : null;
     default:
       return null;
   }
@@ -220,7 +221,7 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
   const { busy, error, run } = useRun();
   const free = record.kind === 'free';
   const usable = record.photos.filter((p) => p.usable !== false);
-  const [text, setText] = useState(manual ? '' : (record.draft_text ?? ''));
+  const [text, setText] = useState(manual ? '' : (record.final_text ?? record.draft_text ?? ''));
   const [focused, setFocused] = useState(false);
   const [step, setStep] = useState<RoadmapStep | undefined>(manual ? undefined : record.step);
   const [stepChanged, setStepChanged] = useState(false);
@@ -233,7 +234,7 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
   const urls = usePhotoUrls([...record.photos.map((p) => p.path), ...(change ? [change.prev_photo_path] : [])]);
   const compact = usable.length < record.photos.length || !!care;
   const left = 3 - record.redraft_count;
-  const edited = !manual && text !== record.draft_text;
+  const edited = !manual && text !== (record.final_text ?? record.draft_text);
   const canSave = text.trim().length > 0;
 
   const save = () => {

@@ -69,21 +69,22 @@ function ActiveHome({ uid, cid, cultivation, who }: { uid?: string; cid?: string
 
   return (
     <>
-      {open && (
+      {open.map((o) => (
         <Pressable
-          onPress={() => router.push({ pathname: '/record/[id]', params: { id: open.id } })}
+          key={o.id}
+          onPress={() => router.push({ pathname: '/record/[id]', params: { id: o.id } })}
           accessibilityRole="button"
-          accessibilityLabel={open.data.status === 'draft' ? '초안 도착, 일기 이어 쓰기' : '작성 중인 기록, 이어서 확인하기'}
+          accessibilityLabel={`${formatMonthDay(o.data.record_date)} ${o.data.status === 'draft' ? '초안 도착, 일기 이어 쓰기' : '작성 중인 기록, 이어서 확인하기'}`}
           style={styles.draft}
         >
           <View style={styles.draftBar} />
           <View style={styles.draftTexts}>
-            <Text style={styles.draftTitle}>{open.data.status === 'draft' ? '초안 도착' : '작성 중인 기록'}</Text>
-            <Text style={styles.draftSub}>{open.data.status === 'draft' ? '일기 이어 쓰기' : '이어서 확인하기'}</Text>
+            <Text style={styles.draftTitle}>{o.data.status === 'draft' ? '초안 도착' : '작성 중인 기록'}</Text>
+            <Text style={styles.draftSub}>{`${formatMonthDay(o.data.record_date)} · ${o.data.status === 'draft' ? '일기 이어 쓰기' : '이어서 확인하기'}`}</Text>
           </View>
           <Chevron />
         </Pressable>
-      )}
+      ))}
 
       {guide && (
         <GuideCard
