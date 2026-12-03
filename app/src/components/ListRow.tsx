@@ -3,7 +3,7 @@ import { colors, fonts } from '@/config/theme';
 import { Chevron } from './Icon';
 
 // Figma S4 최근 기록 행: 사진 55 + 일기 첫 줄(한 줄 말줄임) + "날짜 · 단계 이름" + 꺾쇠. 높이 71, 아래 구분선.
-export function ListRow({ title, subtitle, image, onPress }: { title: string; subtitle: string; image: ImageSourcePropType | null; onPress?: () => void }) {
+export function ListRow({ title, subtitle, image, onPress, subtitleColor }: { title: string; subtitle: string; image: ImageSourcePropType | null; onPress?: () => void; subtitleColor?: string }) {
   const Row = onPress ? Pressable : View; // 이동할 곳이 없으면 눌리지 않는 행으로 둔다
   return (
     <Row {...(onPress ? { onPress, accessibilityRole: 'button' as const } : {})} accessibilityLabel={`${title}, ${subtitle}`} style={styles.row}>
@@ -12,7 +12,7 @@ export function ListRow({ title, subtitle, image, onPress }: { title: string; su
         <Text style={styles.title} numberOfLines={1}>
           {title}
         </Text>
-        <Text style={styles.subtitle} numberOfLines={1}>
+        <Text style={[styles.subtitle, subtitleColor ? { color: subtitleColor } : null]} numberOfLines={1}>
           {subtitle}
         </Text>
       </View>

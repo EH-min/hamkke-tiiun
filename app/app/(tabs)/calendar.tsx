@@ -1,0 +1,151 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppBar } from '@/components/AppBar';
+import { Button } from '@/components/Button';
+import { ListRow } from '@/components/ListRow';
+import { RecordCalendar, type DayMark } from '@/components/RecordCalendar';
+import { RETAKE } from '@/config/retake';
+import { colors, fonts } from '@/config/theme';
+import { useAuth } from '@/hooks/useAuth';
+import { useCultivation, usePastCultivations } from '@/hooks/useCultivation';
+import { useMonthRecords, type MonthRecord } from '@/hooks/useMonthRecords';
+import { usePhotoUrls } from '@/hooks/usePhotoUrls';
+import { useToday } from '@/hooks/useToday';
+import { useUser } from '@/hooks/useUser';
+import { circledStep, stepTitle } from '@/services/cultivation';
+import { formatDateDay, parseDate, toDateString } from '@/services/kst';
+import { thumbPath } from '@/services/records';
+
+// S8 달력 (02-ux.md): 월 달력(기록한 날은 썸네일 + 개수) · 날짜를 누르면 그날 기록 목록 · [이 날 기록 추가].
+// TODO(docs): 다음 단계 예상 구간 띠는 키트의 expected_days가 모두 null이라 그리지 않았다 (start.tsx 참고).
+// TODO(docs): 실패(failed) 기록만 있는 날의 달력 표시는 시안에 없어 숫자만 둔다. 목록 행은 문서 표대로 보인다.
+// TODO(docs): 시안(Figma)의 saved 행은 단계 이름이 첫 줄, 일기 요약이 둘째 줄인데 02-ux.md 표는 반대다. 문서(일기 첫 줄 → 단계 이름)를 따랐다.
+// TODO(docs): 선택한 날에 기록이 없을 때의 문구는 시안에 없어 임시로 둔다.
+const clamp = (date: string, from: string, to: string) => (date < from ? from : date > to ? to : date);
+
+export default function CalendarScreen() {
+  const router = useRouter();
+  const { date: dateParam } = useLocalSearchParams<{ date?: string }>();
+  const { user } = useAuth();
+  const { user: profile } = useUser(user?.uid);
+  const activeId = profile?.active_cultivation_id;
+  const { past } = usePastCultivations(user?.uid, !activeId);
+  const cid = activeId ?? past[0]?.id; // 진행 중인 재배가 없으면 가장 최근에 끝난 재배를 보여 준다
+  const { cultivation } = useCultivation(user?.uid, cid);
+  const today = useToday();
+
+  const from = cultivation?.planted_at ?? today;
+  const to = activeId ? today : (cultivation?.harvested_at ?? today);
+  const [selected, setSelected] = useState(dateParam ?? today);
+  const [view, setView] = useState(() => {
+    const { year, month } = parseDate(dateParam ?? today);
+    return { year, month };
+  });
+  // 다른 화면(S7 저장 뒤 등)에서 날짜를 넘겨 열면 그날로 이동한다
+  const [appliedParam, setAppliedParam] = useState(dateParam);
+  if (dateParam && dateParam !== appliedParam) {
+    const { year, month } = parseDate(dateParam);
+    setAppliedParam(dateParam);
+    setSelected(dateParam);
+    setView({ year, month });
+  }
+
+  const sel = clamp(selected, from, to);
+  const result = useMonthRecords(user?.uid, cid, view.year, view.month);
+  const records = Array.isArray(result) ? result : [];
+  const byDate = new Map<string, MonthRecord[]>();
+  for (const r of records) byDate.set(r.data.record_date, [...(byDate.get(r.data.record_date) ?? []), r]);
+  const dayRecords = byDate.get(sel) ?? [];
+
+  const thumbOf = (list: MonthRecord[]) => list.map((r) => thumbPath(r.data)).find((p): p is string => !!p);
+  const urls = usePhotoUrls([...new Set([...[...byDate.values()].map(thumbOf), ...dayRecords.map((r) => thumbPath(r.data))].filter((p): p is string => !!p))]);
+  const image = (path?: string) => (path && urls[path] ? { uri: urls[path] } : null);
+
+  // 단계 달성일 → ①~⑤ (기록과 같은 날 숫자 옆)
+  const achieved: Record<string, string> = {};
+  for (const [step, date] of Object.entries(cultivation?.step_done_at ?? {})) if (date) achieved[date] = circledStep(step as Parameters<typeof circledStep>[0]);
+
+  const marks: Record<string, DayMark> = {};
+  for (const [date, list] of byDate) {
+    const shown = list.some((r) => r.data.status === 'saved' || r.data.status === 'draft');
+    marks[date] = {
+      count: shown ? list.length : 0,
+      thumb: image(thumbOf(list)),
+      badge: list.some((r) => r.data.kind === 'free') ? '✿' : achieved[date],
+      note: list.some((r) => r.data.status === 'needs_retake') ? { text: '재촬영', tone: 'sun' } : list.some((r) => r.data.status === 'analyzing') ? { text: '분석 중', tone: 'sub' } : undefined,
+    };
+  }
+  for (const [date, badge] of Object.entries(achieved)) if (!marks[date]) marks[date] = { count: 0, badge };
+
+  const moveMonth = (delta: number) => {
+    const index = view.year * 12 + (view.month - 1) + delta;
+    const next = { year: Math.floor(index / 12), month: (index % 12) + 1 };
+    setView(next);
+    setSelected(clamp(next.year === parseDate(today).year && next.month === parseDate(today).month ? today : toDateString(next.year, next.month, 1), from, to));
+  };
+
+  const open = (r: MonthRecord) =>
+    r.data.status === 'saved' ? router.push({ pathname: '/record/detail/[id]', params: { id: r.id } }) : router.push({ pathname: '/record/[id]', params: { id: r.id } });
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <AppBar title="달력" />
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
+        <RecordCalendar year={view.year} month={view.month} selected={sel} from={from} to={to} marks={marks} onSelect={setSelected} onMonth={moveMonth} />
+        <View style={styles.divider} />
+
+        <View style={{ gap: 8 }}>
+          <View style={styles.dayHead}>
+            <Text style={styles.dayTitle}>{formatDateDay(sel)}</Text>
+            <Text style={styles.dayCount}>{`기록 ${dayRecords.length}개`}</Text>
+          </View>
+          {result === 'failed' ? (
+            <Text style={styles.sub}>기록을 불러오지 못했어요.</Text>
+          ) : dayRecords.length === 0 && result ? (
+            <Text style={styles.sub}>이 날은 아직 남긴 기록이 없어요.</Text>
+          ) : (
+            dayRecords.map((r) => <DayRow key={r.id} record={r} stepName={r.data.step ? stepTitle(cultivation ?? { schedule: [] }, r.data.step) : undefined} image={image(thumbPath(r.data))} onPress={() => open(r)} />)
+          )}
+        </View>
+      </ScrollView>
+      <View style={styles.footer}>
+        <Button label="이 날 기록 추가" disabled={!activeId || sel < from || sel > to} onPress={() => router.push({ pathname: '/capture', params: { date: sel } })} />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+// 02-ux.md S8 행 표: 상태마다 첫 줄·둘째 줄이 다르다
+function DayRow({ record, stepName, image, onPress }: { record: MonthRecord; stepName?: string; image: { uri: string } | null; onPress: () => void }) {
+  const r = record.data;
+  const line = (() => {
+    switch (r.status) {
+      case 'saved':
+        return { title: r.final_text?.trim() || '일기', sub: r.kind === 'free' ? '✿ 자유 기록' : (stepName ?? ''), color: undefined };
+      case 'draft':
+        return { title: '초안이 도착했어요', sub: '확인하고 저장해 주세요', color: undefined };
+      case 'analyzing':
+        return { title: '일기를 쓰고 있어요', sub: '분석 중', color: undefined };
+      case 'needs_retake':
+        return { title: RETAKE[r.retake_reason ?? 'BLURRY'].title, sub: '다시 찍기 필요', color: colors.sunText };
+      default:
+        return { title: '일기를 쓰지 못했어요', sub: '다시 시도', color: colors.tomatoText };
+    }
+  })();
+  return <ListRow title={line.title} subtitle={line.sub} subtitleColor={line.color} image={image} onPress={onPress} />;
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.raised },
+  scroll: { flex: 1, backgroundColor: colors.raised },
+  body: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 16, gap: 11 },
+  divider: { height: 1, backgroundColor: colors.line },
+  dayHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dayTitle: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 24, color: colors.text },
+  dayCount: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  sub: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
+  // 아래 30은 하단 바 위로 겹치는 촬영 버튼 자리다
+  footer: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 38 },
+});

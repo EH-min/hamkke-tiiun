@@ -19,8 +19,8 @@ import { signOut } from '@/services/auth';
 import { displayStep, plantedDay, stepGuide, stepHeadline, stepIcon, stepNumber, stepTitle } from '@/services/cultivation';
 import { kitImage } from '@/services/kits';
 import { formatMonthDay } from '@/services/kst';
+import { coverPath } from '@/services/records';
 import type { CultivationDoc } from '@/types/cultivation';
-import type { RecordDoc } from '@/types/record';
 
 // S4 홈 (02-ux.md). 재배 카드와 오늘의 가이드는 재배 문서에서 만든다.
 // TODO(docs): 이동 대상 화면(S5 로드맵, S13 그때와 지금, S10 재배 완료, S11 앨범)이 생기면 onPress를 연결한다.
@@ -29,9 +29,6 @@ import type { RecordDoc } from '@/types/record';
 // TODO(docs): 초안 외 상태(분석 중·다시 찍기·실패)의 홈 줄 문구는 시안에 없어 "작성 중인 기록"으로 임시로 둔다.
 // TODO(docs): 새 시안의 "첫 일기를 남겼어요"(씨앗 심은 날 첫 기록 뒤)와 "새 재배" 홈 상태는 기록 API·문서가 정해지면 만든다.
 const todo = () => {};
-
-// 대표 사진 = usable 사진만 남긴 배열의 cover_index번째 (04-api.md)
-const coverPath = (r: RecordDoc): string | undefined => r.photos.filter((p) => p.usable !== false)[r.cover_index ?? 0]?.path;
 
 export default function HomeScreen() {
   const { user } = useAuth();
