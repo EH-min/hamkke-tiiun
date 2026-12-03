@@ -23,7 +23,7 @@ import { coverPath } from '@/services/records';
 import type { CultivationDoc } from '@/types/cultivation';
 
 // S4 홈 (02-ux.md). 재배 카드와 오늘의 가이드는 재배 문서에서 만든다.
-// TODO(docs): 이동 대상 화면(S13 그때와 지금, S11 완성 앨범)이 생기면 onPress를 연결한다.
+// TODO(docs): 이동 대상 화면(S13 그때와 지금)이 생기면 onPress를 연결한다.
 // TODO(docs): 가이드가 "조금 더 기다려 봐요"로 바뀌는 기준(예상 시기)은 템플릿에 날짜가 없어 아직 적용하지 않는다.
 // TODO(docs): 백엔드 PR #5(가족 활동 추천)와 가이드의 관계가 정해지면 가이드 출처를 바꾼다. 지금은 템플릿 schedule의 guides/questions다.
 // TODO(docs): 초안 외 상태(분석 중·다시 찍기·실패)의 홈 줄 문구는 시안에 없어 "작성 중인 기록"으로 임시로 둔다.
@@ -157,7 +157,7 @@ function PostHarvest({ uid, id, cultivation, who }: { uid?: string; id: string; 
       <Text style={styles.harvestLine}>{`${cultivation.plant_name} · ${end} 수확`}</Text>
       <Text style={styles.harvestHeadline}>{text.headline}</Text>
 
-      <Pressable onPress={status === 'done' ? todo : () => router.push({ pathname: '/harvest', params: { cid: id } })} accessibilityRole="button" accessibilityLabel={`${who}의 ${cultivation.plant_name} 이야기, ${text.sub}`} style={styles.album}>
+      <Pressable onPress={() => router.push(status === 'done' ? { pathname: '/album/[cid]', params: { cid: id } } : { pathname: '/harvest', params: { cid: id } })} accessibilityRole="button" accessibilityLabel={`${who}의 ${cultivation.plant_name} 이야기, ${text.sub}`} style={styles.album}>
         {photo ? (
           <Image source={photo} style={styles.albumPhoto} accessibilityIgnoresInvertColors />
         ) : (
