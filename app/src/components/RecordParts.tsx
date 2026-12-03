@@ -36,9 +36,10 @@ export function PhotoStrip({
         const out = p.usable === false;
         const usableIndex = photos.slice(0, i).filter((q) => q.usable !== false).length; // usable 사진만 센 순서
         const isCover = !out && usableIndex === cover;
+        // 시안: 대표 182×116, 나머지 120×116
         const label = out ? `${excluded(p.reason).label} · 제외` : isCover ? coverLabel : undefined;
         return (
-          <View key={p.photo_id} style={[styles.photo, { height, width: Math.round(height * 1.5) }]}>
+          <View key={p.photo_id} style={[styles.photo, { height, width: Math.round(height * (isCover ? 1.57 : 1.03)) }]}>
             {urls[p.path] ? <Image source={{ uri: urls[p.path] }} style={StyleSheet.absoluteFill} blurRadius={out ? 14 : 0} accessibilityIgnoresInvertColors /> : null}
             {!!label && (
               <View style={styles.badge}>
@@ -150,7 +151,10 @@ export function BottomSheet({ visible, onClose, children, dim = 0.44, bottom = 2
           <View style={styles.handleBox}>
             <View style={styles.handle} />
           </View>
-          {children}
+          {/* 좁은 화면에서 후보가 많아도 시트가 화면 밖으로 넘치지 않게 높이를 제한하고 안에서 스크롤한다 */}
+          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 8 }} showsVerticalScrollIndicator={false}>
+            {children}
+          </ScrollView>
         </Pressable>
       </Pressable>
     </Modal>
@@ -205,7 +209,7 @@ const styles = StyleSheet.create({
   actionText: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, color: colors.text },
 
   dim: { flex: 1, justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.raised, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 12, paddingHorizontal: 24, gap: 8 },
+  sheet: { maxHeight: '90%', backgroundColor: colors.raised, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 12, paddingHorizontal: 24, gap: 8 },
   handleBox: { height: 14, alignItems: 'center', justifyContent: 'center' },
   handle: { width: 30, height: 3, borderRadius: 1.5, backgroundColor: colors.line },
   sheetTitleRow: { ...row, height: 49, justifyContent: 'space-between' },
