@@ -21,7 +21,7 @@ import type { CreateRecordRequest, UploadedPhoto } from '@/types/api';
 const MAX = 5;
 type Step = 'camera' | 'confirm' | 'upload';
 type Phase = 'uploading' | 'partial' | 'failed';
-type Session = { rid: string; key: string; uploaded: Map<string, UploadedPhoto>; post?: CreateRecordRequest };
+type Session = { rid: string; key: string; uploaded: Map<string, UploadedPhoto>; post?: CreateRecordRequest; uncertain?: boolean };
 
 export default function CaptureScreen() {
   const router = useRouter();
@@ -92,11 +92,12 @@ export default function CaptureScreen() {
     setPhase('uploading');
     setRegistering(true);
     try {
-      await postRecord(ses.post);
+      await postRecord(ses.post, () => (ses.uncertain = true));
       if (!c.cancelled) router.back(); // TODO(docs): S7로 이동
     } catch (e) {
       // 서버가 거절(4xx)한 요청은 기록이 만들어지지 않았으므로 고정을 풀어 사진을 고쳐서 다시 올릴 수 있게 한다.
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+      // 단, 앞선 시도 중 결과를 알 수 없었던 것(연결 끊김 등)이 한 번이라도 있었다면 서버에 기록이 이미 있을 수 있어서 고정을 유지한다.
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && !ses.uncertain) {
         ses.post = undefined;
         setPinned(false);
       }

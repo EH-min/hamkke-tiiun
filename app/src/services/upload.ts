@@ -79,8 +79,11 @@ export async function uploadPhotos(uid: string, rid: string, photos: LocalPhoto[
   return out;
 }
 
-/** POST /records. 연결 문제나 서버 오류는 자동으로 2번 더 시도하고, 4xx는 다시 보내도 같아서 바로 던진다. */
-export async function postRecord(input: CreateRecordRequest): Promise<void> {
+/**
+ * POST /records. 연결 문제나 서버 오류는 자동으로 2번 더 시도하고, 4xx는 다시 보내도 같아서 바로 던진다.
+ * 결과를 알 수 없이 끝난 시도(연결 끊김, 5xx)가 있으면 onUncertain을 부른다. 그 요청은 서버에서 기록을 만들었을 수 있다.
+ */
+export async function postRecord(input: CreateRecordRequest, onUncertain?: () => void): Promise<void> {
   let last: unknown;
   for (let i = 0; i < TRIES; i++) {
     try {
@@ -89,6 +92,7 @@ export async function postRecord(input: CreateRecordRequest): Promise<void> {
     } catch (e) {
       last = e;
       if (e instanceof ApiError && e.status >= 400 && e.status < 500) throw e;
+      onUncertain?.();
     }
   }
   throw last;
