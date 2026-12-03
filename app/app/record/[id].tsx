@@ -44,6 +44,14 @@ function useRun() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const running = useRef(false); // 버튼을 아주 빠르게 두 번 눌러도 요청이 겹치지 않게 한다
+  // 응답이 늦게 와서 그 사이 사용자가 이 화면을 나갔다면, 성공 뒤 이동(after)을 하지 않는다. 새로 연 화면을 덮어쓰지 않게 한다.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   async function run(fn: () => Promise<unknown>, after?: () => void) {
     if (running.current) return;
     running.current = true;
@@ -51,7 +59,7 @@ function useRun() {
     setError(null);
     try {
       await fn();
-      after?.();
+      if (mounted.current) after?.();
     } catch (e) {
       setError(errorMessage(e));
     }
