@@ -97,7 +97,17 @@ export function RecordCalendar({ year, month, selected, from, to, marks, onSelec
                     </View>
                   </View>
                 ) : (
-                  !!mark?.note && <Text style={[styles.note, mark.note.tone === 'sun' && { color: colors.sunText }]}>{mark.note.text}</Text>
+                  !!mark?.note && (
+                    <View style={styles.noteRow}>
+                      <Text style={[styles.note, mark.note.tone === 'sun' && { color: colors.sunText }]} numberOfLines={1}>
+                        {mark.note.text}
+                      </Text>
+                      {/* 분석 중·재촬영 기록만 있는 날도 그날 기록 전체 수를 보여 준다 */}
+                      <View style={styles.countSmall}>
+                        <Text style={styles.countSmallText}>{mark.count}</Text>
+                      </View>
+                    </View>
+                  )
                 )}
               </Pressable>
             );
@@ -127,5 +137,8 @@ const styles = StyleSheet.create({
   thumb: { width: '90%', height: 22, borderRadius: 4, overflow: 'hidden' },
   count: { position: 'absolute', right: 0, bottom: 0, width: 15, height: 15, borderRadius: 4, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   countText: { fontFamily: fonts.bold, fontSize: 9, lineHeight: 13, color: colors.raised },
-  note: { fontFamily: fonts.semibold, fontSize: 9, lineHeight: 13, color: colors.textSub },
+  note: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 9, lineHeight: 13, color: colors.textSub },
+  noteRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  countSmall: { width: 13, height: 13, borderRadius: 4, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  countSmallText: { fontFamily: fonts.bold, fontSize: 8, lineHeight: 11, color: colors.raised },
 });

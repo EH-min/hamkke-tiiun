@@ -37,8 +37,10 @@ export default function RecordDetail() {
   const del = useRun();
   const who = profile?.call_name ?? '아이';
 
+  // 삭제를 마치지 못한 기록은 상태와 상관없이 여기서 삭제만 다시 시도한다
+  const pendingDelete = !!record?.delete_pending;
   // 저장 전 기록(분석 중·초안 등)이나 사진 정리가 남은 기록은 S7에서 이어 간다
-  const unfinished = !!record && (record.status !== 'saved' || hasPendingCleanup(record));
+  const unfinished = !!record && !pendingDelete && (record.status !== 'saved' || hasPendingCleanup(record));
   useEffect(() => {
     if (unfinished) router.replace({ pathname: '/record/[id]', params: { id } });
   }, [unfinished, id, router]);
@@ -47,6 +49,26 @@ export default function RecordDetail() {
   if (loading) return <Frame onBack={leave} body={<ActivityIndicator color={colors.text} style={{ marginTop: 40 }} />} />;
   if (!record) return <Frame onBack={leave} body={del.busy ? null : <Text style={styles.sub}>기록을 찾을 수 없어요.</Text>} />;
   if (unfinished) return null;
+
+  if (pendingDelete) {
+    return (
+      <Frame
+        onBack={leave}
+        body={
+          <>
+            <Heading date={record.record_date} who={who} />
+            <Text style={styles.sub}>이 기록은 삭제를 마치지 못했어요. 다시 삭제해 주세요.</Text>
+          </>
+        }
+        footer={
+          <>
+            {!!del.error && <Text style={styles.error}>{del.error}</Text>}
+            <Button label="기록 삭제" variant="danger" loading={del.busy} loadingLabel="삭제하는 중…" onPress={() => del.run(() => deleteRecord(id), () => leave())} />
+          </>
+        }
+      />
+    );
+  }
 
   if (editing) {
     return (
