@@ -25,7 +25,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: 'POST' | 'PATCH', path: string, body: unknown): Promise<T> {
+async function request<T>(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   if (!BASE_URL) throw new ApiError('NOT_CONFIGURED', 0, 'EXPO_PUBLIC_API_BASE_URL is empty');
   const user = getFirebaseAuth()?.currentUser;
   if (!user) throw new ApiError('UNAUTHENTICATED', 401, 'not signed in');
@@ -76,3 +76,6 @@ export function saveRecord(rid: string, input: SaveRecordRequest): Promise<unkno
 export const retryRecord = (rid: string, expected_run: number, photos?: UploadedPhoto[]): Promise<unknown> => request('POST', `/records/${rid}/retry`, photos ? { expected_run, photos } : { expected_run });
 export const freeRecord = (rid: string, expected_run: number): Promise<unknown> => request('POST', `/records/${rid}/free`, { expected_run });
 export const redraftRecord = (rid: string, expected_run: number): Promise<unknown> => request('POST', `/records/${rid}/redraft`, { expected_run });
+
+/** S9 [삭제]. 글과 사진이 함께 지워진다. 앨범이 만들어지는 중이면 서버가 그 작업을 무효로 한다 (04-api.md). */
+export const deleteRecord = (rid: string): Promise<unknown> => request('DELETE', `/records/${rid}`);

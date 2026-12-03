@@ -10,8 +10,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePhotoUrls } from '@/hooks/usePhotoUrls';
 import { hasPendingCleanup } from '@/hooks/useOpenRecord';
 import { useRecord } from '@/hooks/useRecord';
+import { useRun } from '@/hooks/useRun';
 import { useUser } from '@/hooks/useUser';
-import { ApiError, freeRecord, redraftRecord, retryRecord, saveRecord } from '@/services/api';
+import { freeRecord, redraftRecord, retryRecord, saveRecord } from '@/services/api';
 import { formatDateDay, formatMonthDay } from '@/services/kst';
 import type { RetakeReason, RoadmapStep } from '@/types/enums';
 import type { RecordDoc } from '@/types/record';
@@ -30,44 +31,6 @@ const RETAKE: Record<RetakeReason, { title: string; tip: string }> = {
   UNSAFE: { title: '이 사진은 쓸 수 없어요', tip: '다른 사진으로 다시 찍어 주세요.' },
 };
 const SUBJECT: Record<string, string> = { child: '아이 사진', plant: '식물 사진', both: '함께 찍은 사진' };
-
-function errorMessage(e: unknown): string {
-  const code = e instanceof ApiError ? e.code : '';
-  if (code === 'RECORD_NOT_SAVABLE') return '지금은 저장할 수 없는 기록이에요.';
-  if (code === 'ALBUM_BUILDING') return '앨범을 만드는 중이에요. 잠시 뒤 다시 저장해 주세요.';
-  if (code === 'NETWORK') return '인터넷 연결을 확인하고 다시 시도해 주세요.';
-  if (e instanceof ApiError && e.status === 409) return '이미 처리 중이에요. 잠시 뒤 다시 확인해 주세요.';
-  return '요청을 보내지 못했어요. 다시 시도해 주세요.';
-}
-
-function useRun() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const running = useRef(false); // 버튼을 아주 빠르게 두 번 눌러도 요청이 겹치지 않게 한다
-  // 응답이 늦게 와서 그 사이 사용자가 이 화면을 나갔다면, 성공 뒤 이동(after)을 하지 않는다. 새로 연 화면을 덮어쓰지 않게 한다.
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  async function run(fn: () => Promise<unknown>, after?: () => void) {
-    if (running.current) return;
-    running.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-      if (mounted.current) after?.();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-    running.current = false;
-    setBusy(false);
-  }
-  return { busy, error, run };
-}
 
 export default function RecordScreen() {
   const router = useRouter();

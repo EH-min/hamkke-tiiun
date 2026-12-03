@@ -46,3 +46,10 @@ export function formatDateDay(date: string): string {
   const { year, month, day } = parseDate(date);
   return `${month}월 ${day}일 ${DAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]}요일`;
 }
+
+/** '오후 7:20' (KST). 저장 시각 표시용 */
+export function formatTime(ms: number): string {
+  const d = new Date(ms + KST_OFFSET_MS);
+  const h = d.getUTCHours();
+  return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(d.getUTCMinutes())}`;
+}
