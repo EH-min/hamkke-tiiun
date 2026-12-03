@@ -7,7 +7,7 @@ import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
-import { useAlbum, useCultivation } from '@/hooks/useCultivation';
+import { useAlbumState, useCultivation } from '@/hooks/useCultivation';
 import { useRun } from '@/hooks/useRun';
 import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
@@ -26,14 +26,29 @@ export default function HarvestScreen() {
   const { cid: cidParam } = useLocalSearchParams<{ cid?: string }>();
   const { user } = useAuth();
   const { user: profile } = useUser(user?.uid);
-  const cid = cidParam ?? profile?.active_cultivation_id;
+  // 수확하면 서버가 active_cultivation_id를 비운다. 화면을 연 재배는 화면이 열려 있는 동안 계속 따라간다.
+  const active = profile?.active_cultivation_id;
+  const [kept, setKept] = useState<string | undefined>();
+  if (!cidParam && active && !kept) setKept(active);
+  const cid = cidParam ?? kept ?? active;
   const { cultivation } = useCultivation(user?.uid, cid);
-  const album = useAlbum(user?.uid, cid);
+  const { loading: albumLoading, album } = useAlbumState(user?.uid, cid);
   const today = useToday();
   const [now, setNow] = useState(() => Date.now());
   const build = useRun();
 
   const status = album?.status;
+  // 끝난 재배인데 앨범 문서가 없으면 서버가 다시 만들어 준다 (04-api.md). 두 문서가 거의 동시에 바뀌는 순간을 넘기려고 잠시 기다린 뒤에 복구 화면을 보인다.
+  const missing = cultivation?.status === 'done' && !albumLoading && !album;
+  const [confirmed, setConfirmed] = useState(false);
+  useEffect(() => {
+    if (!missing) return;
+    const t = setTimeout(() => setConfirmed(true), 3000);
+    return () => {
+      clearTimeout(t);
+      setConfirmed(false);
+    };
+  }, [missing]);
   // 만드는 중(building)인데 작업 기한이 없거나 지났으면 멈춘 것으로 본다 (02-ux.md S10)
   useEffect(() => {
     if (status !== 'building') return;
@@ -73,7 +88,7 @@ export default function HarvestScreen() {
 
   // 끝난 재배: 앨범 문서의 status를 따른다. 문서가 아직 없거나 만드는 중이면 진행 화면이다.
   const stuck = status === 'building' && (!album?.dispatch_lease_until || album.dispatch_lease_until.toMillis() < now);
-  if (status === 'failed' || stuck) {
+  if (status === 'failed' || stuck || (missing && confirmed)) {
     return (
       <Frame onBack={back}>
         {!stuck && <Icon name="status-caution" size={27} />}

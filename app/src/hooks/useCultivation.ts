@@ -56,6 +56,11 @@ export function usePastCultivations(uid: string | undefined, enabled: boolean): 
 
 // users/{uid}/albums/{cid} 구독 (문서 id = 재배 id). 앨범이 없거나 읽지 못하면 album은 null이다.
 export function useAlbum(uid: string | undefined, cid: string | undefined): AlbumDoc | null {
+  return useAlbumState(uid, cid).album;
+}
+
+// 앨범 문서를 불러오는 중(loading)과 불러왔는데 문서가 없거나 읽지 못한 것(album=null)을 구분해야 할 때 쓴다.
+export function useAlbumState(uid: string | undefined, cid: string | undefined): { loading: boolean; album: AlbumDoc | null } {
   const [snap, setSnap] = useState<{ key: string; data: AlbumDoc | null } | null>(null);
   const key = uid && cid ? `${uid}/${cid}` : '';
 
@@ -69,5 +74,6 @@ export function useAlbum(uid: string | undefined, cid: string | undefined): Albu
     );
   }, [uid, cid, key]);
 
-  return snap?.key === key ? snap.data : null;
+  const loading = !!key && snap?.key !== key;
+  return { loading, album: snap?.key === key ? snap.data : null };
 }
