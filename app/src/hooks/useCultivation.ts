@@ -59,9 +59,11 @@ export function useAlbum(uid: string | undefined, cid: string | undefined): Albu
   return useAlbumState(uid, cid).album;
 }
 
-// 앨범 문서를 불러오는 중(loading)과 불러왔는데 문서가 없거나 읽지 못한 것(album=null)을 구분해야 할 때 쓴다.
-export function useAlbumState(uid: string | undefined, cid: string | undefined): { loading: boolean; album: AlbumDoc | null } {
-  const [snap, setSnap] = useState<{ key: string; data: AlbumDoc | null } | null>(null);
+// 앨범 문서를 불러오는 중(loading), 문서가 없는 것(album=null), 읽지 못한 것(failed)을 구분해야 할 때 쓴다.
+// 구독은 오류 뒤 더 이벤트를 주지 않으므로 failed일 때는 reload()로 다시 구독한다.
+export function useAlbumState(uid: string | undefined, cid: string | undefined): { loading: boolean; album: AlbumDoc | null; failed: boolean; reload: () => void } {
+  const [snap, setSnap] = useState<{ key: string; data: AlbumDoc | null; failed?: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const key = uid && cid ? `${uid}/${cid}` : '';
 
   useEffect(() => {
@@ -70,10 +72,14 @@ export function useAlbumState(uid: string | undefined, cid: string | undefined):
     return onSnapshot(
       doc(db, 'users', uid, 'albums', cid),
       (s) => setSnap({ key, data: s.exists() ? (s.data() as AlbumDoc) : null }),
-      () => setSnap({ key, data: null }),
+      () => setSnap({ key, data: null, failed: true }),
     );
-  }, [uid, cid, key]);
+  }, [uid, cid, key, attempt]);
 
   const loading = !!key && snap?.key !== key;
-  return { loading, album: snap?.key === key ? snap.data : null };
+  const reload = () => {
+    setSnap(null);
+    setAttempt((n) => n + 1);
+  };
+  return { loading, album: snap?.key === key ? snap.data : null, failed: snap?.key === key && !!snap.failed, reload };
 }

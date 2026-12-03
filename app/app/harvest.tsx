@@ -32,14 +32,14 @@ export default function HarvestScreen() {
   if (!cidParam && active && !kept) setKept(active);
   const cid = cidParam ?? kept ?? active;
   const { cultivation } = useCultivation(user?.uid, cid);
-  const { loading: albumLoading, album } = useAlbumState(user?.uid, cid);
+  const { loading: albumLoading, album, failed: albumReadFailed, reload: reloadAlbum } = useAlbumState(user?.uid, cid);
   const today = useToday();
   const [now, setNow] = useState(() => Date.now());
   const build = useRun();
 
   const status = album?.status;
   // 끝난 재배인데 앨범 문서가 없으면 서버가 다시 만들어 준다 (04-api.md). 두 문서가 거의 동시에 바뀌는 순간을 넘기려고 잠시 기다린 뒤에 복구 화면을 보인다.
-  const missing = cultivation?.status === 'done' && !albumLoading && !album;
+  const missing = cultivation?.status === 'done' && !albumLoading && !album && !albumReadFailed;
   const [confirmed, setConfirmed] = useState(false);
   useEffect(() => {
     if (!missing) return;
@@ -82,6 +82,20 @@ export default function HarvestScreen() {
         {!!build.error && <Text style={styles.error}>{build.error}</Text>}
         <Button label="수확하고 앨범 만들기" loading={build.busy} loadingLabel="시작하는 중…" onPress={start} />
         <Button label="아직 더 기를래요" variant="secondary" disabled={build.busy} onPress={back} />
+      </Frame>
+    );
+  }
+
+  // 앨범 문서를 읽지 못한 것은 문서가 없는 것과 다르다: 다시 만들기 대신 다시 불러온다.
+  // TODO(docs): 이 화면의 문구는 시안에 없어 임시로 둔다.
+  if (cultivation.status === 'done' && albumReadFailed) {
+    return (
+      <Frame onBack={back}>
+        <Text style={[styles.title, { fontSize: 27, lineHeight: 39 }]}>앨범 정보를 불러오지 못했어요</Text>
+        <Text style={[styles.sub, { marginTop: 20, lineHeight: 24 }]}>{'인터넷 연결을 확인하고\n다시 불러와 주세요.'}</Text>
+        <View style={{ flex: 1 }} />
+        <Button label="다시 불러오기" onPress={reloadAlbum} />
+        <Button label="홈으로" variant="secondary" onPress={home} />
       </Frame>
     );
   }
