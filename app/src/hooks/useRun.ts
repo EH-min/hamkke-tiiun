@@ -6,6 +6,8 @@ export function errorMessage(e: unknown): string {
   const code = e instanceof ApiError ? e.code : '';
   if (code === 'RECORD_NOT_SAVABLE') return '지금은 저장할 수 없는 기록이에요.';
   if (code === 'ALBUM_BUILDING') return '앨범을 만드는 중이에요. 잠시 뒤 다시 저장해 주세요.';
+  // 서버가 삭제 접수 여부를 확정하지 못한 경우: 이미 접수됐을 수도 있다 (04-api.md DELETE /me)
+  if (code === 'ACCOUNT_DELETION_STATE_UNKNOWN') return '삭제 요청이 접수됐는지 확인하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.';
   if (code === 'NETWORK') return '인터넷 연결을 확인하고 다시 시도해 주세요.';
   if (e instanceof ApiError && e.status === 409) return '이미 처리 중이에요. 잠시 뒤 다시 확인해 주세요.';
   return '요청을 보내지 못했어요. 다시 시도해 주세요.';

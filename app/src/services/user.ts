@@ -26,3 +26,29 @@ export async function saveProfile(uid: string, input: { childName: string; child
     push_enabled: true,
   });
 }
+
+// 01-decisions.md "아이 나이": 정수 1~13
+export const AGE_MIN = 1;
+export const AGE_MAX = 13;
+
+/** 숫자만 남긴 입력값을 나이로 바꾼다. 비었거나 범위 밖이면 null */
+export function parseAge(text: string): UserDoc['child_age'] | null {
+  if (!/^[0-9]{1,2}$/.test(text)) return null;
+  const n = Number(text);
+  return n >= AGE_MIN && n <= AGE_MAX ? n : null;
+}
+
+// S12 마이: 아이 프로필 수정. 호칭(call_name)도 이름에서 다시 만든다. 보안 규칙의 update 허용 필드 안에서만 쓴다.
+export async function updateChild(uid: string, input: { childName: string; childAge: UserDoc['child_age'] }): Promise<void> {
+  const db = getFirebaseDb();
+  if (!db) throw new Error('firebase-not-configured');
+  const name = input.childName.trim();
+  await updateDoc(doc(db, 'users', uid), { child_name: name, call_name: toCallName(name), child_age: input.childAge });
+}
+
+// S12 마이: 일기 말투(다음에 만드는 초안부터 적용)와 가이드 알림 켜기·끄기
+export async function updateSettings(uid: string, input: Partial<Pick<UserDoc, 'tone' | 'push_enabled'>>): Promise<void> {
+  const db = getFirebaseDb();
+  if (!db) throw new Error('firebase-not-configured');
+  await updateDoc(doc(db, 'users', uid), input);
+}

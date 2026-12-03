@@ -82,3 +82,6 @@ export const completeCultivation = (cid: string): Promise<unknown> => request('P
 
 /** S9 [삭제]. 글과 사진이 함께 지워진다. 앨범이 만들어지는 중이면 서버가 그 작업을 무효로 한다 (04-api.md). */
 export const deleteRecord = (rid: string): Promise<unknown> => request('DELETE', `/records/${rid}`);
+
+/** S12 [계정과 데이터 삭제]. 요청 즉시 앱 접근이 막히고 서버가 정리한다(202, 본문 없음). 되돌릴 수 없다 (04-api.md). */
+export const deleteAccount = (): Promise<unknown> => request('DELETE', '/me');
