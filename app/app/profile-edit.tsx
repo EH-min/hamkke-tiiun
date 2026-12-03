@@ -42,7 +42,7 @@ function Form({ uid, initialName, initialAge, onDone, onBack }: { uid: string; i
   const ageError = ageText.length > 0 && age === null ? `${AGE_MIN}~${AGE_MAX}살 사이로 적어 주세요` : undefined;
   // 바뀐 값은 화면을 연 시점의 값과 비교한다. 실시간 프로필(initial*)은 다른 기기에서 고치면 바뀌어서, 그걸 기준으로 하면 내가 건드리지 않은 값을 이전 값으로 다시 저장하게 된다.
   const nameChanged = trimmed !== start.name.trim();
-  const ageChanged = ageText !== start.age;
+  const ageChanged = age !== parseAge(start.age); // 숫자로 비교한다("6"과 "06"은 같은 나이)
   const canSave = trimmed.length > 0 && age !== null && (nameChanged || ageChanged);
 
   async function save() {

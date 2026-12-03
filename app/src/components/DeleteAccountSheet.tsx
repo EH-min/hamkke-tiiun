@@ -25,7 +25,9 @@ export function DeleteAccountSheet({ visible, uid, onClose }: { visible: boolean
         loadingLabel="요청하는 중…"
         onPress={() =>
           del.run(async () => {
-            await deleteAccount();
+            // 확인 시트가 연결된 계정(uid)과 요청을 보낼 계정이 같을 때만 보낸다. 다르면 요청 전에 막는다.
+            if (!uid) throw new Error('no-uid');
+            await deleteAccount(uid);
             // 응답을 기다리는 사이 다른 계정으로 로그인했다면 그 계정의 안내·세션은 건드리지 않는다.
             // (서버가 이미 계정을 지워 로그아웃된 상태(currentUser 없음)나 같은 계정일 때만 정리한다.)
             const current = getFirebaseAuth()?.currentUser?.uid;
