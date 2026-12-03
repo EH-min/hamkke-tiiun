@@ -9,9 +9,6 @@ import { formatMonthDay, todayKst } from './kst';
 // 기록 API와 records 구독(users/{uid}/records)이 생기면 이 파일을 지우고 실제 데이터(일기 첫 줄)로 바꾼다.
 // 화면 모양 확인용으로 단계에 맞춰 Figma 시안과 같은 개수를 만든다. 사진은 키트 사진을 쓴다.
 
-/** true로 바꾸면 홈 맨 위에 "초안 도착" 줄을 보여 준다 (Figma "초안 도착" 확인용). */
-export const DUMMY_DRAFT_ARRIVED = false;
-
 export type HomeRecord = { id: string; title: string; subtitle: string; image: ImageSourcePropType | null };
 
 export function dummyRecentRecords(c: CultivationDoc, step: RoadmapStep, who: string): HomeRecord[] {

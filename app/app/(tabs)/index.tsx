@@ -10,11 +10,12 @@ import { ListRow } from '@/components/ListRow';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useAlbum, useCultivation, usePastCultivations } from '@/hooks/useCultivation';
+import { useOpenRecord } from '@/hooks/useOpenRecord';
 import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
 import { signOut } from '@/services/auth';
 import { displayStep, plantedDay, stepGuide, stepHeadline, stepIcon, stepNumber, stepTitle } from '@/services/cultivation';
-import { DUMMY_DRAFT_ARRIVED, dummyRecentRecords } from '@/services/dummyRecords';
+import { dummyRecentRecords } from '@/services/dummyRecords';
 import { kitImage } from '@/services/kits';
 import { formatMonthDay } from '@/services/kst';
 import type { CultivationDoc } from '@/types/cultivation';
@@ -23,6 +24,7 @@ import type { CultivationDoc } from '@/types/cultivation';
 // TODO(docs): 이동 대상 화면(S5 로드맵, S13 그때와 지금, S7 초안, S9 기록 상세, S10 재배 완료, S11 앨범)이 생기면 onPress를 연결한다.
 // TODO(docs): 가이드가 "조금 더 기다려 봐요"로 바뀌는 기준(예상 시기)은 템플릿에 날짜가 없어 아직 적용하지 않는다.
 // TODO(docs): 백엔드 PR #5(가족 활동 추천)와 가이드의 관계가 정해지면 가이드 출처를 바꾼다. 지금은 템플릿 schedule의 guides/questions다.
+// TODO(docs): 초안 외 상태(분석 중·다시 찍기·실패)의 홈 줄 문구는 시안에 없어 "작성 중인 기록"으로 임시로 둔다.
 // TODO(docs): 새 시안의 "첫 일기를 남겼어요"(씨앗 심은 날 첫 기록 뒤)와 "새 재배" 홈 상태는 기록 API·문서가 정해지면 만든다.
 const todo = () => {};
 
@@ -39,7 +41,7 @@ export default function HomeScreen() {
       <AppBar title="함께틔운" />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {cultivation ? (
-          <ActiveHome cultivation={cultivation} who={who} />
+          <ActiveHome uid={user?.uid} cid={activeId} cultivation={cultivation} who={who} />
         ) : !activeId && past[0] ? (
           <PostHarvest uid={user?.uid} id={past[0].id} cultivation={past[0].data} who={who} />
         ) : activeId && !loading ? (
@@ -55,28 +57,34 @@ export default function HomeScreen() {
   );
 }
 
-function ActiveHome({ cultivation, who }: { cultivation: CultivationDoc; who: string }) {
+function ActiveHome({ uid, cid, cultivation, who }: { uid?: string; cid?: string; cultivation: CultivationDoc; who: string }) {
   const router = useRouter();
   const today = useToday();
   const step = displayStep(cultivation, today);
   const guide = stepGuide(cultivation, step);
   // 더미 기록은 개발 빌드의 미리보기에서만 보인다. 기록 구독이 연결되기 전 일반 빌드에는 최근 기록 영역을 두지 않는다.
   const records = __DEV__ ? dummyRecentRecords(cultivation, step, who) : [];
-  const draft = DUMMY_DRAFT_ARRIVED; // TODO(docs): 저장 안 된 draft 기록이 있을 때 (records 구독)
+  const open = useOpenRecord(uid, cid); // 저장하지 않은 기록이 있으면 S7로 돌아갈 수 있다
   const title = stepTitle(cultivation, step) ?? '';
 
   return (
     <>
-      {draft && (
-        <Pressable onPress={todo} accessibilityRole="button" accessibilityLabel="초안 도착, 일기 이어 쓰기" style={styles.draft}>
+      {open.map((o) => (
+        <Pressable
+          key={o.id}
+          onPress={() => router.push({ pathname: '/record/[id]', params: { id: o.id } })}
+          accessibilityRole="button"
+          accessibilityLabel={`${formatMonthDay(o.data.record_date)} ${o.data.status === 'draft' ? '초안 도착, 일기 이어 쓰기' : '작성 중인 기록, 이어서 확인하기'}`}
+          style={styles.draft}
+        >
           <View style={styles.draftBar} />
           <View style={styles.draftTexts}>
-            <Text style={styles.draftTitle}>초안 도착</Text>
-            <Text style={styles.draftSub}>일기 이어 쓰기</Text>
+            <Text style={styles.draftTitle}>{o.data.status === 'draft' ? '초안 도착' : '작성 중인 기록'}</Text>
+            <Text style={styles.draftSub}>{`${formatMonthDay(o.data.record_date)} · ${o.data.status === 'draft' ? '일기 이어 쓰기' : '이어서 확인하기'}`}</Text>
           </View>
           <Chevron />
         </Pressable>
-      )}
+      ))}
 
       {guide && (
         <GuideCard
