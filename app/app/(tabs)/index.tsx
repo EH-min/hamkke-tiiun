@@ -76,7 +76,7 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
 
   return (
     <>
-      {open.map((o) => (
+      {(open ?? []).map((o) => (
         <Pressable
           key={o.id}
           onPress={() => router.push({ pathname: '/record/[id]', params: { id: o.id } })}
@@ -98,8 +98,8 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
           headline={stepHeadline(step, title)}
           guide={guide.guide}
           question={guide.question}
-          // 저장한 기록도, 이어 쓸 기록도 없을 때만 "첫 사진 찍기". 불러오는 동안에는 "지금 찍기"로 둔다.
-          buttonLabel={records?.length === 0 && open.length === 0 ? '첫 사진 찍기' : '지금 찍기'}
+          // 저장한 기록도, 이어 쓸 기록도 없다는 것을 두 조회가 모두 성공해서 알았을 때만 "첫 사진 찍기". 불러오는 중이거나 실패했으면 "지금 찍기"로 둔다.
+          buttonLabel={records?.length === 0 && open?.length === 0 ? '첫 사진 찍기' : '지금 찍기'}
           onCapture={() => router.push('/capture')}
         />
       )}
