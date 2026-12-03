@@ -2,18 +2,26 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
+    function accountIsActive(uid) {
+      return !exists(/databases/$(db)/documents/account_deletions/$(uid));
+    }
+
     match /users/{uid} {
-      allow read: if request.auth.uid == uid;
-      allow create: if request.auth.uid == uid
+      allow read: if request.auth != null && request.auth.uid == uid && accountIsActive(uid);
+      allow create: if request.auth != null && request.auth.uid == uid && accountIsActive(uid)
         && request.resource.data.keys().hasOnly(
           ['child_name','call_name','child_age','tone','push_enabled','push_token','consent_at','created_at']);
-      allow update: if request.auth.uid == uid
+      allow update: if request.auth != null && request.auth.uid == uid && accountIsActive(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
           ['child_name','call_name','child_age','tone','push_enabled','push_token']);
       match /{sub=**} {
-        allow read: if request.auth.uid == uid;
+        allow read: if request.auth != null && request.auth.uid == uid && accountIsActive(uid);
         allow write: if false;   // 서버(Admin SDK)만
       }
+    }
+
+    match /account_deletions/{uid} {
+      allow read, write: if false;
     }
   }
 }

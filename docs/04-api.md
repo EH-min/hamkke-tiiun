@@ -19,7 +19,7 @@
 | `POST /records/{rid}/free` | `{ expected_run }` | `202` | `needs_retake` + `retake_reason=IRRELEVANT`에서만. `kind=free`, `mode=free` |
 | `POST /records/{rid}/redraft` | `{ expected_run }` | `202` | roadmap/free `draft`이고 `redraft_count<3`일 때만. `mode=redraft`; 기록 종류에 맞춰 필드를 저장 |
 | `DELETE /records/{rid}` | ? | `204` | Claims deletion in Firestore first, which blocks saves, retries, and worker writes; `delete_claim` serializes concurrent DELETE calls and the final transaction verifies the same record incarnation. It deletes only the exact photo generations referenced by the record, then deletes the record and recalculates cultivation progress in one transaction. Claims expire after five minutes, so a later DELETE can recover an interrupted or unfinalized operation. If the cultivation album exists, deletion invalidates its build and clears derived chapters/covers; call completion again to rebuild it. |
-| `DELETE /me` | — | `202` (본문 없음) | 인증된 사용자의 `users/{uid}/` Storage 객체를 현재 generation 조건으로 삭제하고, Firestore 사용자 문서 및 모든 하위 컬렉션을 재귀 삭제한 뒤 Firebase Auth 계정을 삭제한다. 일부 삭제 단계에서 실패하면 `503 ACCOUNT_DELETION_FAILED`; Auth 계정은 마지막에 삭제하므로 같은 ID 토큰으로 재시도할 수 있다. 이미 없는 Storage 객체·Auth 계정은 성공으로 처리한다. |
+| `DELETE /me` | — | `202` (본문 없음) | 서버 전용 `account_deletions/{uid}` tombstone을 먼저 기록해 앱의 Firestore 읽기와 Storage 읽기·새 업로드를 차단하고, 8일 뒤 정리 작업을 예약한 뒤 Firebase Auth 계정을 삭제한다. Storage resumable session은 최대 1주일 유효하므로 예약 작업은 세션 만료 이후 Storage prefix 전체와 `users/{uid}` 문서 트리를 다시 삭제하고 tombstone을 제거한다. 예약 등록 실패는 `503 ACCOUNT_DELETION_FAILED`; 같은 유효 ID 토큰으로 다시 요청할 수 있으며 이미 삭제된 Auth 계정의 재요청도 `202`다. |
 
 ## 요청 예시 (첫 흐름)
 
@@ -114,8 +114,9 @@
 |---|---|---|---|
 | `POST /tasks/analyze-record` | `{ uid, record_id, record_instance_id, mode, run }` | Cloud Tasks | 일기 그래프 실행 (`05-agent.md`) |
 | `POST /tasks/build-album` | `{ uid, cultivation_id, build_id }` | Cloud Tasks | 현재 `build_id`의 `building` 앨범만 처리·저장. named task로 중복 등록을 막고 오래된 작업 결과는 폐기 |
+  | `POST /tasks/delete-account` | `{ uid, deletion_id }` | Cloud Tasks (삭제 요청 8일 뒤 예약) | 동일한 tombstone 세대만 정리. Storage 세션 만료 후 Storage 및 Firestore 데이터 삭제, Firebase Auth 삭제를 재확인하고 마지막에 tombstone 제거. 실패 시 Cloud Tasks 재시도 |
 | `POST /tasks/daily-push` | `{}` | Cloud Scheduler 19:00 KST | 가이드 푸시 (Expo Push API) |
-| `POST /tasks/cleanup` | `{}` | Cloud Scheduler 03:00 KST | (여유 되면) 저장 안 된 7일 지난 기록 삭제 |
+| `POST /tasks/cleanup` | `{}` | Cloud Scheduler 03:00 KST | 만료된 계정 삭제 tombstone을 재처리한다. 저장 안 된 7일 지난 기록 정리는 선택 작업이며 아직 구현하지 않았다. |
 
 ## 대기열 (`server/app/services/queue.py`)
 

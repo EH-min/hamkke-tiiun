@@ -1,20 +1,70 @@
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+from uuid import uuid4
+
 from firebase_admin import auth
 from google.api_core.exceptions import NotFound
+from google.cloud import firestore
 
 from app.firebase import get_firebase_app
 from app.firestore import get_firestore_client
 from app.services.storage import get_storage_bucket
 
 
-def delete_account(uid: str) -> None:
-    """Delete all user-owned Storage and Firestore data, then the Auth account.
+# Cloud Storage resumable upload sessions remain usable for up to one week.
+# The extra day makes the final object sweep strictly later than that window.
+UPLOAD_SESSION_DRAIN = timedelta(days=8)
+RETRYABLE_BULK_WRITER_CODES = {2, 4, 8, 10, 13, 14}
+MAX_BULK_WRITER_ATTEMPTS = 15
 
-    Auth is deleted last so a caller can retry after a partial infrastructure
-    failure using the same still-valid ID token.
-    """
-    prefix = f"users/{uid}/"
+
+class AccountDeletionNotReady(Exception):
+    """Raised if a scheduled cleanup arrives before upload sessions expire."""
+
+
+def _deletion_ref(uid: str):
+    return get_firestore_client().collection("account_deletions").document(uid)
+
+
+def account_deletion_pending(uid: str) -> bool:
+    return _deletion_ref(uid).get().exists
+
+
+def get_account_deletion(uid: str) -> dict | None:
+    snapshot = _deletion_ref(uid).get()
+    return (snapshot.to_dict() or {}) if snapshot.exists else None
+
+
+def begin_account_deletion(uid: str) -> dict:
+    client = get_firestore_client()
+    deletion_ref = client.collection("account_deletions").document(uid)
+    proposed_id = uuid4().hex
+    now = datetime.now(timezone.utc)
+
+    @firestore.transactional
+    def create_or_resume(transaction):
+        snapshot = deletion_ref.get(transaction=transaction)
+        if snapshot.exists:
+            return snapshot.to_dict() or {}
+        marker = {
+            "deletion_id": proposed_id,
+            "created_at": now,
+            "cleanup_after": now + UPLOAD_SESSION_DRAIN,
+        }
+        transaction.create(deletion_ref, marker)
+        return marker
+
+    return create_or_resume(client.transaction())
+
+
+def account_deletion_task_name(uid: str, deletion_id: str) -> str:
+    identity = f"{uid}\0{deletion_id}".encode("utf-8")
+    return f"account-delete-{sha256(identity).hexdigest()[:32]}"
+
+
+def _delete_storage_prefix(uid: str) -> None:
     bucket = get_storage_bucket()
-    for listed_blob in bucket.list_blobs(prefix=prefix):
+    for listed_blob in bucket.list_blobs(prefix=f"users/{uid}/"):
         generation = listed_blob.generation
         if generation is None:
             listed_blob.reload()
@@ -24,15 +74,80 @@ def delete_account(uid: str) -> None:
         try:
             bucket.blob(listed_blob.name).delete(if_generation_match=int(generation))
         except NotFound:
-            # A concurrent cleanup already removed this exact object.
             continue
 
+
+def _delete_firestore_tree(uid: str) -> None:
     client = get_firestore_client()
-    user_ref = client.collection("users").document(uid)
-    client.recursive_delete(user_ref, chunk_size=400)
+    bulk_writer = client.bulk_writer()
+    terminal_errors: list[str] = []
+
+    def record_write_error(error, writer) -> bool:
+        if (
+            error.code in RETRYABLE_BULK_WRITER_CODES
+            and error.attempts < MAX_BULK_WRITER_ATTEMPTS
+        ):
+            return True
+        terminal_errors.append(str(error.code))
+        return False
+
+    bulk_writer.on_write_error(record_write_error)
+    client.recursive_delete(
+        client.collection("users").document(uid),
+        bulk_writer=bulk_writer,
+        chunk_size=400,
+    )
+    if terminal_errors:
+        raise RuntimeError("Firestore account deletion had terminal write failures")
+
+
+def finalize_account_deletion(uid: str, deletion_id: str) -> None:
+    client = get_firestore_client()
+    deletion_ref = client.collection("account_deletions").document(uid)
+    snapshot = deletion_ref.get()
+    if not snapshot.exists:
+        return
+    marker = snapshot.to_dict() or {}
+    if marker.get("deletion_id") != deletion_id:
+        return
+    cleanup_after = marker.get("cleanup_after")
+    if not isinstance(cleanup_after, datetime) or cleanup_after > datetime.now(timezone.utc):
+        raise AccountDeletionNotReady("Storage upload sessions have not expired")
+
+    # The tombstone has denied new Storage sessions since deletion began. Wait
+    # for sessions already authorized before the fence, then sweep every object.
+    _delete_storage_prefix(uid)
+    _delete_firestore_tree(uid)
 
     try:
         auth.delete_user(uid, app=get_firebase_app())
     except auth.UserNotFoundError:
-        # Makes retries safe if the Auth deletion succeeded but its response was lost.
         pass
+
+    current = deletion_ref.get()
+    current_marker = current.to_dict() or {} if current.exists else {}
+    if current_marker.get("deletion_id") == deletion_id:
+        deletion_ref.delete()
+
+
+def finalize_due_account_deletions() -> None:
+    now = datetime.now(timezone.utc)
+    due_markers = (
+        get_firestore_client()
+        .collection("account_deletions")
+        .where("cleanup_after", "<=", now)
+        .stream()
+    )
+    failures: list[Exception] = []
+    for snapshot in due_markers:
+        marker = snapshot.to_dict() or {}
+        deletion_id = marker.get("deletion_id")
+        if not deletion_id:
+            failures.append(RuntimeError("Account deletion marker is missing its generation"))
+            continue
+        try:
+            finalize_account_deletion(snapshot.id, str(deletion_id))
+        except Exception as exc:
+            failures.append(exc)
+    if failures:
+        raise RuntimeError("One or more due account deletions could not be finalized") from failures[0]

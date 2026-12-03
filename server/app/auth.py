@@ -30,3 +30,32 @@ def require_user(
             detail={"code": "INVALID_TOKEN", "message": "Firebase ID token is invalid or expired."},
         ) from None
     return {"uid": decoded["uid"]}
+
+
+def require_deletion_user(
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(bearer_scheme)
+    ],
+) -> dict[str, Any]:
+    """Accept a still-valid token for idempotent DELETE /me retries.
+
+    The account may already have been deleted, which makes revocation checking
+    reject a retry even though its signed token is still valid.
+    """
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "UNAUTHENTICATED", "message": "Firebase ID token is required."},
+        )
+    try:
+        decoded = auth.verify_id_token(
+            credentials.credentials,
+            app=get_firebase_app(),
+            check_revoked=False,
+        )
+    except (ValueError, auth.InvalidIdTokenError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "INVALID_TOKEN", "message": "Firebase ID token is invalid or expired."},
+        ) from None
+    return {"uid": decoded["uid"]}

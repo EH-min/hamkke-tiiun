@@ -8,6 +8,7 @@ from langgraph.graph import END, StateGraph
 from pydantic import BaseModel, Field
 
 from app.firestore import get_firestore_client
+from app.services.account_deletion import account_deletion_pending
 from app.services.gemini import get_gemini_client, get_gemini_model
 
 
@@ -65,6 +66,8 @@ def _write_if_building(state: AlbumState, values: dict[str, Any]) -> bool:
 
 
 def load_context(state: AlbumState) -> dict[str, Any]:
+    if account_deletion_pending(state["uid"]):
+        return {"active": False}
     user_ref = get_firestore_client().collection("users").document(state["uid"])
     cultivation_ref = user_ref.collection("cultivations").document(state["cultivation_id"])
     album_ref = user_ref.collection("albums").document(state["cultivation_id"])

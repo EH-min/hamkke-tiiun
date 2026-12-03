@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import json
 import logging
+from datetime import datetime
 from functools import lru_cache
 
 from google.api_core.exceptions import AlreadyExists
@@ -52,6 +53,7 @@ def _track_local_task(task: asyncio.Task[None], record_id: str) -> None:
 def _create_cloud_task(
     payload: dict[str, object], name: str | None, endpoint: str,
     project: str, location: str, queue: str, service_account: str, worker_url: str,
+    schedule_time: datetime | None = None,
 ) -> None:
     client = _get_cloud_tasks_client()
     parent = client.queue_path(project, location, queue)
@@ -69,11 +71,14 @@ def _create_cloud_task(
     }
     if name is not None:
         task["name"] = client.task_path(project, location, queue, name)
+    if schedule_time is not None:
+        task["schedule_time"] = schedule_time
     client.create_task(request={"parent": parent, "task": task})
 
 
 async def _enqueue_cloud_task(
-    payload: dict[str, object], *, name: str | None, endpoint: str, queue_name: str | None = None
+    payload: dict[str, object], *, name: str | None, endpoint: str,
+    queue_name: str | None = None, schedule_time: datetime | None = None,
 ) -> None:
     project = get_setting("GCP_PROJECT") or get_setting("GOOGLE_CLOUD_PROJECT")
     location = get_setting("GCP_REGION", default="asia-northeast3")
@@ -93,6 +98,7 @@ async def _enqueue_cloud_task(
         queue,
         service_account,
         worker_url,
+        schedule_time,
     )
 
 
@@ -129,6 +135,20 @@ async def enqueue_build_album(payload: dict[str, object], *, name: str) -> None:
             name=name,
             endpoint="/tasks/build-album",
             queue_name=get_setting("TASKS_ALBUM_QUEUE", default="album"),
+        )
+    except AlreadyExists:
+        return
+
+
+async def enqueue_account_deletion(
+    payload: dict[str, object], *, name: str, schedule_time: datetime
+) -> None:
+    try:
+        await _enqueue_cloud_task(
+            payload,
+            name=name,
+            endpoint="/tasks/delete-account",
+            schedule_time=schedule_time,
         )
     except AlreadyExists:
         return

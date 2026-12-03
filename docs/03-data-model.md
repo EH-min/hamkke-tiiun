@@ -174,7 +174,17 @@ interface AlbumDoc {
 }
 ```
 
-`DELETE /me`는 `users/{uid}/` 아래 Storage 객체를 generation 조건으로 삭제하고, `users/{uid}` 문서와 모든 하위 컬렉션을 재귀 삭제한 다음 Firebase Auth 계정을 삭제한다. Auth 계정은 마지막에 삭제해 중간 실패 시 같은 ID 토큰으로 재시도할 수 있다. 이미 삭제된 객체와 계정은 재시도에서 성공으로 취급한다.
+`account_deletions/{uid}`는 서버 전용 삭제 tombstone이며 필드는 다음과 같다.
+
+```ts
+interface AccountDeletionDoc {
+  deletion_id: string; // 예약 작업 세대
+  created_at: Timestamp;
+  cleanup_after: Timestamp; // 삭제 요청 8일 후
+}
+```
+
+`DELETE /me`는 tombstone을 먼저 기록해 Firestore·Storage 규칙에서 해당 UID의 앱 읽기와 새 업로드를 차단한 뒤, `cleanup_after` 시각의 named Cloud Task를 등록하고 Firebase Auth 계정을 삭제한다. 이미 시작된 Cloud Storage resumable upload는 최대 1주일 뒤 만료되므로 마지막 Storage pass는 8일 뒤 실행한다. `POST /tasks/delete-account`가 그 시점 이후 Storage와 `users/{uid}` 문서 트리를 재귀 정리하고, 모두 성공한 뒤에만 tombstone을 지운다. BulkWriter의 일시 오류는 재시도하고 최종 삭제 오류는 작업 실패로 처리한다. Cloud Tasks가 재시도 한도를 소진한 경우를 위해 매일 실행되는 `POST /tasks/cleanup`도 만료 tombstone을 재처리한다. 정리가 끝날 때까지 tombstone을 유지해 앱 접근과 UID 재생성을 차단한다.
 
 ## 문서 예시 (첫 흐름: 로그인 → 재배 시작 → 사진 1장 → 분석 중 → 초안 → 저장)
 
@@ -346,19 +356,24 @@ analyzing ─(updated_at 5분 넘게 그대로 → 다시 시도: POST /records/
 rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
+    function accountIsActive(uid) {
+      return !exists(/databases/$(db)/documents/account_deletions/$(uid));
+    }
+
     match /users/{uid} {
-      allow read: if request.auth.uid == uid;
-      allow create: if request.auth.uid == uid
+      allow read: if request.auth != null && request.auth.uid == uid && accountIsActive(uid);
+      allow create: if request.auth != null && request.auth.uid == uid && accountIsActive(uid)
         && request.resource.data.keys().hasOnly(
           ['child_name','call_name','child_age','tone','push_enabled','push_token','consent_at','created_at']);
-      allow update: if request.auth.uid == uid
+      allow update: if request.auth != null && request.auth.uid == uid && accountIsActive(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
           ['child_name','call_name','child_age','tone','push_enabled','push_token']);
       match /{sub=**} {
-        allow read: if request.auth.uid == uid;
+        allow read: if request.auth != null && request.auth.uid == uid && accountIsActive(uid);
         allow write: if false;   // 서버(Admin SDK)만
       }
     }
+    match /account_deletions/{uid} { allow read, write: if false; }
   }
 }
 
@@ -366,9 +381,14 @@ service cloud.firestore {
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
+    function accountIsActive(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && !firestore.exists(/databases/(default)/documents/account_deletions/$(uid));
+    }
     match /users/{uid}/records/{rid}/{file} {
-      allow read: if request.auth.uid == uid;
-      allow create: if request.auth.uid == uid
+      allow read: if accountIsActive(uid);
+      allow create: if accountIsActive(uid)
         && request.resource.size < 5 * 1024 * 1024
         && (request.resource.contentType == 'image/jpeg'
           || request.resource.contentType == 'image/png');
@@ -377,3 +397,5 @@ service firebase.storage {
   }
 }
 ```
+
+Storage Rules가 `firestore.exists()`를 사용하므로 최초 배포 때 Firebase 콘솔 또는 Firebase CLI에서 Storage Rules와 기본 Firestore 데이터베이스 간 연동 권한을 활성화해야 한다. 이 확인이 빠지면 규칙 평가가 거부되어 앱 Storage 접근이 실패할 수 있다.
