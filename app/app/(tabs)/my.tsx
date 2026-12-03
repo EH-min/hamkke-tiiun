@@ -4,18 +4,15 @@ import { Image, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 're
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
+import { DeleteAccountSheet } from '@/components/DeleteAccountSheet';
 import { Chevron } from '@/components/Icon';
 import { BottomSheet, SheetTitle } from '@/components/RecordParts';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useAlbumState, usePastCultivations } from '@/hooks/useCultivation';
 import { usePhotoUrls } from '@/hooks/usePhotoUrls';
-import { useRun } from '@/hooks/useRun';
 import { useUser } from '@/hooks/useUser';
-import { deleteAccount } from '@/services/api';
-import { setAccountNotice } from '@/services/accountNotice';
 import { signOut } from '@/services/auth';
-import { getFirebaseAuth } from '@/services/firebase';
 import { kitImage } from '@/services/kits';
 import { formatMonthDay } from '@/services/kst';
 import { updateSettings } from '@/services/user';
@@ -36,7 +33,6 @@ export default function MyScreen() {
   const { past } = usePastCultivations(user?.uid, true);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const del = useRun();
   const who = profile?.call_name ?? '아이';
   const tone: Tone = profile?.tone ?? 'parent';
   const pushOn = profile?.push_enabled ?? true;
@@ -99,28 +95,7 @@ export default function MyScreen() {
         <Button label="취소" variant="secondary" onPress={() => setSheet(null)} />
       </BottomSheet>
 
-      <BottomSheet visible={sheet === 'delete'} onClose={() => !del.busy && setSheet(null)} bottom={24}>
-        <SheetTitle title={'계정과 데이터를\n삭제할까요?'} onClose={del.busy ? undefined : () => setSheet(null)} />
-        <Text style={styles.sheetSub}>{'계정과 함께 아이 사진, 일기, 재배 기록,\n앨범이 삭제돼요.'}</Text>
-        <Text style={styles.warn}>삭제한 기록은 복구할 수 없어요.</Text>
-        {!!del.error && <Text style={styles.error}>{del.error}</Text>}
-        <Button label="계정과 데이터 삭제" variant="danger" loading={del.busy} loadingLabel="요청하는 중…" onPress={() =>
-            del.run(async () => {
-              const requestedBy = user?.uid;
-              await deleteAccount();
-              // 응답을 기다리는 사이 다른 계정으로 로그인했다면 그 계정의 안내·세션은 건드리지 않는다.
-              // (서버가 이미 계정을 지워 로그아웃된 상태(currentUser 없음)나 같은 계정일 때만 정리한다.)
-              const current = getFirebaseAuth()?.currentUser?.uid;
-              if (current && current !== requestedBy) return;
-              // 접수 뒤의 정리(안내 기록, 로그아웃)는 화면이 이미 닫혔어도 실행돼야 해서 mounted를 따지는 after가 아니라 요청 안에서 한다.
-              setAccountNotice('deletion-requested');
-              await signOut().catch(() => {}); // 서버가 이미 계정을 지웠으니 로그아웃 실패는 접수 실패가 아니다
-            })
-          }
-        />
-        <Button label="취소" variant="secondary" disabled={del.busy} onPress={() => setSheet(null)} />
-      </BottomSheet>
-
+      <DeleteAccountSheet visible={sheet === 'delete'} uid={user?.uid} onClose={() => setSheet(null)} />
     </SafeAreaView>
   );
 }
@@ -151,15 +126,16 @@ function ToneOption({ selected, title, example, onPress }: { selected: boolean; 
 function PastCard({ uid, id, cultivation }: { uid?: string; id: string; cultivation: CultivationDoc }) {
   const router = useRouter();
   const { loading, album } = useAlbumState(uid, id);
-  const status = album?.status ?? 'building';
+  const status = album?.status;
   const cover = status === 'done' ? (album?.cover_plant?.first ?? album?.cover_child?.first) : undefined;
   const urls = usePhotoUrls(cover ? [cover] : []);
   const source = cover && urls[cover] ? { uri: urls[cover] } : kitImage(cultivation.kit_id);
   const count = (album?.chapters ?? []).reduce((n, c) => n + c.record_ids.length, 0);
   const end = formatMonthDay(cultivation.harvested_at ?? cultivation.planted_at);
-  const sub = loading ? '' : { done: `${formatMonthDay(cultivation.planted_at)} – ${end} · 기록 ${count}개`, building: '앨범을 만들고 있어요', failed: '만들지 못했어요 · 다시 만들기' }[status];
+  // 앨범 문서가 없거나 아직 받지 못했으면 상태를 단정하지 않고 카드를 눌러도 이동하지 않는다
+  const sub = loading || !status ? '' : { done: `${formatMonthDay(cultivation.planted_at)} – ${end} · 기록 ${count}개`, building: '앨범을 만들고 있어요', failed: '만들지 못했어요 · 다시 만들기' }[status];
   const open = () => {
-    if (loading) return;
+    if (loading || !status) return;
     router.push(status === 'done' ? { pathname: '/album/[cid]', params: { cid: id } } : { pathname: '/harvest', params: { cid: id } });
   };
   return (

@@ -23,6 +23,7 @@ export default function ProfileEditScreen() {
 }
 
 function Form({ uid, initialName, initialAge, onDone, onBack }: { uid: string; initialName: string; initialAge: string; onDone: () => void; onBack: () => void }) {
+  const [start] = useState({ name: initialName, age: initialAge });
   const [name, setName] = useState(initialName);
   const [ageText, setAgeText] = useState(initialAge);
   const [saving, setSaving] = useState(false);
@@ -39,15 +40,17 @@ function Form({ uid, initialName, initialAge, onDone, onBack }: { uid: string; i
   const trimmed = name.trim();
   const age = parseAge(ageText);
   const ageError = ageText.length > 0 && age === null ? `${AGE_MIN}~${AGE_MAX}살 사이로 적어 주세요` : undefined;
-  const changed = trimmed !== initialName.trim() || ageText !== initialAge;
-  const canSave = trimmed.length > 0 && age !== null && changed;
+  // 바뀐 값은 화면을 연 시점의 값과 비교한다. 실시간 프로필(initial*)은 다른 기기에서 고치면 바뀌어서, 그걸 기준으로 하면 내가 건드리지 않은 값을 이전 값으로 다시 저장하게 된다.
+  const nameChanged = trimmed !== start.name.trim();
+  const ageChanged = ageText !== start.age;
+  const canSave = trimmed.length > 0 && age !== null && (nameChanged || ageChanged);
 
   async function save() {
     if (!canSave || age === null || saving) return;
     setSaving(true);
     setError(null);
     try {
-      await updateChild(uid, { childName: trimmed, childAge: age });
+      await updateChild(uid, { ...(nameChanged ? { childName: trimmed } : {}), ...(ageChanged ? { childAge: age } : {}) });
       if (mounted.current) onDone();
     } catch (e) {
       // 로그에는 오류 코드만 남긴다. 아이 이름은 남기지 않는다 (AGENTS.md 7).

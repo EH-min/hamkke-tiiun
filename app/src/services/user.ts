@@ -39,11 +39,19 @@ export function parseAge(text: string): UserDoc['child_age'] | null {
 }
 
 // S12 마이: 아이 프로필 수정. 호칭(call_name)도 이름에서 다시 만든다. 보안 규칙의 update 허용 필드 안에서만 쓴다.
-export async function updateChild(uid: string, input: { childName: string; childAge: UserDoc['child_age'] }): Promise<void> {
+// 바꾼 값만 쓴다. 다른 기기에서 그 사이 고친 다른 값을 이 화면에서 연 시점의 이전 값으로 덮지 않게 한다.
+export async function updateChild(uid: string, input: { childName?: string; childAge?: UserDoc['child_age'] }): Promise<void> {
   const db = getFirebaseDb();
   if (!db) throw new Error('firebase-not-configured');
-  const name = input.childName.trim();
-  await updateDoc(doc(db, 'users', uid), { child_name: name, call_name: toCallName(name), child_age: input.childAge });
+  const fields: Partial<Pick<UserDoc, 'child_name' | 'call_name' | 'child_age'>> = {};
+  if (input.childName !== undefined) {
+    const name = input.childName.trim();
+    fields.child_name = name;
+    fields.call_name = toCallName(name);
+  }
+  if (input.childAge !== undefined) fields.child_age = input.childAge;
+  if (Object.keys(fields).length === 0) return;
+  await updateDoc(doc(db, 'users', uid), fields);
 }
 
 // S12 마이: 일기 말투(다음에 만드는 초안부터 적용)와 가이드 알림 켜기·끄기
