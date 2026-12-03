@@ -22,7 +22,7 @@
 - 로컬 개발: 각자 자기 Google 계정으로 `gcloud auth application-default login` → 서버 코드는 기본 인증(ADC)을 그대로 쓴다
 - 배포된 Cloud Run: 실행 서비스 계정 ①의 권한으로 동작 (코드에서 키를 읽지 않음)
 - 비밀 값(Expo 푸시 토큰 등)은 Secret Manager → Cloud Run 환경 변수로 연결
-- 로컬에서 Cloud Tasks를 쓰지 않으므로(`LOCAL=true`) 로컬엔 OIDC 설정이 필요 없다
+- 로컬 분석·앨범 작업은 Cloud Tasks를 쓰지 않으므로(`LOCAL=true`) 로컬 OIDC 설정이 필요 없다. 단, `DELETE /me`는 8일 뒤 정리 작업이 필요하므로 로컬에서도 `TASKS_QUEUE`, `TASKS_SA_EMAIL`, `WORKER_URL`, GCP 프로젝트 설정과 Cloud Tasks 접근이 있어야 한다. 설정이 없으면 tombstone을 만들기 전에 `503`으로 거부한다.
 
 ## 세팅 체크리스트
 
@@ -36,7 +36,7 @@
 - [ ] Cloud Tasks 큐 `analyze` (서울, 기록 분석, 최대 시도 3 = 처음 포함 3번)
 - [ ] Cloud Tasks 큐 `album` (서울, 앨범 생성 전용, 최대 시도 3 = 처음 포함 3번)
 - [ ] Cloud Run 서비스: 서울, 요청 제한 시간 120초 이상, **최소 인스턴스 1**, 실행 서비스 계정 ①
-- [ ] Cloud Scheduler: `daily-push` 매일 19:00 KST, (여유 되면) `cleanup` 매일 03:00 KST, OIDC = 서비스 계정 ②
+- [ ] Cloud Scheduler: 계정 삭제 복구용 `cleanup` 매일 03:00 KST는 필수, `daily-push` 매일 19:00 KST는 푸시 구현 후 설정. OIDC = 서비스 계정 ②
 - [ ] Secret Manager: Expo 푸시 액세스 토큰 등 비밀 값
 - [ ] 배포 스크립트 `server/deploy.sh` (빌드 → Cloud Run 배포 한 번에)
 
@@ -82,7 +82,7 @@ TZ=Asia/Seoul
 
 `GEMINI_LOCATION`과 `GEMINI_MODEL`은 실제 분석에 사용할 수 있는 값으로 명시해야 한다. 서울 리전 사용을 우선 검토하되, 해당 모델의 리전 지원 여부를 확인한 뒤 설정한다. 서버는 두 값이 빠진 경우 기본 모델·리전을 추측하지 않고 분석 실패로 처리한다.
 
-계정 삭제는 `TASKS_QUEUE`에 named task로 등록되며, Cloud Tasks는 요청 시각에서 8일 뒤 `POST /tasks/delete-account`를 호출한다. 이 대기 시간은 이미 승인된 Cloud Storage resumable upload가 최대 1주일 동안 완료될 수 있기 때문이다. Firebase Storage Rules가 Firestore의 `account_deletions/{uid}` tombstone을 확인하므로, 배포 전에 Storage Rules와 기본 Firestore DB의 연동 권한을 활성화한다. Cloud Tasks 재시도 한도 후 복구할 수 있도록 Cloud Scheduler도 `POST /tasks/cleanup`을 매일 03:00 KST에 호출해야 한다.
+계정 삭제는 `TASKS_QUEUE`에 named task로 등록되며, Cloud Tasks는 요청 시각에서 8일 뒤 `POST /tasks/delete-account`를 호출한다. 이 대기 시간은 이미 승인된 Cloud Storage resumable upload가 최대 1주일 동안 완료될 수 있기 때문이다. Firebase Storage Rules가 Firestore의 `account_deletions/{uid}` tombstone을 확인하므로, 배포 전에 `bash firebase/enable_storage_firestore_rules.sh <GCP_PROJECT_ID>`를 실행하거나 Firebase CLI 배포가 요청하는 연동 권한을 승인한다. 연동이 없으면 Storage 규칙이 fail-closed되어 읽기와 업로드가 거부된다. Cloud Tasks 재시도 한도 후 복구할 수 있도록 Cloud Scheduler의 일일 작업은 필수이며, Cloud Run 배포 후 `bash server/deploy_cleanup_scheduler.sh`로 생성·갱신한다. 서비스 계정 ②에 Cloud Run Invoker 역할이 있어야 한다.
 
 ## 서버 폴더
 

@@ -19,7 +19,7 @@
 | `POST /records/{rid}/free` | `{ expected_run }` | `202` | `needs_retake` + `retake_reason=IRRELEVANT`에서만. `kind=free`, `mode=free` |
 | `POST /records/{rid}/redraft` | `{ expected_run }` | `202` | roadmap/free `draft`이고 `redraft_count<3`일 때만. `mode=redraft`; 기록 종류에 맞춰 필드를 저장 |
 | `DELETE /records/{rid}` | ? | `204` | Claims deletion in Firestore first, which blocks saves, retries, and worker writes; `delete_claim` serializes concurrent DELETE calls and the final transaction verifies the same record incarnation. It deletes only the exact photo generations referenced by the record, then deletes the record and recalculates cultivation progress in one transaction. Claims expire after five minutes, so a later DELETE can recover an interrupted or unfinalized operation. If the cultivation album exists, deletion invalidates its build and clears derived chapters/covers; call completion again to rebuild it. |
-| `DELETE /me` | — | `202` (본문 없음) | 서버 전용 `account_deletions/{uid}` tombstone을 먼저 기록해 앱의 Firestore 읽기와 Storage 읽기·새 업로드를 차단하고, 8일 뒤 정리 작업을 예약한 뒤 Firebase Auth 계정을 삭제한다. Storage resumable session은 최대 1주일 유효하므로 예약 작업은 세션 만료 이후 Storage prefix 전체와 `users/{uid}` 문서 트리를 다시 삭제하고 tombstone을 제거한다. 예약 등록 실패는 `503 ACCOUNT_DELETION_FAILED`; 같은 유효 ID 토큰으로 다시 요청할 수 있으며 이미 삭제된 Auth 계정의 재요청도 `202`다. |
+| `DELETE /me` | — | `202` (본문 없음) | 새 요청은 Firebase ID 토큰 폐기 검사를 통과해야 한다. 서버 전용 `account_deletions/{uid}` tombstone을 먼저 기록해 앱의 Firestore 읽기와 Storage 읽기·새 업로드를 차단하고, 8일 뒤 정리 작업을 예약한 뒤 Firebase Auth 계정을 삭제한다. Storage resumable session은 최대 1주일 유효하므로 예약 작업은 세션 만료 이후 Storage prefix 전체와 `users/{uid}` 문서 트리를 다시 삭제하고 tombstone을 제거한다. Auth 계정이 이미 없어졌더라도 기존 tombstone이 있는 재시도만 허용한다. 예약 등록 실패는 `503 ACCOUNT_DELETION_FAILED`. |
 
 ## 요청 예시 (첫 흐름)
 

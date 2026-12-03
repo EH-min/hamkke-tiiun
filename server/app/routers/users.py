@@ -11,7 +11,7 @@ from app.services.account_deletion import (
     begin_account_deletion,
     get_account_deletion,
 )
-from app.services.queue import enqueue_account_deletion
+from app.services.queue import enqueue_account_deletion, validate_account_deletion_queue
 
 
 router = APIRouter(tags=["users"])
@@ -23,6 +23,7 @@ async def delete_me(user: Annotated[dict[str, Any], Depends(require_deletion_use
         uid = user["uid"]
         marker = await asyncio.to_thread(get_account_deletion, uid)
         if marker is None:
+            await asyncio.to_thread(validate_account_deletion_queue)
             try:
                 await asyncio.to_thread(auth.get_user, uid, app=get_firebase_app())
             except auth.UserNotFoundError:

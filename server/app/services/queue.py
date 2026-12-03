@@ -143,6 +143,8 @@ async def enqueue_build_album(payload: dict[str, object], *, name: str) -> None:
 async def enqueue_account_deletion(
     payload: dict[str, object], *, name: str, schedule_time: datetime
 ) -> None:
+    # Unlike local analysis/album jobs, account cleanup must survive process
+    # restarts and therefore always uses a durable Cloud Tasks schedule.
     try:
         await _enqueue_cloud_task(
             payload,
@@ -152,3 +154,15 @@ async def enqueue_account_deletion(
         )
     except AlreadyExists:
         return
+
+
+def validate_account_deletion_queue() -> None:
+    project = get_setting("GCP_PROJECT") or get_setting("GOOGLE_CLOUD_PROJECT")
+    location = get_setting("GCP_REGION", default="asia-northeast3")
+    queue = get_setting("TASKS_QUEUE", default="analyze")
+    service_account = get_setting("TASKS_SA_EMAIL")
+    worker_url = get_setting("WORKER_URL").rstrip("/")
+    if not all((project, location, queue, service_account, worker_url)):
+        raise RuntimeError(
+            "DELETE /me requires Cloud Tasks settings, including when LOCAL=true"
+        )

@@ -398,4 +398,4 @@ service firebase.storage {
 }
 ```
 
-Storage Rules가 `firestore.exists()`를 사용하므로 최초 배포 때 Firebase 콘솔 또는 Firebase CLI에서 Storage Rules와 기본 Firestore 데이터베이스 간 연동 권한을 활성화해야 한다. 이 확인이 빠지면 규칙 평가가 거부되어 앱 Storage 접근이 실패할 수 있다.
+Storage Rules가 `firestore.exists()`를 사용하므로 최초 배포 전에 `bash firebase/enable_storage_firestore_rules.sh <GCP_PROJECT_ID>`를 실행하거나 Firebase CLI가 요청하는 기본 Firestore 연동 권한을 승인해야 한다. 이 권한이 빠지면 규칙은 fail-closed되어 앱 Storage 접근이 거부된다. 계정 삭제 복구용 Scheduler는 `bash server/deploy_cleanup_scheduler.sh`로 생성·갱신한다.
