@@ -19,7 +19,7 @@
 | `POST /records/{rid}/free` | `{ expected_run }` | `202` | `needs_retake` + `retake_reason=IRRELEVANT`에서만. `kind=free`, `mode=free` |
 | `POST /records/{rid}/redraft` | `{ expected_run }` | `202` | roadmap/free `draft`이고 `redraft_count<3`일 때만. `mode=redraft`; 기록 종류에 맞춰 필드를 저장 |
 | `DELETE /records/{rid}` | ? | `204` | Claims deletion in Firestore first, which blocks saves, retries, and worker writes; `delete_claim` serializes concurrent DELETE calls and the final transaction verifies the same record incarnation. It deletes only the exact photo generations referenced by the record, then deletes the record and recalculates cultivation progress in one transaction. Claims expire after five minutes, so a later DELETE can recover an interrupted or unfinalized operation. If the cultivation album exists, deletion invalidates its build and clears derived chapters/covers; call completion again to rebuild it. |
-| `DELETE /me` | — | `202` | 사진·기록·재배·앨범·사용자 문서 삭제, Firebase 계정 삭제 |
+| `DELETE /me` | — | `202` (본문 없음) | 인증된 사용자의 `users/{uid}/` Storage 객체를 현재 generation 조건으로 삭제하고, Firestore 사용자 문서 및 모든 하위 컬렉션을 재귀 삭제한 뒤 Firebase Auth 계정을 삭제한다. 일부 삭제 단계에서 실패하면 `503 ACCOUNT_DELETION_FAILED`; Auth 계정은 마지막에 삭제하므로 같은 ID 토큰으로 재시도할 수 있다. 이미 없는 Storage 객체·Auth 계정은 성공으로 처리한다. |
 
 ## 요청 예시 (첫 흐름)
 
