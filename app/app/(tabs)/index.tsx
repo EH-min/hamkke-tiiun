@@ -11,22 +11,27 @@ import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useAlbum, useCultivation, usePastCultivations } from '@/hooks/useCultivation';
 import { useOpenRecord } from '@/hooks/useOpenRecord';
+import { usePhotoUrls } from '@/hooks/usePhotoUrls';
+import { useRecentRecords } from '@/hooks/useRecentRecords';
 import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
 import { signOut } from '@/services/auth';
 import { displayStep, plantedDay, stepGuide, stepHeadline, stepIcon, stepNumber, stepTitle } from '@/services/cultivation';
-import { dummyRecentRecords } from '@/services/dummyRecords';
 import { kitImage } from '@/services/kits';
 import { formatMonthDay } from '@/services/kst';
 import type { CultivationDoc } from '@/types/cultivation';
+import type { RecordDoc } from '@/types/record';
 
 // S4 홈 (02-ux.md). 재배 카드와 오늘의 가이드는 재배 문서에서 만든다.
-// TODO(docs): 이동 대상 화면(S5 로드맵, S13 그때와 지금, S7 초안, S9 기록 상세, S10 재배 완료, S11 앨범)이 생기면 onPress를 연결한다.
+// TODO(docs): 이동 대상 화면(S5 로드맵, S13 그때와 지금, S9 기록 상세, S10 재배 완료, S11 앨범)이 생기면 onPress를 연결한다.
 // TODO(docs): 가이드가 "조금 더 기다려 봐요"로 바뀌는 기준(예상 시기)은 템플릿에 날짜가 없어 아직 적용하지 않는다.
 // TODO(docs): 백엔드 PR #5(가족 활동 추천)와 가이드의 관계가 정해지면 가이드 출처를 바꾼다. 지금은 템플릿 schedule의 guides/questions다.
 // TODO(docs): 초안 외 상태(분석 중·다시 찍기·실패)의 홈 줄 문구는 시안에 없어 "작성 중인 기록"으로 임시로 둔다.
 // TODO(docs): 새 시안의 "첫 일기를 남겼어요"(씨앗 심은 날 첫 기록 뒤)와 "새 재배" 홈 상태는 기록 API·문서가 정해지면 만든다.
 const todo = () => {};
+
+// 대표 사진 = usable 사진만 남긴 배열의 cover_index번째 (04-api.md)
+const coverPath = (r: RecordDoc): string | undefined => r.photos.filter((p) => p.usable !== false)[r.cover_index ?? 0]?.path;
 
 export default function HomeScreen() {
   const { user } = useAuth();
@@ -41,7 +46,7 @@ export default function HomeScreen() {
       <AppBar title="함께틔운" />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {cultivation ? (
-          <ActiveHome uid={user?.uid} cid={activeId} cultivation={cultivation} who={who} />
+          <ActiveHome uid={user?.uid} cid={activeId} cultivation={cultivation} />
         ) : !activeId && past[0] ? (
           <PostHarvest uid={user?.uid} id={past[0].id} cultivation={past[0].data} who={who} />
         ) : activeId && !loading ? (
@@ -57,14 +62,15 @@ export default function HomeScreen() {
   );
 }
 
-function ActiveHome({ uid, cid, cultivation, who }: { uid?: string; cid?: string; cultivation: CultivationDoc; who: string }) {
+function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cultivation: CultivationDoc }) {
   const router = useRouter();
   const today = useToday();
   const step = displayStep(cultivation, today);
   const guide = stepGuide(cultivation, step);
-  // 더미 기록은 개발 빌드의 미리보기에서만 보인다. 기록 구독이 연결되기 전 일반 빌드에는 최근 기록 영역을 두지 않는다.
-  const records = __DEV__ ? dummyRecentRecords(cultivation, step, who) : [];
   const open = useOpenRecord(uid, cid); // 저장하지 않은 기록이 있으면 S7로 돌아갈 수 있다
+  const records = useRecentRecords(uid, cid); // null이면 불러오는 중
+  const photos = records?.map((r) => coverPath(r.data)) ?? [];
+  const urls = usePhotoUrls(photos.filter((p): p is string => !!p));
   const title = stepTitle(cultivation, step) ?? '';
 
   return (
@@ -91,8 +97,8 @@ function ActiveHome({ uid, cid, cultivation, who }: { uid?: string; cid?: string
           headline={stepHeadline(step, title)}
           guide={guide.guide}
           question={guide.question}
-          // 일반 빌드는 기록 구독 전이라 records가 항상 비어 있다. 실제 기록이 연결되기 전까지는 "지금 찍기"로 통일한다.
-          buttonLabel={__DEV__ && records.length === 0 ? '첫 사진 찍기' : '지금 찍기'}
+          // 저장한 기록도, 이어 쓸 기록도 없을 때만 "첫 사진 찍기". 불러오는 동안에는 "지금 찍기"로 둔다.
+          buttonLabel={records?.length === 0 && open.length === 0 ? '첫 사진 찍기' : '지금 찍기'}
           onCapture={() => router.push('/capture')}
         />
       )}
@@ -110,20 +116,24 @@ function ActiveHome({ uid, cid, cultivation, who }: { uid?: string; cid?: string
       {/* ④ 단계 이후 노출 (02-ux.md) */}
       {stepNumber(step) >= 4 && <Button label="수확했어요" variant="secondary" onPress={todo} />}
 
-      {__DEV__ && (
-        <View style={styles.recent}>
-          <Text style={styles.sectionTitle}>최근 기록</Text>
-          {records.length === 0 ? (
-            <Text style={styles.empty}>아직 남긴 기록이 없어요.</Text>
-          ) : (
-            <View style={styles.rows}>
-              {records.map((r) => (
-                <ListRow key={r.id} title={r.title} subtitle={r.subtitle} image={r.image} onPress={todo} />
-              ))}
-            </View>
-          )}
-        </View>
-      )}
+      <View style={styles.recent}>
+        <Text style={styles.sectionTitle}>최근 기록</Text>
+        {records && records.length === 0 ? (
+          <Text style={styles.empty}>아직 남긴 기록이 없어요.</Text>
+        ) : (
+          <View style={styles.rows}>
+            {(records ?? []).map((r, i) => (
+              <ListRow
+                key={r.id}
+                title={r.data.final_text?.trim() || '일기'}
+                subtitle={`${formatMonthDay(r.data.record_date)} · ${r.data.kind === 'free' ? '✿ 자유 기록' : ((r.data.step && stepTitle(cultivation, r.data.step)) ?? '')}`}
+                image={photos[i] && urls[photos[i]] ? { uri: urls[photos[i]] } : null}
+                onPress={todo}
+              />
+            ))}
+          </View>
+        )}
+      </View>
     </>
   );
 }
