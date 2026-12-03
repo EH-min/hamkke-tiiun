@@ -53,3 +53,9 @@ export function formatTime(ms: number): string {
   const h = d.getUTCHours();
   return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(d.getUTCMinutes())}`;
 }
+
+/** 앨범 카드용 '11.24' */
+export function formatDot(date: string): string {
+  const { month, day } = parseDate(date);
+  return `${pad(month)}.${pad(day)}`;
+}

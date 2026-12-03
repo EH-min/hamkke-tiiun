@@ -18,7 +18,6 @@ import type { CultivationDoc } from '@/types/cultivation';
 
 // S10 재배 완료 (02-ux.md): 수확 확인 → "앨범을 만들고 있어요" → (실패면 "앨범을 만들지 못했어요").
 // 화면은 재배 문서와 앨범 문서의 status만 따른다. 앨범이 done이면 S11 완성 앨범이다.
-// TODO(docs): S11 앨범이 없어서 앨범이 완성되면(done) 홈으로 보낸다. 홈이 완성된 앨범 카드를 보여 준다.
 // TODO(docs): 앨범 문서에 만드는 단계(사진 고르기·챕터 글·표지)를 알려 주는 필드가 없어, 시안(챕터 글 쓰는 중)의 모양을 고정으로 보여 준다.
 // TODO(docs): "시간이 오래 걸리고 있어요" 화면의 문구는 시안에 없어 실패 화면의 안내 문구를 그대로 쓴다.
 export default function HarvestScreen() {
@@ -56,8 +55,8 @@ export default function HarvestScreen() {
     return () => clearInterval(t);
   }, [status]);
   useEffect(() => {
-    if (status === 'done') router.replace('/');
-  }, [status, router]);
+    if (status === 'done' && cid) router.replace({ pathname: '/album/[cid]', params: { cid } });
+  }, [status, cid, router]);
 
   const home = () => router.replace('/');
   const back = () => (router.canGoBack() ? router.back() : home());
