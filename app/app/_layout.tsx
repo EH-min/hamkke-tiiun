@@ -48,6 +48,7 @@ function RootStack() {
           <Stack.Screen name="record/[id]" />
           <Stack.Screen name="record/detail/[id]" />
           <Stack.Screen name="roadmap" />
+          <Stack.Screen name="harvest" />
           <Stack.Screen name="capture" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', gestureEnabled: false }} />
         </Stack.Protected>
         <Stack.Protected guard={!!user && consented && hasProfile && !hasCultivation}>
