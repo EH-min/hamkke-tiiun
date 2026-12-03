@@ -42,16 +42,6 @@ export default function RecordDetail() {
   useEffect(() => {
     if (unfinished) router.replace({ pathname: '/record/[id]', params: { id } });
   }, [unfinished, id, router]);
-  // 편집 중 하드웨어 뒤로 가기는 화면을 나가지 않고 편집만 닫는다
-  useEffect(() => {
-    if (!editing) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setEditing(false);
-      return true;
-    });
-    return () => sub.remove();
-  }, [editing]);
-
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   if (loading) return <Frame onBack={leave} body={<ActivityIndicator color={colors.text} style={{ marginTop: 40 }} />} />;
@@ -198,16 +188,28 @@ function Editor({ rid, record, who, stepName, albumDone, onClose }: { rid: strin
   const [focused, setFocused] = useState(false);
   const [cover, setCover] = useState(record.cover_index ?? 0);
   const [step, setStep] = useState<RoadmapStep | undefined>(record.step);
-  const [stepChanged, setStepChanged] = useState(false);
   const [sheet, setSheet] = useState(false);
   const urls = usePhotoUrls(usable.map((p) => p.path));
 
-  const save = () => run(() => saveRecord(rid, { final_text: text.trim(), cover_index: cover, ...(stepChanged && step && !free ? { step } : {}) }), onClose);
+  // 하드웨어 뒤로 가기는 화면을 나가지 않고 편집만 닫는다. 저장 요청이 끝나기 전에는 닫지 않는다(같은 기록에 요청이 겹치지 않게).
+  const close = () => {
+    if (!busy) onClose();
+  };
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      close();
+      return true;
+    });
+    return () => sub.remove();
+  });
+
+  // 편집을 시작할 때의 단계와 다를 때만 step을 보낸다. 서버는 step이 오면 stage_source를 parent로 바꾼다.
+  const save = () => run(() => saveRecord(rid, { final_text: text.trim(), cover_index: cover, ...(step && step !== record.step && !free ? { step } : {}) }), onClose);
 
   return (
     <>
       <Frame
-        onBack={onClose}
+        onBack={close}
         body={
           <>
             <Heading date={record.record_date} who={who} />
@@ -270,7 +272,6 @@ function Editor({ rid, record, who, stepName, albumDone, onClose }: { rid: strin
               key={s}
               onPress={() => {
                 setStep(s);
-                setStepChanged(true);
                 setSheet(false);
               }}
               accessibilityRole="button"
