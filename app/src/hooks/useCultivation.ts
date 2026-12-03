@@ -4,12 +4,14 @@ import { getFirebaseDb } from '@/services/firebase';
 import type { AlbumDoc } from '@/types/album';
 import type { CultivationDoc } from '@/types/cultivation';
 
-type One = { key: string; data: CultivationDoc | null };
+type One = { key: string; data: CultivationDoc | null; failed?: boolean };
 type Many = { uid: string; items: { id: string; data: CultivationDoc }[] };
 
 // users/{uid}/cultivations/{cid} 구독. 문서가 없거나 읽기에 실패하면 cultivation은 null이다.
-export function useCultivation(uid: string | undefined, cid: string | undefined): { loading: boolean; cultivation: CultivationDoc | null } {
+// 문서가 없는 것과 읽기 실패(failed)를 구분해야 할 때는 failed를 보고, 읽기 실패면 reload()로 다시 구독한다.
+export function useCultivation(uid: string | undefined, cid: string | undefined): { loading: boolean; cultivation: CultivationDoc | null; failed: boolean; reload: () => void } {
   const [snap, setSnap] = useState<One | null>(null);
+  const [run, setRun] = useState(0);
   const key = uid && cid ? `${uid}/${cid}` : '';
 
   useEffect(() => {
@@ -18,12 +20,16 @@ export function useCultivation(uid: string | undefined, cid: string | undefined)
     return onSnapshot(
       doc(db, 'users', uid, 'cultivations', cid),
       (s) => setSnap({ key, data: s.exists() ? (s.data() as CultivationDoc) : null }),
-      () => setSnap({ key, data: null }),
+      () => setSnap({ key, data: null, failed: true }),
     );
-  }, [uid, cid, key]);
+  }, [uid, cid, key, run]);
 
   const loading = !!key && snap?.key !== key;
-  return { loading, cultivation: key && !loading ? (snap?.data ?? null) : null };
+  const reload = () => {
+    setSnap(null);
+    setRun((n) => n + 1);
+  };
+  return { loading, cultivation: key && !loading ? (snap?.data ?? null) : null, failed: snap?.key === key && !!snap.failed, reload };
 }
 
 // 끝난 재배(status=done) 목록, 최근에 수확한 순. 진행 중 재배가 없을 때 홈에 [새 재배 시작]을 보일지 정하는 데 쓴다.

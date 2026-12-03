@@ -18,7 +18,16 @@ export function usePhotoStatus(paths: string[]): { urls: Record<string, string>;
       (async () => {
         try {
           const url = await getDownloadURL(ref(storage, path));
-          if (alive) setUrls((u) => ({ ...u, [path]: url }));
+          if (alive) {
+            setUrls((u) => ({ ...u, [path]: url }));
+            // 앞서 실패했던 경로라도 이번에 받았으면 실패 표시를 지운다 (다시 조회해 성공하면 사진이 다시 보인다)
+            setFailed((f) => {
+              if (!f[path]) return f;
+              const next = { ...f };
+              delete next[path];
+              return next;
+            });
+          }
         } catch {
           if (alive) setFailed((f) => ({ ...f, [path]: true }));
         }

@@ -12,6 +12,7 @@ import { useAlbumEdgePhotos } from '@/hooks/useAlbumEdgePhotos';
 import { usePhotoStatus } from '@/hooks/usePhotoUrls';
 import { useUser } from '@/hooks/useUser';
 import { stepTitle } from '@/services/cultivation';
+import { pickPhoto } from '@/services/photoPick';
 import { formatMonthDay } from '@/services/kst';
 import type { AlbumChapter, AlbumDoc } from '@/types/album';
 import type { CultivationDoc } from '@/types/cultivation';
@@ -92,15 +93,7 @@ function albumPaths(a: AlbumDoc): string[] {
 // urls·failed는 사진 주소 조회 결과, broken은 주소를 받았는데 이미지가 열리지 않을 때 알린다, edge는 사진이 없는 앨범의 대체 경로
 type Ph = { urls: Record<string, string>; failed: Record<string, true>; broken: (path: string) => void; edge: { first?: string; last?: string } };
 
-// 후보 경로 중 실제로 불러온 첫 사진. 앞선 후보가 아직 불러오는 중이면 기다리고(wait), 모두 못 불러왔으면 둘 다 없다.
-function pick(candidates: (string | undefined)[], { urls, failed }: Ph): { uri?: string; path?: string; wait: boolean } {
-  for (const p of candidates) {
-    if (!p || failed[p]) continue;
-    if (urls[p]) return { uri: urls[p], path: p, wait: false };
-    return { wait: true };
-  }
-  return { wait: false };
-}
+const pick = pickPhoto;
 
 // 표지·성장 비교의 첫날/마지막 날 사진 후보. 식물 클로즈업 → 아이 사진 → 첫·마지막 챕터의 사진 순이다.
 // 서버는 클로즈업도 아이도 없으면 cover 필드 없이 done을 저장한다.
