@@ -121,7 +121,7 @@ function Body({ c, today, records, urls }: { c: CultivationDoc; today: string; r
                   <Text style={[styles.stepTitle, state === 'future' && styles.stepTitleOff]}>{title}</Text>
                   {state === 'achieved' && doneAt ? (
                     <View style={styles.doneRow}>
-                      <Icon name="check" size={14} />
+                      <Icon name="analysis-done" size={14} />
                       <Text style={styles.doneText}>{formatMonthDay(doneAt)}</Text>
                     </View>
                   ) : (
