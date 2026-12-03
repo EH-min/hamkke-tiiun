@@ -6,7 +6,7 @@ import { Button } from '@/components/Button';
 import { Chevron } from '@/components/Icon';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
-import { useAlbum, useCultivation, usePastCultivations } from '@/hooks/useCultivation';
+import { useAlbumState, useCultivation, usePastCultivations } from '@/hooks/useCultivation';
 import { usePhotoUrls } from '@/hooks/usePhotoUrls';
 import { useSavedRecords } from '@/hooks/useSavedRecords';
 import { useToday } from '@/hooks/useToday';
@@ -84,19 +84,20 @@ function Rows({ uid, past, who }: { uid?: string; past: { id: string; data: Cult
 // 지난 재배 하나의 앨범 카드. 완성(done)은 그림책, 만드는 중·실패는 S10에서 이어 간다.
 function PastAlbum({ uid, id, cultivation, who }: { uid?: string; id: string; cultivation: CultivationDoc; who: string }) {
   const router = useRouter();
-  const album = useAlbum(uid, id);
+  const { loading, album } = useAlbumState(uid, id);
   const status = album?.status ?? 'building';
   const cover = status === 'done' ? (album?.cover_plant?.first ?? album?.cover_child?.first) : undefined;
   const urls = usePhotoUrls(cover ? [cover] : []);
   const kit = kitImage(cultivation.kit_id);
   const source = cover && urls[cover] ? { uri: urls[cover] } : kit;
   const count = (album?.chapters ?? []).reduce((n, c) => n + c.record_ids.length, 0);
-  const sub = {
+  // 앨범 문서를 받기 전에는 상태를 단정하지 않는다
+  const sub = loading ? '' : {
     done: `${formatDot(cultivation.planted_at)} – ${formatDot(cultivation.harvested_at ?? cultivation.planted_at)} · 기록 ${count}개`,
     building: '앨범을 만들고 있어요',
     failed: '만들지 못했어요 · 다시 만들기',
   }[status];
-  const open = () => (status === 'done' ? router.push({ pathname: '/album/[cid]', params: { cid: id } }) : router.push({ pathname: '/harvest', params: { cid: id } }));
+  const open = () => loading || (status === 'done' ? router.push({ pathname: '/album/[cid]', params: { cid: id } }) : router.push({ pathname: '/harvest', params: { cid: id } }));
 
   return (
     <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`${who}의 ${cultivation.plant_name} 이야기, ${sub}`} style={styles.card}>

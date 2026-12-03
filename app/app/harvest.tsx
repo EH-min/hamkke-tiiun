@@ -110,7 +110,7 @@ export default function HarvestScreen() {
         <View style={{ flex: 1 }} />
         {!!build.error && <Text style={styles.error}>{build.error}</Text>}
         <Button label="다시 만들기" loading={build.busy} loadingLabel="요청하는 중…" onPress={start} />
-        <Button label={stuck ? '홈으로' : '앨범으로'} variant="secondary" disabled={build.busy} onPress={home} />
+        <Button label={stuck ? '홈으로' : '앨범으로'} variant="secondary" disabled={build.busy} onPress={stuck ? home : () => router.replace('/album')} />
       </Frame>
     );
   }

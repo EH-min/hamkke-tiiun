@@ -8,11 +8,12 @@ import { Icon } from '@/components/Icon';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useAlbumState, useCultivation } from '@/hooks/useCultivation';
-import { usePhotoUrls } from '@/hooks/usePhotoUrls';
+import { useAlbumEdgePhotos } from '@/hooks/useAlbumEdgePhotos';
+import { usePhotoStatus } from '@/hooks/usePhotoUrls';
 import { useUser } from '@/hooks/useUser';
 import { stepTitle } from '@/services/cultivation';
 import { formatMonthDay } from '@/services/kst';
-import type { AlbumChapter, AlbumCover, AlbumDoc } from '@/types/album';
+import type { AlbumChapter, AlbumDoc } from '@/types/album';
 import type { CultivationDoc } from '@/types/cultivation';
 
 // S11 완성 앨범 "그림책" (02-ux.md): 표지 → 챕터(로드맵 단계)마다 한 페이지 → 마지막 장 첫날·수확 날 비교.
@@ -28,7 +29,7 @@ export default function AlbumScreen() {
   const { cid } = useLocalSearchParams<{ cid: string }>();
   const { user } = useAuth();
   const { user: profile } = useUser(user?.uid);
-  const { cultivation } = useCultivation(user?.uid, cid);
+  const { loading: cultivationLoading, cultivation } = useCultivation(user?.uid, cid);
   const { loading, album } = useAlbumState(user?.uid, cid);
   const who = profile?.call_name ?? '아이';
   const [page, setPage] = useState(-1); // -1 표지, 0.. 챕터, 마지막은 비교
@@ -42,19 +43,27 @@ export default function AlbumScreen() {
     if (unfinished) router.replace({ pathname: '/harvest', params: { cid } });
   }, [unfinished, cid, router]);
 
-  const paths = album ? albumPaths(album) : [];
-  const urls = usePhotoUrls(paths);
+  const baseStatus = usePhotoStatus(album ? albumPaths(album) : []);
+  const [broken, setBroken] = useState<Record<string, true>>({});
+  // 표지·챕터 사진 후보가 없거나, 있어도 모두 못 불러왔으면 담긴 기록의 첫·마지막 대표 사진으로 대신한다
+  const base = album ? coverCandidates(album) : null;
+  const failedBase = { ...baseStatus.failed, ...broken };
+  const exhausted = (list: (string | undefined)[]) => !list.some((p) => p && !failedBase[p]);
+  const needEdge = !!base && (exhausted(base.first) || exhausted(base.last));
+  const edge = useAlbumEdgePhotos(user?.uid, album, needEdge);
+  const edgeStatus = usePhotoStatus([edge.first, edge.last].filter((p): p is string => !!p));
+  const ph: Ph = { urls: { ...baseStatus.urls, ...edgeStatus.urls }, failed: { ...failedBase, ...edgeStatus.failed }, edge, broken: (p) => setBroken((b) => ({ ...b, [p]: true })) };
 
-  if (loading || unfinished || !cultivation) return <Frame title="앨범" onBack={back}><Text style={styles.sub}>앨범을 불러오는 중이에요.</Text></Frame>;
-  if (!album) return <Frame title="앨범" onBack={back}><Text style={styles.sub}>앨범을 찾을 수 없어요.</Text></Frame>;
+  if (loading || cultivationLoading || unfinished) return <Frame title="앨범" onBack={back}><Text style={styles.sub}>앨범을 불러오는 중이에요.</Text></Frame>;
+  if (!album || !cultivation) return <Frame title="앨범" onBack={back}><Text style={styles.sub}>앨범을 찾을 수 없어요.</Text></Frame>;
 
   const chapters = album.chapters;
   const total = chapters.length + 1; // 챕터 + 마지막 비교
   const count = chapters.reduce((n, c) => n + c.record_ids.length, 0);
 
-  if (page < 0) return <Cover cultivation={cultivation} album={album} who={who} count={count} urls={urls} onBack={back} onOpen={() => setPage(0)} />;
+  if (page < 0) return <Cover cultivation={cultivation} album={album} who={who} count={count} ph={ph} onBack={back} onOpen={() => setPage(0)} />;
   if (page >= chapters.length) {
-    return <Compare cultivation={cultivation} album={album} urls={urls} index={page} total={total} canNew={!profile?.active_cultivation_id} onBack={back} onPrev={() => setPage(page - 1)} onNew={() => router.push('/start')} />;
+    return <Compare cultivation={cultivation} album={album} ph={ph} index={page} total={total} canNew={!profile?.active_cultivation_id} onBack={back} onPrev={() => setPage(page - 1)} onNew={() => router.push('/start')} />;
   }
   return (
     <ChapterPage
@@ -62,7 +71,7 @@ export default function AlbumScreen() {
       chapter={chapters[page]}
       mode={mode}
       onMode={setMode}
-      urls={urls}
+      ph={ph}
       index={page}
       total={total}
       nextIsCompare={page === chapters.length - 1}
@@ -80,6 +89,26 @@ function albumPaths(a: AlbumDoc): string[] {
   return [...set];
 }
 
+// urls·failed는 사진 주소 조회 결과, broken은 주소를 받았는데 이미지가 열리지 않을 때 알린다, edge는 사진이 없는 앨범의 대체 경로
+type Ph = { urls: Record<string, string>; failed: Record<string, true>; broken: (path: string) => void; edge: { first?: string; last?: string } };
+
+// 후보 경로 중 실제로 불러온 첫 사진. 앞선 후보가 아직 불러오는 중이면 기다리고(wait), 모두 못 불러왔으면 둘 다 없다.
+function pick(candidates: (string | undefined)[], { urls, failed }: Ph): { uri?: string; path?: string; wait: boolean } {
+  for (const p of candidates) {
+    if (!p || failed[p]) continue;
+    if (urls[p]) return { uri: urls[p], path: p, wait: false };
+    return { wait: true };
+  }
+  return { wait: false };
+}
+
+// 표지·성장 비교의 첫날/마지막 날 사진 후보. 식물 클로즈업 → 아이 사진 → 첫·마지막 챕터의 사진 순이다.
+// 서버는 클로즈업도 아이도 없으면 cover 필드 없이 done을 저장한다.
+function coverCandidates(a: AlbumDoc, edge: { first?: string; last?: string } = {}): { first: (string | undefined)[]; last: (string | undefined)[] } {
+  const shots = a.chapters.map((c) => c.child_photo ?? c.plant_photo).filter((p): p is string => !!p);
+  return { first: [a.cover_plant?.first, a.cover_child?.first, shots[0], edge.first], last: [a.cover_plant?.last, a.cover_child?.last, shots[shots.length - 1], edge.last] };
+}
+
 function Frame({ title, children, onBack, right }: { title: string; children: React.ReactNode; onBack: () => void; right?: React.ReactNode }) {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -91,48 +120,55 @@ function Frame({ title, children, onBack, right }: { title: string; children: Re
 }
 
 // 표지: 식물 사진(없으면 아이 사진)의 첫날·마지막 날을 나란히 둔 정지 표지. 첫날과 마지막 날이 같으면 한 장짜리다.
-function Cover({ cultivation, album, who, count, urls, onBack, onOpen }: { cultivation: CultivationDoc; album: AlbumDoc; who: string; count: number; urls: Record<string, string>; onBack: () => void; onOpen: () => void }) {
-  const cover: AlbumCover | undefined = album.cover_plant ?? album.cover_child;
-  const single = !!cover && cover.first === cover.last;
+function Cover({ cultivation, album, who, count, ph, onBack, onOpen }: { cultivation: CultivationDoc; album: AlbumDoc; who: string; count: number; ph: Ph; onBack: () => void; onOpen: () => void }) {
+  const cand = coverCandidates(album, ph.edge);
+  const first = pick(cand.first, ph);
+  const last = pick(cand.last, ph);
+  const single = !!first.uri && first.uri === last.uri;
   const end = cultivation.harvested_at ?? cultivation.planted_at;
   return (
     <Frame title="앨범" onBack={onBack}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
       <View style={styles.cover}>
         <View style={styles.binding} />
         <View style={styles.fold} />
         <View style={styles.coverPhotos}>
           <View style={{ flex: 1, gap: 6 }}>
-            <Photo uri={cover ? urls[cover.first] : undefined} style={styles.coverPhoto} />
+            <Photo uri={first.uri} onBroken={() => first.path && ph.broken(first.path)} style={styles.coverPhoto} />
             <Text style={styles.coverLabel}>{single ? '' : '첫날'}</Text>
           </View>
           {!single && (
             <View style={{ flex: 1, gap: 6 }}>
-              <Photo uri={cover ? urls[cover.last] : undefined} style={styles.coverPhoto} />
+              <Photo uri={last.uri} onBroken={() => last.path && ph.broken(last.path)} style={styles.coverPhoto} />
               <Text style={styles.coverLabel}>수확 날</Text>
             </View>
           )}
         </View>
-        <Text style={styles.coverTitle}>{`${who}의\n${cultivation.plant_name} 이야기`}</Text>
-        <Text style={styles.coverMeta}>{`${formatMonthDay(cultivation.planted_at)} – ${formatMonthDay(end)} · 기록 ${count}개`}</Text>
+        <View style={styles.coverTexts}>
+          <Text style={styles.coverTitle}>{`${who}의\n${cultivation.plant_name} 이야기`}</Text>
+          <Text style={styles.coverMeta}>{`${formatMonthDay(cultivation.planted_at)} – ${formatMonthDay(end)} · 기록 ${count}개`}</Text>
+        </View>
       </View>
-      <View style={{ flex: 1 }} />
+      </ScrollView>
       <Button label="펼쳐 보기" onPress={onOpen} />
     </Frame>
   );
 }
 
-function Photo({ uri, style }: { uri?: string; style: object }) {
-  return <View style={[style, { backgroundColor: colors.surface, overflow: 'hidden' }]}>{uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}</View>;
+function Photo({ uri, style, onBroken }: { uri?: string; style: object; onBroken?: () => void }) {
+  return <View style={[style, { backgroundColor: colors.surface, overflow: 'hidden' }]}>{uri ? <Image source={{ uri }} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}</View>;
 }
 
 const dateText = (c: AlbumChapter) => (c.first_date === c.last_date ? formatMonthDay(c.first_date) : `${formatMonthDay(c.first_date)} ~ ${formatMonthDay(c.last_date)}`);
 
-function ChapterPage({ cultivation, chapter, mode, onMode, urls, index, total, nextIsCompare, onBack, onPrev, onNext }: { cultivation: CultivationDoc; chapter: AlbumChapter; mode: Mode; onMode: (m: Mode) => void; urls: Record<string, string>; index: number; total: number; nextIsCompare: boolean; onBack: () => void; onPrev: () => void; onNext: () => void }) {
+function ChapterPage({ cultivation, chapter, mode, onMode, ph, index, total, nextIsCompare, onBack, onPrev, onNext }: { cultivation: CultivationDoc; chapter: AlbumChapter; mode: Mode; onMode: (m: Mode) => void; ph: Ph; index: number; total: number; nextIsCompare: boolean; onBack: () => void; onPrev: () => void; onNext: () => void }) {
   // 식물 사진이 없는 챕터는 그 챕터 대표 사진(아이)으로, 둘 다 없으면 사진 자리 없이 글만 보여 준다 (02-ux.md)
-  const photo = mode === 'plant' ? (chapter.plant_photo ?? chapter.child_photo) : (chapter.child_photo ?? chapter.plant_photo);
+  // 사진은 실제로 불러온 것을 기준으로 고른다: 고른 보기의 사진을 못 받으면 다른 보기의 사진으로, 둘 다 못 받으면 사진 자리를 지운다.
+  const sel = pick(mode === 'plant' ? [chapter.plant_photo, chapter.child_photo] : [chapter.child_photo, chapter.plant_photo], ph);
+  const photo = sel.uri || sel.wait;
   const text = mode === 'plant' ? (chapter.plant_text ?? chapter.child_text) : (chapter.child_text ?? chapter.plant_text);
   const title = chapter.step === 'extra' ? '번외 · 자유 기록' : (stepTitle(cultivation, chapter.step) ?? chapter.step);
-  const uri = photo ? urls[photo] : undefined;
+  const uri = sel.uri;
 
   return (
     <Frame title="그림책" onBack={onBack}>
@@ -146,7 +182,7 @@ function ChapterPage({ cultivation, chapter, mode, onMode, urls, index, total, n
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
         {!!photo && (
           <View>
-            <Photo uri={uri} style={styles.pagePhoto} />
+            <Photo uri={uri} onBroken={() => sel.path && ph.broken(sel.path)} style={styles.pagePhoto} />
             <View style={styles.flipZones}>
               <Pressable style={{ flex: 1 }} onPress={onPrev} disabled={index === 0} accessibilityLabel="이전 장" />
               <Pressable style={{ flex: 1 }} onPress={onNext} accessibilityLabel="다음 장" />
@@ -188,14 +224,16 @@ function Pager({ index, total, extra, prevOff, onPrev, nextLabel, onNext }: { in
 }
 
 // 마지막 장: 첫날·수확 날 사진을 손잡이로 밀어 비교한다 (식물 클로즈업 우선, 없으면 아이 사진)
-function Compare({ cultivation, album, urls, index, total, canNew, onBack, onPrev, onNew }: { cultivation: CultivationDoc; album: AlbumDoc; urls: Record<string, string>; index: number; total: number; canNew: boolean; onBack: () => void; onPrev: () => void; onNew: () => void }) {
-  const cover: AlbumCover | undefined = album.cover_plant ?? album.cover_child;
+function Compare({ cultivation, album, ph, index, total, canNew, onBack, onPrev, onNew }: { cultivation: CultivationDoc; album: AlbumDoc; ph: Ph; index: number; total: number; canNew: boolean; onBack: () => void; onPrev: () => void; onNew: () => void }) {
   const [width, setWidth] = useState(0);
   const [pos, setPos] = useState(0.5);
   const end = cultivation.harvested_at ?? cultivation.planted_at;
   const set = (x: number) => width > 0 && setPos(Math.min(0.95, Math.max(0.05, x / width)));
-  const first = cover ? urls[cover.first] : undefined;
-  const last = cover ? urls[cover.last] : undefined;
+  const cand = coverCandidates(album, ph.edge);
+  const firstPick = pick(cand.first, ph);
+  const lastPick = pick(cand.last, ph);
+  const first = firstPick.uri;
+  const last = lastPick.uri;
 
   return (
     <Frame title="그림책" onBack={onBack}>
@@ -216,9 +254,9 @@ function Compare({ cultivation, album, urls, index, total, canNew, onBack, onPre
           accessibilityLabel="첫날과 수확 날 사진 비교 슬라이더"
         >
           <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            {first ? <Image source={{ uri: first }} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
+            {first ? <Image source={{ uri: first }} onError={() => firstPick.path && ph.broken(firstPick.path)} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
             <View style={{ position: 'absolute', top: 0, bottom: 0, left: width * pos, right: 0, overflow: 'hidden' }}>
-              {last ? <Image source={{ uri: last }} style={{ position: 'absolute', top: 0, bottom: 0, left: -width * pos, width }} accessibilityIgnoresInvertColors /> : null}
+              {last ? <Image source={{ uri: last }} onError={() => lastPick.path && ph.broken(lastPick.path)} style={{ position: 'absolute', top: 0, bottom: 0, left: -width * pos, width }} accessibilityIgnoresInvertColors /> : null}
             </View>
             <View style={[styles.handleLine, { left: width * pos - 1 }]} />
             <View style={[styles.handle, { left: width * pos - 16 }]}>
@@ -246,14 +284,16 @@ const styles = StyleSheet.create({
   frame: { flex: 1, paddingHorizontal: 24, paddingTop: 8, paddingBottom: 12, gap: 12 },
   sub: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
 
-  cover: { height: 475, borderRadius: 8, backgroundColor: PAPER, borderWidth: 1, borderColor: PAPER_LINE, overflow: 'hidden', shadowColor: '#2e2617', shadowOpacity: 0.12, shadowOffset: { width: 0, height: 7 }, shadowRadius: 10, elevation: 4 },
+  cover: { minHeight: 475, borderRadius: 8, backgroundColor: PAPER, borderWidth: 1, borderColor: PAPER_LINE, overflow: 'hidden', shadowColor: '#2e2617', shadowOpacity: 0.12, shadowOffset: { width: 0, height: 7 }, shadowRadius: 10, elevation: 4 },
   binding: { position: 'absolute', left: -1, top: -1, bottom: -1, width: 4, backgroundColor: PAPER_LINE },
   fold: { position: 'absolute', left: 7, top: -1, bottom: -1, width: 1, backgroundColor: PAPER_LINE },
   coverPhotos: { flexDirection: 'row', gap: 6, marginTop: 14, marginLeft: 13, marginRight: 13 },
   coverPhoto: { height: 285, borderRadius: 5 },
   coverLabel: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 15, color: colors.textSub },
-  coverTitle: { position: 'absolute', left: 21, top: 332, fontFamily: fonts.bold, fontSize: 27, lineHeight: 37, color: colors.text },
-  coverMeta: { position: 'absolute', left: 21, top: 427, fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.textSub },
+  // 제목이 길어 줄이 늘어도 기간 줄이 겹치지 않게 위아래로 쌓는다
+  coverTexts: { marginTop: 12, marginHorizontal: 21, marginBottom: 28, gap: 21 },
+  coverTitle: { fontFamily: fonts.bold, fontSize: 27, lineHeight: 37, color: colors.text },
+  coverMeta: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.textSub },
 
   tabs: { flexDirection: 'row', justifyContent: 'flex-end', gap: 5 },
   tab: { width: 86, height: 44, borderRadius: 6, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
