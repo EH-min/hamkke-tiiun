@@ -13,7 +13,7 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
                     ▼
                stage_gate ─(믿을 만함)─▶ match_roadmap ─┐
                     │(아니오 또는 mode=free)            │
-                    └────────────────────────────────▶ write_draft ⇄ check_draft (최대 2회 다시)
+                    └────────────────────────────────▶ write_draft → check_draft
                                                          ▼
                                                    select_cover → save_result → END
 ```
@@ -36,7 +36,7 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 | `stage_gate` | **기준 단계** = 이 기록의 `record_date`와 같거나 이전 날짜의 저장된 기록 중 가장 뒤 단계, 없으면 `plant` (지난 날짜 기록이 나중에 올라와도 그 날 기준으로 판단하기 위해서. 오늘 기록이면 사실상 `current_step`). 믿을 만함 = `stage_confidence ≥ STAGE_CONF_MIN`(기본 0.7) **그리고** 기준 단계보다 이전이 아님 **그리고** 기준 단계에서 두 단계 이상 점프가 아님. 칸 수를 셀 때 `wait`(② 싹 기다리기)는 빼고 센다: `plant → sprout`(첫 새싹)은 1칸이라 통과, `plant → leaf`는 2칸이라 보류. 보류하면 기록의 `step` = 기준 단계(그대로 유지)로 두고, 부모가 단계 칩으로 고칠 수 있다. 초안은 그대로 쓴다. 통과하면 1차 결과의 `stage_reason`을 기록에 저장하고, 보류하면 저장하지 않는다(보이는 단계와 이유가 어긋나므로) |
 | `match_roadmap` | `GrowthStage → RoadmapStep`. `record_date == planted_at`이면 `plant`. 기록의 `step` 저장. 재배의 단계·달성일은 저장 시점(PATCH)의 재계산 함수가 확정 |
 | `write_draft` | Gemini 2차. 1차 JSON + 현재 단계 이름 + 보호자 메모 + 말투로 3~4개 문장을 생성하고, 각 문장을 `lines` 배열의 별도 항목으로 받는다. 과거 일기 텍스트는 보내지 않는다. `activities`는 큰 분류이며, 사진 설명에 명시된 행동은 코드에 없더라도 쓸 수 있다. 분석·메모에 없는 사실은 추가하지 않는다. 표시 기준을 넘은 변화 문장이 있으면 사실로 써도 된다. `care_note`는 일기에 넣지 않는다. 아이는 `{아이}`로만, 바로 뒤 조사는 항상 가/는/를/와/랑 |
-| `check_draft` | 줄바꿈 기준 3~4줄인지 검사한다. 활동 코드는 행동 전체 목록이 아니므로 키워드로 활동을 차단하지 않는다. 줄 수가 맞지 않으면 다시 쓰기(최대 2회), 그래도 실패하면 사진 설명을 문장 그대로 사용한 안전한 대체 문구를 쓴다 |
+| `check_draft` | 생성된 초안을 줄 수 검사나 문장 편집 없이 그대로 `draft_text`로 전달한다. 대체 문구를 만들거나 Gemini 재시도를 하지 않는다 |
 | `select_cover` | 점수 = 주인공(`config/cover_weights.json`: both 3 · plant 2 · child 1) + 좋은 표정 1 + 선명도. 동점이면 앞 순서 |
 | `save_result` | `{아이}` → `call_name` 치환, `status=draft`. 비교 사진이 있었으면 `change` 저장: `prev_*`와 `photo_index`(이번 기록의 `plant_closeup` 첫 사진, 없으면 대표 사진)는 항상, `kind`·`text`·`confidence`는 `change.confidence ≥ CHANGE_CONF_MIN`(기본 0.7)일 때만. `kind=roadmap`이고 1차 결과의 `care_note.confidence ≥ CARE_NOTE_CONF_MIN`(기본 0.85)이면 `care_note` 저장, 아니면 두지 않음 |
 | `request_retake` | `status=needs_retake`, `retake_reason`, `retake_tip` |

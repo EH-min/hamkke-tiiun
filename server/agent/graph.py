@@ -490,38 +490,10 @@ def write_draft(state: AgentState) -> dict:
 
 
 def check_draft(state: AgentState) -> dict:
-    text = state.get("draft_candidate", "").strip()
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    if 3 <= len(lines) <= 4:
-        return {"draft_valid": True, "draft_text": "\n".join(lines)}
-    failure_reasons = []
-    if len(lines) < 3:
-        failure_reasons.append("too_few_lines")
-    else:
-        failure_reasons.append("too_many_lines")
-    logger.info(
-        "Draft validation rejected: attempt=%d line_count=%d reasons=%s",
-        state.get("draft_attempt", 0),
-        len(lines),
-        failure_reasons,
-    )
-    if state.get("draft_attempt", 0) < 3:
-        return {
-            "draft_valid": False,
-            "draft_feedback": "3~4개의 줄바꿈된 문장으로 다시 작성하세요. 사진 분석에 없는 사실은 추가하지 마세요.",
-        }
-    details = [
-        str(item.get("description", "")).strip()
-        for item in state.get("photos", [])
-        if item.get("usable") and item.get("relevant") and item.get("description")
-    ][:3]
-    if not details:
-        details = ["등록한 식물의 모습을 사진으로 살펴봤어요."]
-    fallback = details[:2]
-    if len(fallback) < 2:
-        fallback.append("식물의 모습을 함께 살펴봤어요.")
-    fallback.append("오늘의 모습을 재배 일기에 남겨요.")
-    return {"draft_valid": True, "draft_text": "\n".join(fallback)}
+    return {
+        "draft_valid": True,
+        "draft_text": state.get("draft_candidate", ""),
+    }
 
 
 def select_cover(state: AgentState) -> dict:
