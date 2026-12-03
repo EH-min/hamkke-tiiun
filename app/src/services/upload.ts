@@ -1,6 +1,6 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { collection, doc } from 'firebase/firestore';
-import { ref, uploadBytes } from 'firebase/storage';
+import { ref, uploadBytesResumable, type UploadTask } from 'firebase/storage';
 import type { CreateRecordRequest, UploadedPhoto } from '@/types/api';
 import { ApiError, createRecord } from './api';
 import { getFirebaseDb, getFirebaseStorage } from './firebase';
@@ -12,6 +12,14 @@ export type LocalPhoto = { id: string; uri: string; width: number; height: numbe
 const MAX_SIDE = 1600;
 const CONCURRENCY = 3; // 한 장씩은 느리고 5장 한꺼번에는 약한 네트워크에서 실패가 는다
 const TRIES = 3; // 처음 + 자동 2번 더
+
+/** 진행 중인 업로드를 멈출 때 쓴다. 멈추면 실행 중인 전송을 취소하고 남은 사진은 시작하지 않는다. */
+export type UploadControl = { cancelled: boolean; tasks: Set<UploadTask> };
+export const newUploadControl = (): UploadControl => ({ cancelled: false, tasks: new Set() });
+export function cancelUpload(c: UploadControl): void {
+  c.cancelled = true;
+  c.tasks.forEach((t) => t.cancel());
+}
 
 /** 기록 문서 id. 문서는 만들지 않는다. */
 export function newRecordId(uid: string): string {
@@ -26,20 +34,25 @@ async function shrink(p: LocalPhoto): Promise<string> {
   return (await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 })).uri;
 }
 
-async function uploadOne(uid: string, rid: string, p: LocalPhoto): Promise<UploadedPhoto | null> {
+async function uploadOne(uid: string, rid: string, p: LocalPhoto, ctl: UploadControl): Promise<UploadedPhoto | null> {
   const storage = getFirebaseStorage();
   if (!storage) return null;
   try {
     const blob = await (await fetch(await shrink(p))).blob();
-    for (let i = 0; i < TRIES; i++) {
+    for (let i = 0; i < TRIES && !ctl.cancelled; i++) {
       // 다시 시도할 때는 새 photo_id(새 경로)로 올린다. Storage 규칙이 같은 경로 덮어쓰기를 막는다.
       const photo_id = `p_${Math.random().toString(16).slice(2, 10)}`;
       const path = `users/${uid}/records/${rid}/${photo_id}.jpg`;
+      const task = uploadBytesResumable(ref(storage, path), blob, { contentType: 'image/jpeg' });
+      ctl.tasks.add(task);
+      if (ctl.cancelled) task.cancel();
       try {
-        await uploadBytes(ref(storage, path), blob, { contentType: 'image/jpeg' });
+        await new Promise<void>((resolve, reject) => task.on('state_changed', null, reject, () => resolve()));
         return { photo_id, path };
       } catch {
-        // 다음 시도
+        // 다음 시도 (취소되면 반복 조건에서 멈춘다)
+      } finally {
+        ctl.tasks.delete(task);
       }
     }
   } catch {
@@ -49,13 +62,13 @@ async function uploadOne(uid: string, rid: string, p: LocalPhoto): Promise<Uploa
 }
 
 /** 사진들을 2~3장씩 동시에 올린다. 올라간 것만 (로컬 id → 업로드 결과)로 돌려준다. onDone은 한 장이 올라갈 때마다 불린다. */
-export async function uploadPhotos(uid: string, rid: string, photos: LocalPhoto[], onDone: () => void): Promise<Map<string, UploadedPhoto>> {
+export async function uploadPhotos(uid: string, rid: string, photos: LocalPhoto[], onDone: () => void, ctl: UploadControl): Promise<Map<string, UploadedPhoto>> {
   const out = new Map<string, UploadedPhoto>();
   let next = 0;
   const worker = async () => {
-    while (next < photos.length) {
+    while (next < photos.length && !ctl.cancelled) {
       const p = photos[next++];
-      const r = await uploadOne(uid, rid, p);
+      const r = await uploadOne(uid, rid, p, ctl);
       if (r) {
         out.set(p.id, r);
         onDone();

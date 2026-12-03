@@ -8,12 +8,14 @@ import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
+import { useUser } from '@/hooks/useUser';
 import { formatMonthDay, todayKst } from '@/services/kst';
-import { newRecordId, postRecord, uploadPhotos, type LocalPhoto } from '@/services/upload';
+import { cancelUpload, newRecordId, newUploadControl, postRecord, uploadPhotos, type LocalPhoto, type UploadControl } from '@/services/upload';
 import type { UploadedPhoto } from '@/types/api';
 
 // S6 촬영 (02-ux.md, 06-app.md): 촬영·갤러리로 1~5장 담기 → 담은 사진 확인 → 올리기 → POST /records.
 // TODO(docs): 업로드가 끝나면 S7(/record/{rid})로 가야 한다. S7을 만들면 router.back() 대신 replace로 바꾼다.
+// TODO(docs): 진행 중인 재배가 없을 때(수확 후 등)의 화면과 업로드 취소 버튼 모양은 시안에 없다. 안내 + [새 재배 시작]으로 두었고, 업로드 중에도 닫기를 눌러 멈출 수 있게 했다.
 // TODO(docs): 카메라 권한을 거절했을 때 화면은 시안에 없다. 안내 + [카메라 허용]으로 두었고 갤러리는 그대로 쓸 수 있다.
 const MAX = 5;
 type Step = 'camera' | 'confirm' | 'upload';
@@ -23,7 +25,8 @@ export default function CaptureScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { date: dateParam } = useLocalSearchParams<{ date?: string }>();
-  const today = todayKst();
+  const { user: profile, loading: profileLoading } = useUser(user?.uid);
+  const [today] = useState(() => todayKst()); // 화면을 연 날의 날짜. 자정이 지나도 표시한 날짜 그대로 요청에 보낸다
   const date = dateParam || today;
   const dateLabel = date === today ? `오늘 · ${formatMonthDay(date)}` : formatMonthDay(date);
 
@@ -33,21 +36,35 @@ export default function CaptureScreen() {
   const [done, setDone] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const [postFailed, setPostFailed] = useState(false);
-  const rid = useRef('');
+  // 등록(POST)을 한 번 시도한 뒤 응답이 끊겨도 같은 사진이면 같은 record_id로 다시 보낸다. 서버가 중복을 막는다 (04-api.md).
+  const session = useRef<{ rid: string; key: string } | null>(null);
   const uploaded = useRef(new Map<string, UploadedPhoto>());
+  const control = useRef<UploadControl | null>(null);
 
+  const hasCultivation = !!profile?.active_cultivation_id;
   const uploading = step === 'upload' && phase === 'uploading';
-  // 올리는 동안에는 기기 뒤로 가기를 막고, 그 밖에는 한 단계씩 돌아간다.
+  // 올리는 중에 뒤로 가기·닫기를 누르면 업로드를 멈추고 확인 화면으로 돌아간다. 그 밖에는 한 단계씩 돌아간다.
+  const stop = () => {
+    if (control.current) cancelUpload(control.current);
+    setStep('confirm');
+  };
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (uploading) return true;
-      if (step === 'upload') setStep('confirm');
+      if (uploading) stop();
+      else if (step === 'upload') setStep('confirm');
       else if (step === 'confirm') setStep('camera');
       else return false;
       return true;
     });
     return () => sub.remove();
   }, [step, uploading]);
+  // 화면을 나가면 남은 업로드도 멈춘다
+  useEffect(
+    () => () => {
+      if (control.current) cancelUpload(control.current);
+    },
+    [],
+  );
 
   const add = (items: Omit<LocalPhoto, 'id'>[]) =>
     setPhotos((cur) => [...cur, ...items.slice(0, MAX - cur.length).map((p) => ({ ...p, id: `${Date.now()}-${Math.random()}` }))]);
@@ -57,34 +74,57 @@ export default function CaptureScreen() {
     if (next.length === 0) setStep('camera');
   };
 
-  async function send() {
+  async function send(c: UploadControl) {
     const items = photos.filter((p) => uploaded.current.has(p.id)).map((p) => uploaded.current.get(p.id)!);
     setPhase('uploading');
     try {
-      await postRecord({ record_id: rid.current, ...(dateParam ? { record_date: dateParam } : {}), photos: items });
-      router.back(); // TODO(docs): S7로 이동
+      await postRecord({ record_id: session.current!.rid, record_date: date, photos: items });
+      if (!c.cancelled) router.back(); // TODO(docs): S7로 이동
     } catch {
+      if (c.cancelled) return;
       setPostFailed(true);
       setPhase('failed');
     }
   }
 
   async function upload(again: boolean) {
-    if (!user) return;
-    if (!again) {
-      rid.current = newRecordId(user.uid);
+    if (!user || !hasCultivation) return;
+    // 사진 묶음이 그대로면 이어서(같은 record_id, 이미 올라간 사진은 건너뜀), 바뀌었으면 새 기록으로 시작한다.
+    const key = photos.map((p) => p.id).join(',');
+    if (session.current?.key !== key) {
+      session.current = { rid: newRecordId(user.uid), key };
       uploaded.current = new Map();
     }
+    const c = newUploadControl();
+    control.current = c;
     setStep('upload');
     setPhase('uploading');
-    setRetrying(again);
+    setRetrying(again || uploaded.current.size > 0);
     setPostFailed(false);
     setDone(uploaded.current.size);
-    const got = await uploadPhotos(user.uid, rid.current, photos.filter((p) => !uploaded.current.has(p.id)), () => setDone((d) => d + 1));
+    const got = await uploadPhotos(user.uid, session.current.rid, photos.filter((p) => !uploaded.current.has(p.id)), () => setDone((d) => d + 1), c);
     got.forEach((v, k) => uploaded.current.set(k, v));
+    if (c.cancelled) return;
     if (uploaded.current.size === 0) setPhase('failed');
     else if (uploaded.current.size < photos.length) setPhase('partial');
-    else await send();
+    else await send(c);
+  }
+
+  // 수확 후처럼 진행 중인 재배가 없으면 POST /records가 409로 거절되어 사진만 남는다. 촬영 전에 막는다.
+  if (!profileLoading && !hasCultivation) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <Header title="사진 담기" left="close" onLeft={() => router.back()} />
+        <View style={[styles.body, { gap: 12, paddingVertical: 14 }]}>
+          <Text style={styles.headline}>진행 중인 재배가 없어요</Text>
+          <Text style={styles.sub}>재배를 시작하면 사진을 기록할 수 있어요.</Text>
+        </View>
+        <View style={styles.footer}>
+          <Button label="새 재배 시작" onPress={() => router.replace('/start')} />
+          <Button label="닫기" variant="secondary" onPress={() => router.back()} />
+        </View>
+      </SafeAreaView>
+    );
   }
 
   if (step === 'camera') {
@@ -118,7 +158,7 @@ export default function CaptureScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <Header title="사진 업로드" left={uploading ? 'close-off' : 'back'} onLeft={() => setStep('confirm')} />
+      <Header title="사진 업로드" left={uploading ? 'close' : 'back'} onLeft={stop} />
       <View style={[styles.body, { gap: 18, paddingVertical: 14 }]}>
         <View style={styles.summary}>
           <View style={styles.chip}>
@@ -148,20 +188,20 @@ export default function CaptureScreen() {
         {phase === 'uploading' && <Button label="" loading loadingLabel={`사진 올리는 중 ${done}/${total}`} />}
         {phase === 'partial' && (
           <>
-            <Button label="이대로 진행" onPress={send} />
+            <Button label="이대로 진행" onPress={() => control.current && send(control.current)} />
             <Button label="다시 시도" variant="secondary" onPress={() => upload(true)} />
           </>
         )}
-        {phase === 'failed' && <Button label="다시 시도" onPress={() => (postFailed ? send() : upload(uploaded.current.size > 0))} />}
+        {phase === 'failed' && <Button label="다시 시도" onPress={() => (postFailed ? control.current && send(control.current) : upload(uploaded.current.size > 0))} />}
       </View>
     </SafeAreaView>
   );
 }
 
-function Header({ title, left, onLeft }: { title: string; left: 'back' | 'close-off'; onLeft: () => void }) {
+function Header({ title, left, onLeft }: { title: string; left: 'back' | 'close'; onLeft: () => void }) {
   return (
     <View style={styles.header}>
-      <Pressable onPress={onLeft} disabled={left === 'close-off'} accessibilityRole="button" accessibilityLabel={left === 'back' ? '뒤로 가기' : '닫기'} style={[styles.headerButton, left === 'close-off' && { opacity: 0.35 }]}>
+      <Pressable onPress={onLeft} accessibilityRole="button" accessibilityLabel={left === 'back' ? '뒤로 가기' : '닫기'} style={styles.headerButton}>
         <Icon name={left === 'back' ? 'back' : 'close'} />
       </Pressable>
       <Text style={styles.headerTitle} accessibilityRole="header">
