@@ -44,10 +44,12 @@ export async function getPushToken({ ask }: { ask: boolean }): Promise<PushResul
 }
 
 // 이 기기가 마지막으로 서버에 저장한 토큰. 계정에는 토큰이 하나뿐이라, 서버에 있는 토큰이 이 기록과 같을 때만 이 기기의 것으로 본다.
-// 다른 기기의 토큰을 덮어쓰거나 지우지 않기 위해서다. 저장소를 못 읽으면 null(남의 것으로 취급)이다.
+// 다른 기기의 토큰을 덮어쓰거나 지우지 않기 위해서다. 화면 표시와 자동 등록은 저장소를 못 읽으면 null(남의 것으로 취급)로 보고, 로그아웃은 못 읽으면 실패로 다룬다(readLastPushToken).
 // TODO(docs): 한 계정을 여러 기기에서 쓰면 마지막으로 알림을 켠 기기 하나만 푸시를 받는다 (03-data-model.md의 push_token이 하나).
 const lastKey = (uid: string) => `push:last:${uid}`;
 export const getLastPushToken = (uid: string) => AsyncStorage.getItem(lastKey(uid)).catch(() => null);
+/** 로그아웃용: 읽기 실패를 "기록 없음"(null)으로 바꾸지 않고 그대로 던진다 */
+export const readLastPushToken = (uid: string) => AsyncStorage.getItem(lastKey(uid));
 // 마이 화면이 이 기록으로 스위치를 그리므로, 자동 등록 등 어디서 바뀌어도 알 수 있게 저장이 끝난 뒤 알린다.
 const lastListeners = new Set<(uid: string) => void>();
 export function subscribeLastPushToken(listener: (uid: string) => void): () => void {
@@ -55,8 +57,9 @@ export function subscribeLastPushToken(listener: (uid: string) => void): () => v
   return () => void lastListeners.delete(listener);
 }
 const notifyLast = (uid: string) => lastListeners.forEach((l) => l(uid));
+// 저장 실패는 던진다: 이 기록 없이 서버에 토큰이 남으면 로그아웃에서 지울 수 없다. 그래서 서버에 쓰기 전에 먼저 저장한다.
 export const setLastPushToken = (uid: string, token: string) =>
-  AsyncStorage.setItem(lastKey(uid), token).catch(() => {}).then(() => notifyLast(uid));
+  AsyncStorage.setItem(lastKey(uid), token).then(() => notifyLast(uid));
 export const clearLastPushToken = (uid: string) =>
   AsyncStorage.removeItem(lastKey(uid)).catch(() => {}).then(() => notifyLast(uid));
 

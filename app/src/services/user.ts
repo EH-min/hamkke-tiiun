@@ -69,8 +69,16 @@ async function updatePush(uid: string, fields: Record<string, unknown>): Promise
 }
 /** 알림을 켠다: 이 기기의 토큰을 저장하고 push_enabled를 켠다 */
 export const enablePush = (uid: string, token: string) => updatePush(uid, { push_enabled: true, push_token: token });
-/** 알림을 끈다: push_enabled를 끄고 토큰도 지운다 */
-export const disablePush = (uid: string) => updatePush(uid, { push_enabled: false, push_token: deleteField() });
+/** 알림을 끈다: 서버 토큰이 이 기기 토큰과 같을 때만 push_enabled를 끄고 토큰을 지운다(그 사이 다른 기기가 옮겨 갔다면 그 기기의 알림을 끄지 않는다) */
+export async function disablePush(uid: string, token: string): Promise<void> {
+  const db = getFirebaseDb();
+  if (!db) throw new Error('firebase-not-configured');
+  const ref = doc(db, 'users', uid);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (snap.data()?.push_token === token) tx.update(ref, { push_enabled: false, push_token: deleteField() });
+  });
+}
 /** 토큰만 갱신한다(알림 설정은 그대로) */
 export async function syncPushToken(
   uid: string, token: string, expectedToken: string | undefined, isCurrent: () => boolean,
