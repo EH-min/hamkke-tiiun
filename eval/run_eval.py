@@ -364,7 +364,7 @@ def main() -> int:
     parser.add_argument("--include-drafts", action="store_true", help="Run the second Gemini call for manual draft review")
     args = parser.parse_args()
 
-    output = (args.output if args.output.is_absolute() else ROOT / args.output).resolve()
+    output = args.output.resolve()
     if output.exists() and not args.overwrite:
         parser.error(f"Output already exists; choose another path or pass --overwrite: {output}")
 
