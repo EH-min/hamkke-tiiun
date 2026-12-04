@@ -98,15 +98,19 @@ def _record_guide_state(
     guide_index: int,
     guide_text: str,
     now: datetime,
-) -> bool:
+) -> bool | None:
     """Persist the latest observed guide and report a change from yesterday."""
+    client = get_firestore_client()
     state_ref = user_ref.collection("daily_push_state").document("current")
 
     @firestore.transactional
-    def record(transaction: Any) -> bool:
+    def record(transaction: Any) -> bool | None:
+        if not _push_account_is_active(client, user_ref, transaction):
+            return None
         snapshot = state_ref.get(transaction=transaction)
         previous = snapshot.to_dict() or {} if snapshot.exists else {}
         if previous.get("observed_date") == today.isoformat():
+            # TODO(docs): Retain yesterday's guide identity for same-day recalculation.
             return previous.get("guide_changed") is True
         changed = previous.get("observed_date") == (today - timedelta(days=1)).isoformat() and (
             previous.get("cultivation_id") != cultivation_id
@@ -128,7 +132,7 @@ def _record_guide_state(
         )
         return changed
 
-    return record(get_firestore_client().transaction())
+    return record(client.transaction())
 
 
 def _last_record_date(user_ref: Any, cultivation_id: str) -> date | None:
@@ -151,8 +155,12 @@ def _last_record_date(user_ref: Any, cultivation_id: str) -> date | None:
 
 
 def _claim_delivery(delivery_ref: Any, claim_id: str, today: date) -> str:
+    client = get_firestore_client()
+
     @firestore.transactional
     def claim(transaction: Any) -> str:
+        if not _push_account_is_active(client, delivery_ref.parent.parent, transaction):
+            return "handled"
         now = datetime.now(timezone.utc)
         snapshot = delivery_ref.get(transaction=transaction)
         if snapshot.exists:
@@ -180,7 +188,7 @@ def _claim_delivery(delivery_ref: Any, claim_id: str, today: date) -> str:
         )
         return "acquired"
 
-    return claim(get_firestore_client().transaction())
+    return claim(client.transaction())
 
 
 def _send_expo_push(token: str, guide: str) -> str:
@@ -286,7 +294,11 @@ def _finish_receipt(user_ref: Any, delivery_ref: Any, delivery: dict[str, Any], 
     def update_receipt(transaction: Any) -> None:
         snapshot = delivery_ref.get(transaction=transaction)
         current = snapshot.to_dict() or {} if snapshot.exists else {}
-        if current.get("delivery_date") != delivery_date or current.get("ticket_id") != ticket_id:
+        if (
+            current.get("delivery_date") != delivery_date
+            or current.get("ticket_id") != ticket_id
+            or current.get("receipt_status") != "pending"
+        ):
             return
         transaction.update(
             delivery_ref,
@@ -298,6 +310,22 @@ def _finish_receipt(user_ref: Any, delivery_ref: Any, delivery: dict[str, Any], 
         )
 
     update_receipt(get_firestore_client().transaction())
+
+
+def _expire_receipt(client: Any, delivery_ref: Any, delivery: dict[str, Any]) -> bool:
+    @firestore.transactional
+    def expire(transaction: Any) -> bool:
+        current = delivery_ref.get(transaction=transaction).to_dict() or {}
+        if (
+            current.get("receipt_status") != "pending"
+            or current.get("ticket_id") != delivery.get("ticket_id")
+            or current.get("sent_at") != delivery.get("sent_at")
+        ):
+            return False
+        transaction.update(delivery_ref, {"receipt_status": "expired"})
+        return True
+
+    return expire(client.transaction())
 
 
 def collect_push_receipts() -> dict[str, int]:
@@ -320,6 +348,13 @@ def collect_push_receipts() -> dict[str, int]:
             sent_at = delivery.get("sent_at")
             receipt_status = delivery.get("receipt_status")
             if receipt_status != "pending":
+                lease_until = delivery.get("lease_until")
+                if (
+                    delivery.get("status") == "sending"
+                    and isinstance(lease_until, datetime)
+                    and lease_until > datetime.now(timezone.utc)
+                ):
+                    waiting_for_maturity = True
                 terminal = receipt_status in {"ok", "error", "expired"} or delivery.get("status") in {
                     "skipped", "rejected"
                 }
@@ -336,8 +371,7 @@ def collect_push_receipts() -> dict[str, int]:
             if sent_at > now:
                 raise DailyPushError("Pending Expo receipt has a future send timestamp")
             if sent_at <= now - timedelta(hours=24):
-                delivery_ref.update({"receipt_status": "expired"})
-                expired_count += 1
+                expired_count += _expire_receipt(client, delivery_ref, delivery)
                 continue
             if delivery.get("status") != "sent":
                 continue
@@ -418,6 +452,9 @@ def send_daily_guides() -> dict[str, int]:
             guide_text,
             now,
         )
+        if guide_changed is None:
+            counts["skipped"] += 1
+            continue
 
         last_record_date = _last_record_date(user_ref, cultivation_id)
         if last_record_date is None:
@@ -506,7 +543,10 @@ def send_daily_guides() -> dict[str, int]:
                 "sent_at": datetime.now(timezone.utc),
             },
         ):
-            raise DailyPushError("Daily push claim changed after provider acceptance")
+            logger.warning("Daily push claim changed after Expo accepted a notification")
+            retry_needed = True
+            counts["retryable"] += 1
+            continue
         counts["sent"] += 1
 
     if retry_needed:
@@ -532,4 +572,13 @@ def _release_delivery(delivery_ref: Any, claim_id: str) -> None:
 def _is_current_push_destination(user_ref: Any, expected_token: str) -> bool:
     snapshot = user_ref.get()
     current = snapshot.to_dict() or {} if snapshot.exists else {}
-    return current.get("push_enabled") is True and current.get("push_token") == expected_token
+    return (
+        current.get("push_enabled") is True
+        and current.get("push_token") == expected_token
+        and not get_firestore_client().collection("account_deletions").document(user_ref.id).get().exists
+    )
+
+
+def _push_account_is_active(client: Any, user_ref: Any, transaction: Any) -> bool:
+    deletion_ref = client.collection("account_deletions").document(user_ref.id)
+    return not deletion_ref.get(transaction=transaction).exists and user_ref.get(transaction=transaction).exists
