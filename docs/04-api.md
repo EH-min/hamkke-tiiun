@@ -114,7 +114,7 @@
 |---|---|---|---|
 | `POST /tasks/analyze-record` | `{ uid, record_id, record_instance_id, mode, run }` | Cloud Tasks | 일기 그래프 실행 (`05-agent.md`) |
 | `POST /tasks/build-album` | `{ uid, cultivation_id, build_id }` | Cloud Tasks | 현재 `build_id`의 `building` 앨범만 처리·저장. named task로 중복 등록을 막고 오래된 작업 결과는 폐기 |
-| `POST /tasks/daily-push` | `{}` | Cloud Scheduler 19:00 KST | 가이드 푸시 (Expo Push API) |
+| `POST /tasks/daily-push` | `{}` | Cloud Scheduler 19:00 KST | 활성 재배의 가이드가 전날과 달라졌거나 마지막 저장 기록(roadmap/free)이 3일 이상 지난 사용자에게 템플릿 가이드 푸시. 성공 시 같은 KST 날짜에 중복 발송하지 않음. Expo Push API 사용 |
 | `POST /tasks/cleanup` | `{}` | Cloud Scheduler 03:00 KST | (여유 되면) 저장 안 된 7일 지난 기록 삭제 |
 
 ## 대기열 (`server/app/services/queue.py`)

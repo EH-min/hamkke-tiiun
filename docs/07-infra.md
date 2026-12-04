@@ -100,7 +100,7 @@ server/
 
 ## 푸시 (`/tasks/daily-push`)
 
-19:00 KST, `push_enabled=true`이고 `push_token`이 있는 사용자 중 오늘 가이드가 바뀌었거나(`display_step` 변경 또는 ④의 `guide_index` 변경) 마지막 기록이 3일 전 이상이면 "오늘의 가이드: …" 한 통. **Expo Push API**로 보낸다. 분석 완료 푸시는 없다.
+19:00 KST, `push_enabled=true`이고 `push_token`이 있는 사용자의 활성 재배를 확인한다. 오늘 가이드(`display_step` 또는 ④의 `guide_index`)가 전날과 달라졌거나, 해당 재배의 마지막 `status=saved` 기록(roadmap/free)이 3일 이상 전이면 템플릿의 현재 `guides` 문구를 Expo Push API로 한 통 보낸다. 저장 기록이 없으면 `planted_at`을 기준 날짜로 쓴다. 같은 KST 날짜의 성공 발송은 Firestore `daily_push_delivery/current`로 중복 방지한다. 오늘 가이드 상태는 `daily_push_state/current`에 기록한다. 메시지에는 가이드 문구만 사용하며 아이 이름, 사진, 관찰 메모는 보내지 않는다. 분석 완료 푸시는 없다. `EXPO_ACCESS_TOKEN`은 Expo Push Security를 켠 경우에만 Secret Manager에서 설정한다.
 
 ## 비용 메모
 
