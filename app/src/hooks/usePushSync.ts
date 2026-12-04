@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { getLastPushToken, getPushToken, queuePushUpdate, setLastPushToken } from '@/services/push';
+import { clearLastPushToken, getPushToken, queuePushUpdate, readLastPushToken, setLastPushToken } from '@/services/push';
 import { syncPushToken } from '@/services/user';
 import type { UserDoc } from '@/types/user';
 
@@ -14,24 +14,42 @@ export function usePushSync(uid: string | undefined, profile: Partial<UserDoc> |
   useEffect(() => {
     if (!uid || !enabled) return;
     let alive = true;
-    (async () => {
-      const r = await getPushToken({ ask: false });
-      if (!alive || r.status !== 'ok') return;
-      await queuePushUpdate(uid, async (isCurrent) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // 토큰을 못 받았거나 저장에 실패하면(연결 문제 등) 앱을 다시 열지 않아도 되게 몇 번 다시 시도한다.
+    const run = async (attempt: number) => {
+      let failed = false;
+      try {
+        const r = await getPushToken({ ask: false });
         if (!alive) return;
-        if (r.token === stored) {
-          await setLastPushToken(uid, r.token);
-          return;
+        if (r.status === 'error') failed = true;
+        else if (r.status === 'ok') {
+          await queuePushUpdate(uid, async (isCurrent) => {
+            if (!alive) return;
+            if (r.token === stored) {
+              await setLastPushToken(uid, r.token);
+              return;
+            }
+            const last = await readLastPushToken(uid); // 읽기 실패는 던져서 다시 시도한다(없는 것으로 보고 되돌리다 기록을 잃지 않게)
+            if (!alive || !isCurrent() || (stored && stored !== last)) return;
+            // 이 기기 기록을 먼저 남기고 서버에 쓴다(기록 없이 서버에 토큰이 남지 않게). 쓰지 못했으면 기록을 되돌린다.
+            await setLastPushToken(uid, r.token);
+            let saved = false;
+            try {
+              saved = await syncPushToken(uid, r.token, stored, () => alive && isCurrent());
+            } finally {
+              if (!saved) await (last ? setLastPushToken(uid, last) : clearLastPushToken(uid)).catch(() => {});
+            }
+          });
         }
-        const last = await getLastPushToken(uid);
-        if (!alive || !isCurrent() || (stored && stored !== last)) return;
-        if (await syncPushToken(uid, r.token, stored, () => alive && isCurrent())) {
-          await setLastPushToken(uid, r.token);
-        }
-      });
-    })().catch(() => {});
+      } catch {
+        failed = true;
+      }
+      if (failed && alive && attempt < 3) timer = setTimeout(() => void run(attempt + 1), 10_000 * 2 ** attempt);
+    };
+    void run(0);
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
   }, [uid, enabled, stored]);
 }

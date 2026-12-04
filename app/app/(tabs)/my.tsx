@@ -16,7 +16,7 @@ import { signOut } from '@/services/auth';
 import { getFirebaseAuth } from '@/services/firebase';
 import { kitImage } from '@/services/kits';
 import { formatMonthDay } from '@/services/kst';
-import { clearLastPushToken, getLastPushToken, getPushToken, pausePushUpdates, queuePushUpdate, setLastPushToken, subscribeLastPushToken } from '@/services/push';
+import { clearLastPushToken, getLastPushToken, getPushToken, pausePushUpdates, queuePushUpdate, readLastPushToken, setLastPushToken, subscribeLastPushToken } from '@/services/push';
 import { disablePush, enablePush, forgetPushToken, updateSettings } from '@/services/user';
 import type { CultivationDoc } from '@/types/cultivation';
 import type { Tone } from '@/types/enums';
@@ -73,7 +73,9 @@ export default function MyScreen() {
     try {
       await queuePushUpdate(user.uid, async (isCurrent) => {
         if (!on) {
-          await disablePush(user.uid);
+          // 화면에 그려진 값이 아니라 지금 기록을 읽는다(자동 갱신으로 토큰이 바뀌었을 수 있다). 읽지 못하면 던져서 실패 안내를 보여 준다.
+          const mine = await readLastPushToken(user.uid);
+          if (mine) await disablePush(user.uid, mine);
           await clearLastPushToken(user.uid);
           setMineToken(null);
           return;
@@ -81,8 +83,15 @@ export default function MyScreen() {
         const r = await getPushToken({ ask: true });
         if (!isCurrent()) return;
         if (r.status === 'ok') {
-          await enablePush(user.uid, r.token);
+          // 이 기기 기록을 먼저 남기고 서버에 쓴다. 서버 쓰기가 실패하면 기록을 되돌린다.
+          const before = await readLastPushToken(user.uid); // 읽지 못하면 아무것도 바꾸기 전에 실패로 알린다
           await setLastPushToken(user.uid, r.token);
+          try {
+            await enablePush(user.uid, r.token);
+          } catch (e) {
+            await (before ? setLastPushToken(user.uid, before) : clearLastPushToken(user.uid)).catch(() => {});
+            throw e;
+          }
           setMineToken(r.token);
         } else if (r.status === 'denied') setPushNotice({ text: '알림을 허용하지 않으셨어요. 스위치를 다시 켜서 허용해 주세요.' });
         else if (r.status === 'blocked') setPushNotice({ text: '알림이 꺼져 있어요. 기기 설정에서 알림을 허용해 주세요.', settings: true });
@@ -114,7 +123,7 @@ export default function MyScreen() {
         const forget = async () => {
           await push.pending;
           if (controller.signal.aborted) return;
-          const token = await getLastPushToken(uid);
+          const token = await readLastPushToken(uid); // 읽기 실패는 던져서 [다시 시도]/[그래도 로그아웃]으로 보낸다
           if (token && !controller.signal.aborted) await forgetPushToken(uid, token, controller.signal);
         };
         const timeout = new Promise<never>((_, reject) => {
