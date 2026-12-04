@@ -25,6 +25,10 @@ class DailyPushError(RuntimeError):
     """Raised when the scheduled push run should be retried."""
 
 
+class ExpoCredentialsRejected(DailyPushError):
+    """Raised when shared Expo credentials are rejected for the whole project."""
+
+
 class InvalidExpoToken(RuntimeError):
     """Raised when Expo confirms that a device token is no longer registered."""
 
@@ -190,6 +194,10 @@ def _send_expo_push(token: str, guide: str) -> str:
         with urllib.request.urlopen(request, timeout=15) as response:
             body = json.loads(response.read())
     except urllib.error.HTTPError as exc:
+        if exc.code in {401, 403}:
+            # Shared credential failures should fail the Scheduler run, not
+            # become a permanent per-recipient rejection.
+            raise ExpoCredentialsRejected("Expo Push API credentials were rejected") from exc
         if exc.code == 429 or exc.code >= 500:
             raise DailyPushError("Expo Push API request failed") from exc
         raise PermanentExpoRejection(f"expo_http_{exc.code}") from exc
@@ -307,12 +315,23 @@ def collect_push_receipts() -> dict[str, int]:
                 delivery_date = date.fromisoformat(str(delivery.get("delivery_date", snapshot.id)))
             except ValueError:
                 delivery_date = None
-            if delivery_date is not None and delivery_date < today - timedelta(days=1):
-                delivery_ref.delete()
-                continue
             sent_at = delivery.get("sent_at")
-            if delivery.get("receipt_status") != "pending" or not isinstance(sent_at, datetime):
+            receipt_status = delivery.get("receipt_status")
+            if receipt_status != "pending":
+                terminal = receipt_status in {"ok", "error", "expired"} or delivery.get("status") in {
+                    "skipped", "rejected"
+                }
+                if (
+                    terminal
+                    and delivery_date is not None
+                    and delivery_date < today - timedelta(days=1)
+                ):
+                    delivery_ref.delete()
                 continue
+            if not isinstance(sent_at, datetime):
+                raise DailyPushError("Pending Expo receipt is missing its send timestamp")
+            if sent_at > now:
+                raise DailyPushError("Pending Expo receipt has a future send timestamp")
             if sent_at <= now - timedelta(hours=24):
                 delivery_ref.update({"receipt_status": "expired"})
                 continue
@@ -355,7 +374,8 @@ def send_daily_guides() -> dict[str, int]:
     client = get_firestore_client()
     now = datetime.now(timezone.utc)
     today = now.astimezone(KST).date()
-    counts = {"eligible": 0, "sent": 0, "skipped": 0}
+    counts = {"eligible": 0, "sent": 0, "skipped": 0, "retryable": 0}
+    retry_needed = False
 
     for user_snapshot in client.collection("users").stream():
         user = user_snapshot.to_dict() or {}
@@ -416,7 +436,13 @@ def send_daily_guides() -> dict[str, int]:
             counts["skipped"] += 1
             continue
         if claim_status == "leased":
-            raise DailyPushError("A daily push delivery is still in progress")
+            retry_needed = True
+            counts["retryable"] += 1
+            continue
+        if not _is_current_push_destination(user_ref, token):
+            _release_delivery(delivery_ref, claim_id)
+            counts["skipped"] += 1
+            continue
         try:
             ticket_id = _send_expo_push(token.strip(), guide_text)
         except InvalidExpoToken:
@@ -448,10 +474,15 @@ def send_daily_guides() -> dict[str, int]:
                 raise DailyPushError("Daily push claim changed after provider rejection") from None
             counts["skipped"] += 1
             continue
-        except DailyPushError:
-            # Let a Cloud Scheduler retry reclaim the delivery after releasing this claim.
+        except ExpoCredentialsRejected:
             _release_delivery(delivery_ref, claim_id)
             raise
+        except DailyPushError:
+            # Finish other users now; Cloud Scheduler retries unresolved recipients.
+            _release_delivery(delivery_ref, claim_id)
+            retry_needed = True
+            counts["retryable"] += 1
+            continue
         if not _finish_delivery(
             delivery_ref,
             claim_id,
@@ -467,6 +498,8 @@ def send_daily_guides() -> dict[str, int]:
             raise DailyPushError("Daily push claim changed after provider acceptance")
         counts["sent"] += 1
 
+    if retry_needed:
+        raise DailyPushError("Some daily push recipients need another attempt")
     return counts
 
 
@@ -483,3 +516,9 @@ def _release_delivery(delivery_ref: Any, claim_id: str) -> None:
             )
 
     release(get_firestore_client().transaction())
+
+
+def _is_current_push_destination(user_ref: Any, expected_token: str) -> bool:
+    snapshot = user_ref.get()
+    current = snapshot.to_dict() or {} if snapshot.exists else {}
+    return current.get("push_enabled") is True and current.get("push_token") == expected_token
