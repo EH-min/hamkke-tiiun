@@ -8,20 +8,11 @@ import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { signOut } from '@/services/auth';
 import { toCallName } from '@/services/callName';
-import { saveProfile } from '@/services/user';
+import { AGE_MAX, AGE_MIN, parseAge, saveProfile } from '@/services/user';
 import type { UserDoc } from '@/types/user';
 
 // S2 아이 프로필 (02-ux.md, 06-app.md): 부르는 이름(애칭 가능) + 나이 숫자 입력(1~13살), 호칭 미리보기.
 // TODO(docs): 저장 뒤에는 S3 재배 시작으로 가야 한다. S3를 만들면 루트 레이아웃에 분기를 추가한다.
-const AGE_MIN = 1;
-const AGE_MAX = 13;
-
-// 숫자만 남긴 입력값을 나이로 바꾼다. 비었거나 범위 밖이면 null (01-decisions.md "아이 나이").
-function parseAge(text: string): number | null {
-  if (!/^[0-9]{1,2}$/.test(text)) return null;
-  const n = Number(text);
-  return n >= AGE_MIN && n <= AGE_MAX ? n : null;
-}
 const SLOW_SAVE_MS = 6000;
 
 function saveErrorMessage(error: unknown): string {

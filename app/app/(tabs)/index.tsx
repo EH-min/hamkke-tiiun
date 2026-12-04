@@ -15,7 +15,6 @@ import { usePhotoUrls } from '@/hooks/usePhotoUrls';
 import { useRecentRecords } from '@/hooks/useRecentRecords';
 import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
-import { signOut } from '@/services/auth';
 import { displayStep, plantedDay, stepGuide, stepHeadline, stepIcon, stepNumber, stepTitle } from '@/services/cultivation';
 import { kitImage } from '@/services/kits';
 import { formatMonthDay } from '@/services/kst';
@@ -23,13 +22,10 @@ import { coverPath } from '@/services/records';
 import type { CultivationDoc } from '@/types/cultivation';
 
 // S4 홈 (02-ux.md). 재배 카드와 오늘의 가이드는 재배 문서에서 만든다.
-// TODO(docs): 이동 대상 화면(S13 그때와 지금, S10 재배 완료, S11 앨범)이 생기면 onPress를 연결한다.
 // TODO(docs): 가이드가 "조금 더 기다려 봐요"로 바뀌는 기준(예상 시기)은 템플릿에 날짜가 없어 아직 적용하지 않는다.
 // TODO(docs): 백엔드 PR #5(가족 활동 추천)와 가이드의 관계가 정해지면 가이드 출처를 바꾼다. 지금은 템플릿 schedule의 guides/questions다.
 // TODO(docs): 초안 외 상태(분석 중·다시 찍기·실패)의 홈 줄 문구는 시안에 없어 "작성 중인 기록"으로 임시로 둔다.
 // TODO(docs): 새 시안의 "첫 일기를 남겼어요"(씨앗 심은 날 첫 기록 뒤)와 "새 재배" 홈 상태는 기록 API·문서가 정해지면 만든다.
-const todo = () => {};
-
 export default function HomeScreen() {
   const { user } = useAuth();
   const { user: profile } = useUser(user?.uid);
@@ -49,11 +45,6 @@ export default function HomeScreen() {
         ) : activeId && !loading ? (
           <Text style={styles.empty}>재배 정보를 불러오지 못했어요. 잠시 후 다시 열어 주세요.</Text>
         ) : null}
-
-        {/* TODO(docs): 로그아웃은 S12 마이로 옮기고 이 링크는 지운다. 마이가 생기기 전까지 세션을 끝낼 방법으로 모든 빌드에 둔다. */}
-        <Pressable onPress={() => signOut()} accessibilityRole="button" accessibilityLabel="로그아웃">
-          <Text style={styles.devLink}>로그아웃</Text>
-        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -108,11 +99,11 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
         progress={stepNumber(step)}
         stepName={title}
         onRoadmap={() => router.push('/roadmap')}
-        onCompare={todo}
+        onCompare={() => router.push({ pathname: '/then-now', params: { cid } })}
       />
 
       {/* ④ 단계 이후 노출 (02-ux.md) */}
-      {stepNumber(step) >= 4 && <Button label="수확했어요" variant="secondary" onPress={todo} />}
+      {stepNumber(step) >= 4 && <Button label="수확했어요" variant="secondary" onPress={() => router.push({ pathname: '/harvest', params: { cid } })} />}
 
       <View style={styles.recent}>
         <Text style={styles.sectionTitle}>최근 기록</Text>
@@ -157,7 +148,7 @@ function PostHarvest({ uid, id, cultivation, who }: { uid?: string; id: string; 
       <Text style={styles.harvestLine}>{`${cultivation.plant_name} · ${end} 수확`}</Text>
       <Text style={styles.harvestHeadline}>{text.headline}</Text>
 
-      <Pressable onPress={todo} accessibilityRole="button" accessibilityLabel={`${who}의 ${cultivation.plant_name} 이야기, ${text.sub}`} style={styles.album}>
+      <Pressable onPress={() => router.push(status === 'done' ? { pathname: '/album/[cid]', params: { cid: id } } : { pathname: '/harvest', params: { cid: id } })} accessibilityRole="button" accessibilityLabel={`${who}의 ${cultivation.plant_name} 이야기, ${text.sub}`} style={styles.album}>
         {photo ? (
           <Image source={photo} style={styles.albumPhoto} accessibilityIgnoresInvertColors />
         ) : (
@@ -185,7 +176,6 @@ const styles = StyleSheet.create({
   // 아래 40은 촬영 버튼이 하단 바 위로 겹치는 자리(30)와 여백이다.
   content: { paddingTop: 16, paddingHorizontal: 24, paddingBottom: 40, gap: 15 },
   empty: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
-  devLink: { fontFamily: fonts.regular, fontSize: 12, color: colors.textSub, paddingVertical: 12, textAlign: 'center' },
 
   draft: { height: 49, borderRadius: 8, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 8, gap: 11 },
   draftBar: { width: 3, height: 28, borderRadius: 1.5, backgroundColor: colors.green800 },

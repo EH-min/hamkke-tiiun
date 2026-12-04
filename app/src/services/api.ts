@@ -25,10 +25,12 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+// expectUid: 사용자가 확인한 계정과 요청을 보낼 계정이 같아야 할 때(되돌릴 수 없는 요청). 다르면 보내지 않는다.
+async function request<T>(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown, expectUid?: string): Promise<T> {
   if (!BASE_URL) throw new ApiError('NOT_CONFIGURED', 0, 'EXPO_PUBLIC_API_BASE_URL is empty');
   const user = getFirebaseAuth()?.currentUser;
   if (!user) throw new ApiError('UNAUTHENTICATED', 401, 'not signed in');
+  if (expectUid && user.uid !== expectUid) throw new ApiError('ACCOUNT_CHANGED', 0, 'signed-in account changed');
   // 토큰을 갱신해야 하는데 실패한 경우: 연결 문제는 NETWORK, 다시 로그인해야 하는 문제는 UNAUTHENTICATED로 나눈다.
   const token = await user.getIdToken().catch((e: unknown) => {
     const code = (e as { code?: unknown } | null)?.code;
@@ -77,5 +79,11 @@ export const retryRecord = (rid: string, expected_run: number, photos?: Uploaded
 export const freeRecord = (rid: string, expected_run: number): Promise<unknown> => request('POST', `/records/${rid}/free`, { expected_run });
 export const redraftRecord = (rid: string, expected_run: number): Promise<unknown> => request('POST', `/records/${rid}/redraft`, { expected_run });
 
+/** S10 [수확하고 앨범 만들기] / [다시 만들기]. 서버가 재배를 끝내고 앨범 만들기를 등록한다 (04-api.md). 앨범이 이미 만들어지는 중이면 아무것도 하지 않는다. */
+export const completeCultivation = (cid: string): Promise<unknown> => request('POST', `/cultivations/${cid}/complete`, {});
+
 /** S9 [삭제]. 글과 사진이 함께 지워진다. 앨범이 만들어지는 중이면 서버가 그 작업을 무효로 한다 (04-api.md). */
 export const deleteRecord = (rid: string): Promise<unknown> => request('DELETE', `/records/${rid}`);
+
+/** S12 [계정과 데이터 삭제]. 요청 즉시 앱 접근이 막히고 서버가 정리한다(202, 본문 없음). 되돌릴 수 없다 (04-api.md). */
+export const deleteAccount = (uid: string): Promise<unknown> => request('DELETE', '/me', undefined, uid);

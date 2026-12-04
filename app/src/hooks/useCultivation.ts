@@ -4,12 +4,14 @@ import { getFirebaseDb } from '@/services/firebase';
 import type { AlbumDoc } from '@/types/album';
 import type { CultivationDoc } from '@/types/cultivation';
 
-type One = { key: string; data: CultivationDoc | null };
+type One = { key: string; data: CultivationDoc | null; failed?: boolean };
 type Many = { uid: string; items: { id: string; data: CultivationDoc }[] };
 
 // users/{uid}/cultivations/{cid} 구독. 문서가 없거나 읽기에 실패하면 cultivation은 null이다.
-export function useCultivation(uid: string | undefined, cid: string | undefined): { loading: boolean; cultivation: CultivationDoc | null } {
+// 문서가 없는 것과 읽기 실패(failed)를 구분해야 할 때는 failed를 보고, 읽기 실패면 reload()로 다시 구독한다.
+export function useCultivation(uid: string | undefined, cid: string | undefined): { loading: boolean; cultivation: CultivationDoc | null; failed: boolean; reload: () => void } {
   const [snap, setSnap] = useState<One | null>(null);
+  const [run, setRun] = useState(0);
   const key = uid && cid ? `${uid}/${cid}` : '';
 
   useEffect(() => {
@@ -18,12 +20,16 @@ export function useCultivation(uid: string | undefined, cid: string | undefined)
     return onSnapshot(
       doc(db, 'users', uid, 'cultivations', cid),
       (s) => setSnap({ key, data: s.exists() ? (s.data() as CultivationDoc) : null }),
-      () => setSnap({ key, data: null }),
+      () => setSnap({ key, data: null, failed: true }),
     );
-  }, [uid, cid, key]);
+  }, [uid, cid, key, run]);
 
   const loading = !!key && snap?.key !== key;
-  return { loading, cultivation: key && !loading ? (snap?.data ?? null) : null };
+  const reload = () => {
+    setSnap(null);
+    setRun((n) => n + 1);
+  };
+  return { loading, cultivation: key && !loading ? (snap?.data ?? null) : null, failed: snap?.key === key && !!snap.failed, reload };
 }
 
 // 끝난 재배(status=done) 목록, 최근에 수확한 순. 진행 중 재배가 없을 때 홈에 [새 재배 시작]을 보일지 정하는 데 쓴다.
@@ -56,7 +62,14 @@ export function usePastCultivations(uid: string | undefined, enabled: boolean): 
 
 // users/{uid}/albums/{cid} 구독 (문서 id = 재배 id). 앨범이 없거나 읽지 못하면 album은 null이다.
 export function useAlbum(uid: string | undefined, cid: string | undefined): AlbumDoc | null {
-  const [snap, setSnap] = useState<{ key: string; data: AlbumDoc | null } | null>(null);
+  return useAlbumState(uid, cid).album;
+}
+
+// 앨범 문서를 불러오는 중(loading), 문서가 없는 것(album=null), 읽지 못한 것(failed)을 구분해야 할 때 쓴다.
+// 구독은 오류 뒤 더 이벤트를 주지 않으므로 failed일 때는 reload()로 다시 구독한다.
+export function useAlbumState(uid: string | undefined, cid: string | undefined): { loading: boolean; album: AlbumDoc | null; failed: boolean; reload: () => void } {
+  const [snap, setSnap] = useState<{ key: string; data: AlbumDoc | null; failed?: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const key = uid && cid ? `${uid}/${cid}` : '';
 
   useEffect(() => {
@@ -65,9 +78,14 @@ export function useAlbum(uid: string | undefined, cid: string | undefined): Albu
     return onSnapshot(
       doc(db, 'users', uid, 'albums', cid),
       (s) => setSnap({ key, data: s.exists() ? (s.data() as AlbumDoc) : null }),
-      () => setSnap({ key, data: null }),
+      () => setSnap({ key, data: null, failed: true }),
     );
-  }, [uid, cid, key]);
+  }, [uid, cid, key, attempt]);
 
-  return snap?.key === key ? snap.data : null;
+  const loading = !!key && snap?.key !== key;
+  const reload = () => {
+    setSnap(null);
+    setAttempt((n) => n + 1);
+  };
+  return { loading, album: snap?.key === key ? snap.data : null, failed: snap?.key === key && !!snap.failed, reload };
 }

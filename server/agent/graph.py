@@ -10,6 +10,7 @@ from google.cloud import vision
 from langgraph.graph import END, StateGraph
 
 from app.firestore import get_firestore_client
+from app.services.account_deletion import account_deletion_pending
 from app.services.firestore import write_if_current
 from app.services.storage import get_storage_bucket, object_generation
 from agent.privacy import mask_child_name, restore_child_name
@@ -162,6 +163,8 @@ def _comparison_photo(user_ref: Any, record: dict[str, Any]) -> dict[str, Any] |
 
 
 def load_context(state: AgentState) -> dict:
+    if account_deletion_pending(state["uid"]):
+        return {"active": False}
     snapshot = _record_ref(state["uid"], state["record_id"]).get()
     if not snapshot.exists:
         return {"active": False}

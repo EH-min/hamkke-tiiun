@@ -286,6 +286,11 @@ class BuildAlbumTask(_Model):
     build_id: str
 
 
+class DeleteAccountTask(_Model):
+    uid: str
+    deletion_id: str
+
+
 class EmptyRequest(_Model):
     """Body for complete, daily-push, and cleanup."""
 

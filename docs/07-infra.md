@@ -22,7 +22,7 @@
 - 로컬 개발: 각자 자기 Google 계정으로 `gcloud auth application-default login` → 서버 코드는 기본 인증(ADC)을 그대로 쓴다
 - 배포된 Cloud Run: 실행 서비스 계정 ①의 권한으로 동작 (코드에서 키를 읽지 않음)
 - 비밀 값(Expo 푸시 토큰 등)은 Secret Manager → Cloud Run 환경 변수로 연결
-- 로컬에서 Cloud Tasks를 쓰지 않으므로(`LOCAL=true`) 로컬엔 OIDC 설정이 필요 없다
+- 로컬 분석·앨범 작업은 Cloud Tasks를 쓰지 않으므로(`LOCAL=true`) 로컬 OIDC 설정이 필요 없다. 단, `DELETE /me`는 8일 뒤 정리 작업이 필요하므로 로컬에서도 `TASKS_QUEUE`, `TASKS_SA_EMAIL`, `WORKER_URL`, GCP 프로젝트 설정과 Cloud Tasks 접근이 있어야 한다. 설정이 없으면 tombstone을 만들기 전에 `503`으로 거부한다.
 
 ## 세팅 체크리스트
 
@@ -37,9 +37,13 @@
 - [ ] Cloud Tasks 큐 `analyze` (서울, 기록 분석, 최대 시도 3 = 처음 포함 3번)
 - [ ] Cloud Tasks 큐 `album` (서울, 앨범 생성 전용, 최대 시도 3 = 처음 포함 3번)
 - [ ] Cloud Run 서비스: 서울, 요청 제한 시간 120초 이상, **최소 인스턴스 1**, 실행 서비스 계정 ①
-- [ ] Cloud Scheduler: `daily-push` 매일 19:00 KST (OIDC = 서비스 계정 ③, audience = `WORKER_URL`; 경로·끝 `/` 제외), `push-receipts` 매일 19:20 KST (OIDC = 서비스 계정 ③, audience = `WORKER_URL`; 경로·끝 `/` 제외). `(여유 되면) cleanup` 매일 03:00 KST는 OIDC = 서비스 계정 ②
+- [ ] Cloud Scheduler: 계정 삭제 복구용 `cleanup` 매일 03:00 KST는 필수, OIDC = 서비스 계정 ②. `daily-push` 매일 19:00 KST와 `push-receipts` 매일 19:20 KST는 OIDC = 서비스 계정 ③, 각 OIDC audience = `WORKER_URL` (경로·끝 `/` 제외)
 - [ ] Secret Manager: Expo 푸시 액세스 토큰 등 비밀 값
 - [ ] 배포 스크립트 `server/deploy.sh` (빌드 → Cloud Run 배포 한 번에)
+
+Cloud Run 런타임 서비스 계정(기본 이름 `tiiun-api-runner`)에는 Firebase Auth의 `firebaseauth.users.get`과 `firebaseauth.users.delete` 권한이 필요하다. 둘 다 포함하는 `roles/firebaseauth.admin`을 부여하거나, 최소 권한을 원하면 두 권한을 포함하는 커스텀 역할을 만들어 해당 계정에 부여한다. [Firebase Auth 역할 및 권한](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseauth)
+
+계정 삭제 API가 노출되기 전에 `bash firebase/deploy_rules.sh <GCP_PROJECT_ID>`를 먼저 실행해 tombstone을 검사하는 Firestore·Storage Rules를 배포한다. 삭제 tombstone이 남아 있는 동안 기존 규칙으로 되돌리지 않는다. 이 스크립트 밖에서 수동 배포할 때도 Storage 서비스 에이전트의 Firestore Rules 권한을 먼저 부여해야 한다. 권한 연동 없이 규칙만 배포하면 해당 Firebase 프로젝트의 Storage 읽기와 업로드가 차단될 수 있다.
 
 ## 앱 빌드와 시연용 배포 (앱 개발자)
 
@@ -84,13 +88,15 @@ TZ=Asia/Seoul
 
 `GEMINI_LOCATION`과 `GEMINI_MODEL`은 실제 분석에 사용할 수 있는 값으로 명시해야 한다. 서울 리전 사용을 우선 검토하되, 해당 모델의 리전 지원 여부를 확인한 뒤 설정한다. 서버는 두 값이 빠진 경우 기본 모델·리전을 추측하지 않고 분석 실패로 처리한다.
 
+계정 삭제는 `TASKS_QUEUE`에 named task로 등록되며, Cloud Tasks는 요청 시각에서 8일 뒤 `POST /tasks/delete-account`를 호출한다. 이 대기 시간은 이미 승인된 Cloud Storage resumable upload가 최대 1주일 동안 완료될 수 있기 때문이다. 첫 정리 뒤 Firebase Auth ID 토큰 만료를 위해 2시간 더 tombstone을 유지한 뒤 두 번째 정리에서 제거한다. Storage Rules의 연동 권한 누락이 전 사용자 업로드·읽기를 막지 않도록 규칙 배포는 `bash firebase/deploy_rules.sh <GCP_PROJECT_ID>`를 사용한다. 이 스크립트는 Firebase Rules 서비스 계정과 Storage 서비스 계정에 필요한 Firestore Rules 권한을 부여한 다음 규칙을 배포한다. Cloud Tasks 재시도 한도 후 복구할 수 있도록 Cloud Scheduler의 일일 작업도 필수이며, Cloud Run 배포 후 `bash server/deploy_cleanup_scheduler.sh`로 생성·갱신한다. 서비스 계정 ②에 Cloud Run Invoker 역할이 있어야 한다.
+
 ## 서버 폴더
 
 ```
 server/
 ├─ app/
 │  ├─ main.py · auth.py · models.py · settings.py
-│  ├─ routers/      # cultivations.py, records.py, me.py, tasks.py
+│  ├─ routers/      # cultivations.py, records.py, users.py, tasks.py
 │  └─ services/     # firestore.py, storage.py, queue.py, push.py, vision.py, gemini.py, stages.py
 ├─ agent/
 │  ├─ state.py · graph.py · album_graph.py · fake.py · privacy.py

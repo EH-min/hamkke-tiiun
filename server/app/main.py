@@ -10,6 +10,7 @@ from app.firebase import get_firebase_app
 from app.routers.cultivations import router as cultivations_router
 from app.routers.records import router as records_router
 from app.routers.tasks import router as tasks_router
+from app.routers.users import router as users_router
 from app.services.queue import close_cloud_tasks_client
 
 
@@ -26,6 +27,7 @@ app = FastAPI(title="Together Tiiun API", lifespan=lifespan)
 app.include_router(cultivations_router)
 app.include_router(records_router)
 app.include_router(tasks_router)
+app.include_router(users_router)
 
 
 @app.exception_handler(StarletteHTTPException)

@@ -7,10 +7,16 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import id_token
 
-from app.models import AnalyzeRecordTask, BuildAlbumTask, EmptyRequest
-from app.services.analysis import RetryableAnalysisError, process_analysis_job
+from app.models import AnalyzeRecordTask, BuildAlbumTask, DeleteAccountTask, EmptyRequest
+from app.services.account_deletion import (
+    account_deletion_task_name,
+    finalize_account_deletion,
+    finalize_due_account_deletions,
+)
 from app.services.albums import RetryableAlbumError, process_album_job
+from app.services.analysis import RetryableAnalysisError, process_analysis_job
 from app.services.daily_push import DailyPushError, collect_push_receipts, send_daily_guides
+from app.services.queue import enqueue_account_deletion
 
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -93,6 +99,44 @@ async def build_album_task(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"code": "ALBUM_RETRYABLE", "message": "Album generation will be retried."},
+        ) from None
+    return Response(status_code=status.HTTP_200_OK)
+
+
+@router.post("/delete-account", status_code=status.HTTP_200_OK)
+async def delete_account_task(
+    task: DeleteAccountTask,
+    _caller: Annotated[None, Depends(require_task_caller)],
+) -> Response:
+    try:
+        cleanup_after = await asyncio.to_thread(
+            finalize_account_deletion, task.uid, task.deletion_id
+        )
+        if cleanup_after is not None:
+            await enqueue_account_deletion(
+                {"uid": task.uid, "deletion_id": task.deletion_id},
+                name=account_deletion_task_name(task.uid, task.deletion_id, "release"),
+                schedule_time=cleanup_after,
+            )
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "ACCOUNT_DELETION_RETRYABLE", "message": "Account cleanup will be retried."},
+        ) from None
+    return Response(status_code=status.HTTP_200_OK)
+
+
+@router.post("/cleanup", status_code=status.HTTP_200_OK)
+async def cleanup_task(
+    _request: EmptyRequest,
+    _caller: Annotated[None, Depends(require_task_caller)],
+) -> Response:
+    try:
+        await asyncio.to_thread(finalize_due_account_deletions)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "ACCOUNT_CLEANUP_RETRYABLE", "message": "Account cleanup will be retried."},
         ) from None
     return Response(status_code=status.HTTP_200_OK)
 
