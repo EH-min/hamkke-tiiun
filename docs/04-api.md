@@ -114,8 +114,9 @@
 |---|---|---|---|
 | `POST /tasks/analyze-record` | `{ uid, record_id, record_instance_id, mode, run }` | Cloud Tasks | 일기 그래프 실행 (`05-agent.md`) |
 | `POST /tasks/build-album` | `{ uid, cultivation_id, build_id }` | Cloud Tasks | 현재 `build_id`의 `building` 앨범만 처리·저장. named task로 중복 등록을 막고 오래된 작업 결과는 폐기 |
-  | `POST /tasks/delete-account` | `{ uid, deletion_id }` | Cloud Tasks (삭제 요청 8일 뒤 예약) | 동일한 tombstone 세대만 정리. Storage 세션 만료 후 Storage 및 Firestore 데이터 삭제, Firebase Auth 삭제를 재확인하고 마지막에 tombstone 제거. 실패 시 Cloud Tasks 재시도 |
-| `POST /tasks/daily-push` | `{}` | Cloud Scheduler 19:00 KST | 가이드 푸시 (Expo Push API) |
+| `POST /tasks/daily-push` | `{}` | 전용 Cloud Scheduler 서비스 계정, 19:00 KST | 활성 재배의 가이드가 전날과 달라졌거나 마지막 저장 기록(roadmap/free)이 3일 이상 지난 사용자에게 템플릿 가이드 푸시. 성공 티켓 기록 후 재호출 시 중복 발송하지 않음 |
+| `POST /tasks/push-receipts` | `{}` | 전용 Cloud Scheduler 서비스 계정, 매시 20분 KST | 발송 15분 이상 지난 Expo 티켓의 영수증을 조회하고, `DeviceNotRegistered`면 발송 당시 토큰이 현재 토큰과 같을 때만 제거. 이번 호출에서 미확인 영수증을 만료 처리하면 기존 `500 PUSH_RECEIPTS_RETRYABLE` 응답으로 알림 |
+| `POST /tasks/delete-account` | `{ uid, deletion_id }` | Cloud Tasks (삭제 요청 8일 뒤 예약) | 동일한 tombstone 세대만 정리. Storage 세션 만료 후 Storage 및 Firestore 데이터 삭제, Firebase Auth 삭제를 재확인하고 마지막에 tombstone 제거. 실패 시 Cloud Tasks 재시도 |
 | `POST /tasks/cleanup` | `{}` | Cloud Scheduler 03:00 KST | 만료된 계정 삭제 tombstone을 재처리한다. 저장 안 된 7일 지난 기록 정리는 선택 작업이며 아직 구현하지 않았다. |
 
 ## 대기열 (`server/app/services/queue.py`)

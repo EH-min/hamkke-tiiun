@@ -10,6 +10,8 @@
 | `users/{uid}/cultivations/{cid}` | 서버 | 재배 1회 |
 | `users/{uid}/records/{rid}` | 서버 | 기록 1개 (사진 1~5장) |
 | `users/{uid}/albums/{cid}` | 서버 | 재배 1회의 앨범 (문서 id = cultivation id) |
+| `users/{uid}/daily_push_state/current` | 서버 | 최근 가이드 변경 비교 기준 |
+| `users/{uid}/daily_push_deliveries/{YYYY-MM-DD}` | 서버 | 해당 KST 날짜의 가이드 푸시·Expo 영수증·중복 방지 상태 |
 
 ## 공통 값 (enums)
 
@@ -211,6 +213,8 @@ interface AccountDeletionDoc {
 ```
 `active_cultivation_id`는 `POST /cultivations` 뒤 서버가 `"cul_7Hq2LmZ9"`로 넣는다. `push_token`은 알림 권한을 받은 뒤 앱이 넣는다.
 
+일일 푸시 상태 문서는 서버 전용이다. `daily_push_state/current`에는 `observed_date`, `cultivation_id`, `display_step`, `guide_index`, `guide_hash`, `guide_changed`, `observed_at`을 기록하고, 전날 관측값과 비교해 오늘 가이드가 바뀌었는지 판단한다. `daily_push_deliveries/{YYYY-MM-DD}`에는 `delivery_date`, `status`(`sending`, `sent`, `skipped`, `rejected`), 발송 중 `claim_id`·`lease_until`, Expo가 접수한 경우 `ticket_id`·`attempted_token`·`receipt_status`(`pending`, `ok`, `error`, `expired`) 및 처리 결과 `step`·시각을 기록한다. 전송 직전 사용자 문서의 `push_enabled`와 현재 `push_token`을 다시 확인한다. Expo가 티켓이나 영수증에서 `DeviceNotRegistered`를 반환하면 `reason=device_not_registered`와 함께 해당 `push_token`을 지운다. 삭제 전 현재 토큰과 발송 당시 토큰이 같은지 확인한다. 같은 날짜에 티켓 성공이 기록된 후 재호출하면 발송하지 않는다. Expo 접수 후 응답을 잃으면 성공 기록 전 재시도에서 중복 접수될 수 있다. 영수증은 15분 후 조회하고, 24시간이 지난 미확인 건은 `expired`로 처리한다. 확인 대기 중인 영수증은 날짜만으로 지우지 않는다. 처리된 결과와 티켓 없이 임대가 만료되거나 해제된 발송 문서는 발송일 이틀 뒤부터 영수증 조회 과정에서 제거한다.
+
 ### ② `users/uid_demo01/cultivations/cul_7Hq2LmZ9` (`POST /cultivations` 직후)
 
 ```json
@@ -370,8 +374,9 @@ service cloud.firestore {
       allow update: if request.auth != null && request.auth.uid == uid && accountIsActive(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
           ['child_name','call_name','child_age','tone','push_enabled','push_token']);
-      match /{sub=**} {
-        allow read: if request.auth != null && request.auth.uid == uid && accountIsActive(uid);
+      match /{collection}/{document}/{sub=**} {
+        allow read: if collection != 'daily_push_state' && collection != 'daily_push_deliveries'
+          && request.auth != null && request.auth.uid == uid && accountIsActive(uid);
         allow write: if false;   // 서버(Admin SDK)만
       }
     }
