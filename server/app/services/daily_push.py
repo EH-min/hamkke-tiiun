@@ -18,6 +18,7 @@ from app.firestore import get_firestore_client
 KST = ZoneInfo("Asia/Seoul")
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 DELIVERY_LEASE = timedelta(minutes=5)
+RECEIPT_MIN_AGE = timedelta(minutes=15)
 
 
 class DailyPushError(RuntimeError):
@@ -26,6 +27,13 @@ class DailyPushError(RuntimeError):
 
 class InvalidExpoToken(RuntimeError):
     """Raised when Expo confirms that a device token is no longer registered."""
+
+
+class PermanentExpoRejection(RuntimeError):
+    """Raised when Expo rejects one notification without a retryable request failure."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
 
 
 def _display_step(cultivation: dict[str, Any], today: date) -> str | None:
@@ -136,21 +144,25 @@ def _last_record_date(user_ref: Any, cultivation_id: str) -> date | None:
     return max(dates) if dates else None
 
 
-def _claim_delivery(delivery_ref: Any, claim_id: str, today: date, now: datetime) -> bool:
+def _claim_delivery(delivery_ref: Any, claim_id: str, today: date) -> str:
     @firestore.transactional
-    def claim(transaction: Any) -> bool:
+    def claim(transaction: Any) -> str:
+        now = datetime.now(timezone.utc)
         snapshot = delivery_ref.get(transaction=transaction)
         if snapshot.exists:
             current = snapshot.to_dict() or {}
-            if current.get("delivery_date") == today.isoformat() and current.get("status") == "sent":
-                return False
+            if current.get("delivery_date") == today.isoformat() and current.get("status") in {
+                "sent", "skipped", "rejected"
+            }:
+                return "handled"
             lease_until = current.get("lease_until")
             if (
                 current.get("delivery_date") == today.isoformat()
+                and current.get("status") == "sending"
                 and isinstance(lease_until, datetime)
                 and lease_until > now
             ):
-                return False
+                return "leased"
         transaction.set(
             delivery_ref,
             {
@@ -160,12 +172,12 @@ def _claim_delivery(delivery_ref: Any, claim_id: str, today: date, now: datetime
                 "lease_until": now + DELIVERY_LEASE,
             },
         )
-        return True
+        return "acquired"
 
     return claim(get_firestore_client().transaction())
 
 
-def _send_expo_push(token: str, guide: str) -> None:
+def _send_expo_push(token: str, guide: str) -> str:
     payload = json.dumps(
         {"to": token, "title": "오늘의 가이드", "body": guide}, ensure_ascii=False
     ).encode("utf-8")
@@ -177,21 +189,161 @@ def _send_expo_push(token: str, guide: str) -> None:
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
             body = json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        if exc.code == 429 or exc.code >= 500:
+            raise DailyPushError("Expo Push API request failed") from exc
+        raise PermanentExpoRejection(f"expo_http_{exc.code}") from exc
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         raise DailyPushError("Expo Push API request failed") from exc
     if not isinstance(body, dict):
         raise DailyPushError("Expo Push API returned an invalid response")
     ticket = body.get("data")
     details = ticket.get("details") if isinstance(ticket, dict) else None
+    error_code = details.get("error") if isinstance(details, dict) else None
     if (
         isinstance(ticket, dict)
         and ticket.get("status") == "error"
-        and isinstance(details, dict)
-        and details.get("error") == "DeviceNotRegistered"
+        and error_code == "DeviceNotRegistered"
     ):
         raise InvalidExpoToken
-    if not isinstance(ticket, dict) or ticket.get("status") != "ok":
-        raise DailyPushError("Expo Push API did not accept the notification")
+    if not isinstance(ticket, dict):
+        raise DailyPushError("Expo Push API returned an invalid ticket")
+    if ticket.get("status") == "error":
+        raise PermanentExpoRejection(str(error_code or "expo_ticket_rejected"))
+    ticket_id = ticket.get("id")
+    if ticket.get("status") != "ok" or not isinstance(ticket_id, str) or not ticket_id:
+        raise DailyPushError("Expo Push API returned an invalid ticket")
+    return ticket_id
+
+
+def _delete_token_if_current(user_ref: Any, rejected_token: str) -> bool:
+    @firestore.transactional
+    def delete_if_current(transaction: Any) -> bool:
+        snapshot = user_ref.get(transaction=transaction)
+        if not snapshot.exists or (snapshot.to_dict() or {}).get("push_token") != rejected_token:
+            return False
+        transaction.update(user_ref, {"push_token": firestore.DELETE_FIELD})
+        return True
+
+    return delete_if_current(get_firestore_client().transaction())
+
+
+def _finish_delivery(delivery_ref: Any, claim_id: str, values: dict[str, Any]) -> bool:
+    @firestore.transactional
+    def finish(transaction: Any) -> bool:
+        snapshot = delivery_ref.get(transaction=transaction)
+        current = snapshot.to_dict() or {} if snapshot.exists else {}
+        if current.get("claim_id") != claim_id:
+            return False
+        transaction.update(delivery_ref, {**values, "claim_id": firestore.DELETE_FIELD, "lease_until": firestore.DELETE_FIELD})
+        return True
+
+    return finish(get_firestore_client().transaction())
+
+
+def _send_receipt_request(ticket_ids: list[str]) -> dict[str, Any]:
+    payload = json.dumps({"ids": ticket_ids}).encode("utf-8")
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    access_token = os.getenv("EXPO_ACCESS_TOKEN", "").strip()
+    if access_token:
+        headers["Authorization"] = f"Bearer {access_token}"
+    request = urllib.request.Request(
+        "https://exp.host/--/api/v2/push/getReceipts", data=payload, headers=headers, method="POST"
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            body = json.loads(response.read())
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        raise DailyPushError("Expo receipt request failed") from exc
+    if not isinstance(body, dict) or not isinstance(body.get("data"), dict):
+        raise DailyPushError("Expo Push API returned an invalid receipt response")
+    return body["data"]
+
+
+def _finish_receipt(user_ref: Any, delivery_ref: Any, delivery: dict[str, Any], receipt: dict[str, Any]) -> None:
+    ticket_id = delivery.get("ticket_id")
+    delivery_date = delivery.get("delivery_date")
+    receipt_status = receipt.get("status")
+    if receipt_status not in {"ok", "error"}:
+        raise DailyPushError("Expo returned an invalid push receipt")
+    details = receipt.get("details")
+    error_code = details.get("error") if isinstance(details, dict) else None
+    attempted_token = delivery.get("attempted_token")
+    if receipt_status == "error" and error_code == "DeviceNotRegistered" and isinstance(attempted_token, str):
+        _delete_token_if_current(user_ref, attempted_token)
+
+    @firestore.transactional
+    def update_receipt(transaction: Any) -> None:
+        snapshot = delivery_ref.get(transaction=transaction)
+        current = snapshot.to_dict() or {} if snapshot.exists else {}
+        if current.get("delivery_date") != delivery_date or current.get("ticket_id") != ticket_id:
+            return
+        transaction.update(
+            delivery_ref,
+            {
+                "receipt_status": receipt_status,
+                "receipt_error": error_code or firestore.DELETE_FIELD,
+                "receipt_checked_at": datetime.now(timezone.utc),
+            },
+        )
+
+    update_receipt(get_firestore_client().transaction())
+
+
+def collect_push_receipts() -> dict[str, int]:
+    """Collect Expo receipts for accepted notifications at least 15 minutes old."""
+    client = get_firestore_client()
+    now = datetime.now(timezone.utc)
+    pending: list[tuple[Any, Any, dict[str, Any]]] = []
+    waiting_for_maturity = False
+    today = now.astimezone(KST).date()
+    for user_snapshot in client.collection("users").stream():
+        user_ref = client.collection("users").document(user_snapshot.id)
+        deliveries_ref = user_ref.collection("daily_push_deliveries")
+        for snapshot in deliveries_ref.stream():
+            delivery_ref = deliveries_ref.document(snapshot.id)
+            delivery = snapshot.to_dict() or {}
+            try:
+                delivery_date = date.fromisoformat(str(delivery.get("delivery_date", snapshot.id)))
+            except ValueError:
+                delivery_date = None
+            if delivery_date is not None and delivery_date < today - timedelta(days=1):
+                delivery_ref.delete()
+                continue
+            sent_at = delivery.get("sent_at")
+            if delivery.get("receipt_status") != "pending" or not isinstance(sent_at, datetime):
+                continue
+            if sent_at <= now - timedelta(hours=24):
+                delivery_ref.update({"receipt_status": "expired"})
+                continue
+            if delivery.get("status") != "sent":
+                continue
+            if not isinstance(delivery.get("ticket_id"), str) or not isinstance(
+                delivery.get("attempted_token"), str
+            ):
+                raise DailyPushError("Stored Expo ticket information is incomplete")
+            if sent_at > now - RECEIPT_MIN_AGE:
+                waiting_for_maturity = True
+                continue
+            pending.append((user_ref, delivery_ref, delivery))
+
+    counts = {"checked": 0, "pending": 0, "device_not_registered": 0}
+    for offset in range(0, len(pending), 1000):
+        batch = pending[offset : offset + 1000]
+        tickets = [entry[2]["ticket_id"] for entry in batch]
+        receipts = _send_receipt_request(tickets)
+        for user_ref, delivery_ref, delivery in batch:
+            receipt = receipts.get(delivery["ticket_id"])
+            if receipt is None:
+                raise DailyPushError("Expo has not returned a requested push receipt")
+            _finish_receipt(user_ref, delivery_ref, delivery, receipt)
+            counts["checked"] += 1
+            details = receipt.get("details") if isinstance(receipt, dict) else None
+            if isinstance(details, dict) and details.get("error") == "DeviceNotRegistered":
+                counts["device_not_registered"] += 1
+    if waiting_for_maturity:
+        raise DailyPushError("Expo receipts are not ready yet")
+    return counts
 
 
 def send_daily_guides() -> dict[str, int]:
@@ -253,34 +405,62 @@ def send_daily_guides() -> dict[str, int]:
             continue
         counts["eligible"] += 1
 
-        delivery_ref = user_ref.collection("daily_push_delivery").document("current")
+        delivery_ref = user_ref.collection("daily_push_deliveries").document(today.isoformat())
         claim_id = uuid4().hex
-        if not _claim_delivery(delivery_ref, claim_id, today, now):
+        claim_status = _claim_delivery(delivery_ref, claim_id, today)
+        if claim_status == "handled":
             counts["skipped"] += 1
             continue
+        if claim_status == "leased":
+            raise DailyPushError("A daily push delivery is still in progress")
         try:
-            _send_expo_push(token.strip(), guide_text)
+            ticket_id = _send_expo_push(token.strip(), guide_text)
         except InvalidExpoToken:
-            user_ref.update({"push_token": firestore.DELETE_FIELD})
-            delivery_ref.set(
+            _delete_token_if_current(user_ref, token)
+            if not _finish_delivery(
+                delivery_ref,
+                claim_id,
                 {
                     "status": "skipped",
                     "reason": "device_not_registered",
                     "step": step,
                     "processed_at": datetime.now(timezone.utc),
                 },
-                merge=True,
-            )
+            ):
+                raise DailyPushError("Daily push claim changed during token cleanup")
+            counts["skipped"] += 1
+            continue
+        except PermanentExpoRejection as exc:
+            if not _finish_delivery(
+                delivery_ref,
+                claim_id,
+                {
+                    "status": "rejected",
+                    "reason": exc.reason,
+                    "step": step,
+                    "processed_at": datetime.now(timezone.utc),
+                },
+            ):
+                raise DailyPushError("Daily push claim changed after provider rejection") from None
             counts["skipped"] += 1
             continue
         except DailyPushError:
             # Let a Cloud Scheduler retry reclaim the delivery after releasing this claim.
             _release_delivery(delivery_ref, claim_id)
             raise
-        delivery_ref.set(
-            {"status": "sent", "step": step, "sent_at": datetime.now(timezone.utc)},
-            merge=True,
-        )
+        if not _finish_delivery(
+            delivery_ref,
+            claim_id,
+            {
+                "status": "sent",
+                "step": step,
+                "ticket_id": ticket_id,
+                "attempted_token": token,
+                "receipt_status": "pending",
+                "sent_at": datetime.now(timezone.utc),
+            },
+        ):
+            raise DailyPushError("Daily push claim changed after provider acceptance")
         counts["sent"] += 1
 
     return counts
@@ -292,6 +472,10 @@ def _release_delivery(delivery_ref: Any, claim_id: str) -> None:
         snapshot = delivery_ref.get(transaction=transaction)
         current = snapshot.to_dict() or {} if snapshot.exists else {}
         if current.get("claim_id") == claim_id:
-            transaction.delete(delivery_ref)
+            transaction.update(
+                delivery_ref,
+                {"status": firestore.DELETE_FIELD, "claim_id": firestore.DELETE_FIELD,
+                 "lease_until": firestore.DELETE_FIELD},
+            )
 
     release(get_firestore_client().transaction())

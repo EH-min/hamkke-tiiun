@@ -10,20 +10,20 @@ from google.oauth2 import id_token
 from app.models import AnalyzeRecordTask, BuildAlbumTask, EmptyRequest
 from app.services.analysis import RetryableAnalysisError, process_analysis_job
 from app.services.albums import RetryableAlbumError, process_album_job
-from app.services.daily_push import DailyPushError, send_daily_guides
+from app.services.daily_push import DailyPushError, collect_push_receipts, send_daily_guides
 
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
 
-def require_task_caller(authorization: Annotated[str | None, Header()] = None) -> None:
+def _require_service_account(authorization: str | None, expected_email: str) -> None:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
             status_code=401,
             detail={"code": "UNAUTHENTICATED", "message": "Task identity is required."},
         )
     audience = os.getenv("WORKER_URL", "").rstrip("/")
-    expected_email = os.getenv("TASKS_SA_EMAIL", "").strip()
+    expected_email = expected_email.strip()
     if not audience or not expected_email:
         raise HTTPException(
             status_code=503,
@@ -48,6 +48,21 @@ def require_task_caller(authorization: Annotated[str | None, Header()] = None) -
             status_code=403,
             detail={"code": "FORBIDDEN_TASK_CALLER", "message": "Task caller is not permitted."},
         )
+
+
+def require_task_caller(authorization: Annotated[str | None, Header()] = None) -> None:
+    _require_service_account(authorization, os.getenv("TASKS_SA_EMAIL", ""))
+
+
+def require_daily_push_caller(authorization: Annotated[str | None, Header()] = None) -> None:
+    task_email = os.getenv("TASKS_SA_EMAIL", "").strip()
+    scheduler_email = os.getenv("DAILY_PUSH_SA_EMAIL", "").strip()
+    if not scheduler_email or (task_email and hmac.compare_digest(task_email, scheduler_email)):
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "DAILY_PUSH_AUTH_UNAVAILABLE", "message": "Daily push authentication is not configured."},
+        )
+    _require_service_account(authorization, scheduler_email)
 
 
 @router.post("/analyze-record", status_code=status.HTTP_200_OK)
@@ -85,7 +100,7 @@ async def build_album_task(
 @router.post("/daily-push", status_code=status.HTTP_200_OK)
 async def daily_push_task(
     _request: EmptyRequest,
-    _caller: Annotated[None, Depends(require_task_caller)],
+    _caller: Annotated[None, Depends(require_daily_push_caller)],
 ) -> Response:
     try:
         await asyncio.to_thread(send_daily_guides)
@@ -93,5 +108,20 @@ async def daily_push_task(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"code": "DAILY_PUSH_RETRYABLE", "message": "Daily guide notifications will be retried."},
+        ) from None
+    return Response(status_code=status.HTTP_200_OK)
+
+
+@router.post("/push-receipts", status_code=status.HTTP_200_OK)
+async def push_receipts_task(
+    _request: EmptyRequest,
+    _caller: Annotated[None, Depends(require_daily_push_caller)],
+) -> Response:
+    try:
+        await asyncio.to_thread(collect_push_receipts)
+    except DailyPushError:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "PUSH_RECEIPTS_RETRYABLE", "message": "Push receipts will be checked again."},
         ) from None
     return Response(status_code=status.HTTP_200_OK)
