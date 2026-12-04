@@ -7,6 +7,7 @@ import csv
 import json
 import os
 import sys
+import tempfile
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -236,18 +237,6 @@ def _analyze_image(
         )
         observation = next((item for item in analysis.photos if item.index == 0), None)
         relevant_any = bool(observation and observation.relevant)
-        emotion = None
-        if observation and observation.subject in {"child", "both"}:
-            try:
-                emotion = detect_emotion(client, image)
-            except Exception:
-                emotion = None
-        emotions = {emotion} if emotion else set()
-        draft_analysis_data = analysis.model_dump(mode="json", exclude_none=True)
-        draft_analysis_data["relevant_any"] = relevant_any
-        draft_analysis_data["mood"] = ", ".join(
-            item for item in ("joy", "surprise") if item in emotions
-        )
         care_note = analysis.care_note
         care_note_eligible = (
             care_note is not None
@@ -263,7 +252,18 @@ def _analyze_image(
             "predicted_care_note_text": care_note.text if care_note_eligible else None,
         })
         if include_drafts:
-            draft_analysis = dict(draft_analysis_data)
+            emotion = None
+            if observation and observation.subject in {"child", "both"}:
+                try:
+                    emotion = detect_emotion(client, image)
+                except Exception:
+                    emotion = None
+            emotions = {emotion} if emotion else set()
+            draft_analysis = analysis.model_dump(mode="json", exclude_none=True)
+            draft_analysis["relevant_any"] = relevant_any
+            draft_analysis["mood"] = ", ".join(
+                item for item in ("joy", "surprise") if item in emotions
+            )
             draft_analysis.pop("care_note", None)
             change = draft_analysis.get("change")
             if change and change.get("confidence", 0) < thresholds["CHANGE_CONF_MIN"]:
@@ -316,6 +316,7 @@ def _analyze_change_pairs(
             "file": row["file"],
             "source": row["source"],
             "split": row["split"],
+            "plant_type": row["plant_type"],
             "actual_kind": _cell(row, "kind") or None,
             "predicted_kind": predicted,
             "change_text": text,
@@ -326,6 +327,32 @@ def _analyze_change_pairs(
     return results
 
 
+def _write_result_atomically(
+    output: Path, result: dict[str, Any], *, overwrite: bool
+) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    serialized = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{output.name}.", suffix=".tmp", dir=output.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(serialized)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if overwrite:
+            os.replace(temporary, output)
+        else:
+            # A same-directory hard link publishes the completed file atomically
+            # while refusing to replace a report created by another process.
+            os.link(temporary, output)
+            temporary.unlink()
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--split", required=True, choices=("dev", "test"))
@@ -333,10 +360,16 @@ def main() -> int:
     parser.add_argument("--change-labels", type=Path, default=ROOT / "eval" / "labels_change.csv")
     parser.add_argument("--images-dir", type=Path, default=ROOT / "eval" / "images")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--overwrite", action="store_true", help="Replace an existing result file")
     parser.add_argument("--include-drafts", action="store_true", help="Run the second Gemini call for manual draft review")
     args = parser.parse_args()
 
-    rows = [row for row in _read_csv(args.labels, LABEL_COLUMNS) if row["split"].strip() == args.split]
+    output = (args.output if args.output.is_absolute() else ROOT / args.output).resolve()
+    if output.exists() and not args.overwrite:
+        parser.error(f"Output already exists; choose another path or pass --overwrite: {output}")
+
+    all_rows = _read_csv(args.labels, LABEL_COLUMNS)
+    rows = [row for row in all_rows if row["split"].strip() == args.split]
     if not rows:
         parser.error(f"No rows found for split={args.split}")
 
@@ -353,16 +386,30 @@ def main() -> int:
             row for row in _read_csv(args.change_labels, CHANGE_COLUMNS)
             if row["split"].strip() == args.split
         ]
+        labels_by_file = {
+            row["file"]: row
+            for row in all_rows
+            if row["split"].strip() == args.split
+        }
+        for row in change_rows:
+            current_label = labels_by_file.get(row["file"])
+            if current_label is None:
+                parser.error(
+                    f"Current change-pair image has no image label in split={args.split}: {row['file']}"
+                )
+            row["plant_type"] = current_label["plant_type"]
         change_predictions = _analyze_change_pairs(change_rows, args.images_dir, client, thresholds)
 
     by_source: dict[str, list[dict[str, Any]]] = defaultdict(list)
     by_plant_type: dict[str, list[dict[str, Any]]] = defaultdict(list)
     change_by_source: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    change_by_plant_type: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in predictions:
         by_source[row["source"]].append(row)
         by_plant_type[row["plant_type"]].append(row)
     for row in change_predictions:
         change_by_source[row["source"]].append(row)
+        change_by_plant_type[row["plant_type"]].append(row)
 
     elapsed = [row["pipeline_seconds"] for row in predictions]
     ordered_elapsed = sorted(elapsed)
@@ -410,6 +457,22 @@ def main() -> int:
             }
             for source, source_rows in sorted(change_by_source.items())
         },
+        "change_metrics_by_plant_type": {
+            plant_type: {
+                "kind_accuracy": _accuracy([
+                    (row["actual_kind"], row["predicted_kind"])
+                    for row in crop_rows
+                    if row["actual_kind"] is not None and row["skipped_reason"] is None
+                ]),
+                "display_rate": (
+                    sum(row["predicted_kind"] is not None for row in crop_rows if row["skipped_reason"] is None)
+                    / sum(row["skipped_reason"] is None for row in crop_rows)
+                    if any(row["skipped_reason"] is None for row in crop_rows)
+                    else None
+                ),
+            }
+            for plant_type, crop_rows in sorted(change_by_plant_type.items())
+        },
         "change_predictions": change_predictions,
         "predictions": predictions,
         "manual_review": {
@@ -417,9 +480,10 @@ def main() -> int:
             "change_text_factuality": "Review change_text against each photo pair; kind accuracy is only a proxy.",
         },
     }
-    output = args.output if args.output.is_absolute() else ROOT / args.output
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    try:
+        _write_result_atomically(output, result, overwrite=args.overwrite)
+    except FileExistsError:
+        parser.error(f"Output already exists; pass --overwrite to replace it: {output}")
     print(f"Evaluated {len(predictions)} images ({args.split}); results saved to {output}")
     return 0
 

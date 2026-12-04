@@ -51,7 +51,7 @@ gen_031.jpg,generated,dev,herb,leaf_growth,water_nutrient,true,,true,child,,
 
 ## `eval/run_eval.py`
 
-Firestore·Storage 기록 생성 없이 이미지 분석 노드를 실행해 지표와 샘플별 예측을 출력한다. **출처(web / generated)별, 작물 종류별로도** 출력한다. Vision SafeSearch와 Vertex AI Gemini 호출은 실제로 발생하므로 GCP ADC, `GCP_PROJECT`, `GEMINI_LOCATION`, `GEMINI_MODEL`이 필요하다. `eval/images/`에 둔 이미지는 저장소에 추가하지 않는다.
+Firestore·Storage 기록 생성 없이 이미지 분석 노드를 실행해 지표와 샘플별 예측을 출력한다. **출처(web / generated)별, 작물 종류별로도** 출력한다. Vision SafeSearch와 Vertex AI Gemini 호출은 실제로 발생하므로 GCP ADC, `GCP_PROJECT`, `GEMINI_LOCATION`, `GEMINI_MODEL`이 필요하다. `--include-drafts`를 지정하면 초안에 사용할 표정 정보를 위해 Cloud Vision 얼굴 분석도 실행한다. `eval/images/`에 둔 이미지는 저장소에 추가하지 않는다.
 
 저장소 루트에서 개발 세트를 실행한다:
 
@@ -59,7 +59,7 @@ Firestore·Storage 기록 생성 없이 이미지 분석 노드를 실행해 지
 python eval/run_eval.py --split dev --output eval/results/dev.json
 ```
 
-발표 수치용 test 세트는 프롬프트·기준값을 조정하지 않은 뒤 실행한다. 최초 결과는 `--split test --output eval/results/v1.json`, 개선 후에는 `--split test --output eval/results/v2.json`으로 저장한다. 초안 검토가 필요할 때만 `--include-drafts`를 추가해 Gemini 2차 호출을 한다. 분석 시간은 로컬 모델 처리시간이며, 출시 기준의 업로드부터 결과 표시까지 시간은 실제 앱·배포 서버에서 별도로 잰다. 초안 사실 오류율과 변화 문장 사실 오류율은 자동 판정하지 않고 출력 샘플을 사람이 라벨과 사진에 대조한다.
+발표 수치용 test 세트는 프롬프트·기준값을 조정하지 않은 뒤 실행한다. 최초 결과는 `--split test --output eval/results/v1.json`, 개선 후에는 `--split test --output eval/results/v2.json`으로 저장한다. 결과는 완성 후 원자적으로 저장하며, 같은 경로가 있으면 실패한다. 기존 baseline을 의도적으로 바꿀 때만 `--overwrite`를 추가한다. 초안 검토가 필요할 때만 `--include-drafts`를 추가해 Gemini 2차 호출과 Cloud Vision 얼굴 분석을 한다. 분석 시간은 로컬 모델 처리시간이며, 출시 기준의 업로드부터 결과 표시까지 시간은 실제 앱·배포 서버에서 별도로 잰다. 초안 사실 오류율과 변화 문장 사실 오류율은 자동 판정하지 않고 출력 샘플을 사람이 라벨과 사진에 대조한다.
 
 ## 결과 보여주는 규칙
 
