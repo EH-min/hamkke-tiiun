@@ -193,7 +193,7 @@ def _claim_delivery(delivery_ref: Any, claim_id: str, today: date) -> str:
 
 def _send_expo_push(token: str, guide: str) -> str:
     payload = json.dumps(
-        {"to": token, "title": "오늘의 가이드", "body": guide}, ensure_ascii=False
+        {"to": token, "title": "오늘의 가이드", "body": guide, "channelId": "guide"}, ensure_ascii=False
     ).encode("utf-8")
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     access_token = os.getenv("EXPO_ACCESS_TOKEN", "").strip()
