@@ -37,7 +37,7 @@
 - [ ] Cloud Tasks 큐 `analyze` (서울, 기록 분석, 최대 시도 3 = 처음 포함 3번)
 - [ ] Cloud Tasks 큐 `album` (서울, 앨범 생성 전용, 최대 시도 3 = 처음 포함 3번)
 - [ ] Cloud Run 서비스: 서울, 요청 제한 시간 120초 이상, **최소 인스턴스 1**, 실행 서비스 계정 ①
-- [ ] Cloud Scheduler: `daily-push` 매일 19:00 KST와 `push-receipts` 매일 19:20 KST는 OIDC = 서비스 계정 ③. `(여유 되면) cleanup` 매일 03:00 KST는 OIDC = 서비스 계정 ②
+- [ ] Cloud Scheduler: `daily-push` 매일 19:00 KST (OIDC = 서비스 계정 ③, audience = `WORKER_URL`; 경로·끝 `/` 제외), `push-receipts` 매일 19:20 KST (OIDC = 서비스 계정 ③, audience = `WORKER_URL`; 경로·끝 `/` 제외). `(여유 되면) cleanup` 매일 03:00 KST는 OIDC = 서비스 계정 ②
 - [ ] Secret Manager: Expo 푸시 액세스 토큰 등 비밀 값
 - [ ] 배포 스크립트 `server/deploy.sh` (빌드 → Cloud Run 배포 한 번에)
 

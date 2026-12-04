@@ -328,6 +328,7 @@ def collect_push_receipts() -> dict[str, int]:
             pending.append((user_ref, delivery_ref, delivery))
 
     counts = {"checked": 0, "pending": 0, "device_not_registered": 0}
+    missing_receipts = False
     for offset in range(0, len(pending), 1000):
         batch = pending[offset : offset + 1000]
         tickets = [entry[2]["ticket_id"] for entry in batch]
@@ -335,12 +336,15 @@ def collect_push_receipts() -> dict[str, int]:
         for user_ref, delivery_ref, delivery in batch:
             receipt = receipts.get(delivery["ticket_id"])
             if receipt is None:
-                raise DailyPushError("Expo has not returned a requested push receipt")
+                missing_receipts = True
+                continue
             _finish_receipt(user_ref, delivery_ref, delivery, receipt)
             counts["checked"] += 1
             details = receipt.get("details") if isinstance(receipt, dict) else None
             if isinstance(details, dict) and details.get("error") == "DeviceNotRegistered":
                 counts["device_not_registered"] += 1
+    if missing_receipts:
+        raise DailyPushError("Expo has not returned every requested push receipt")
     if waiting_for_maturity:
         raise DailyPushError("Expo receipts are not ready yet")
     return counts
