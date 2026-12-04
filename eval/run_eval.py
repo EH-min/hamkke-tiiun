@@ -163,12 +163,12 @@ def _summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
             for row in rows
             if row["actual_subject"] is not None and row["predicted_subject"] is not None
         ]),
-        "quality_retake_false_positive_rate": (
+        "retake_false_positive_rate": (
             sum(not row["predicted_usable"] for row in usable_actual) / len(usable_actual)
             if usable_actual
             else None
         ),
-        "quality_retake_miss_rate": (
+        "retake_miss_rate": (
             sum(row["predicted_usable"] for row in unusable_actual) / len(unusable_actual)
             if unusable_actual
             else None
@@ -243,6 +243,7 @@ def _analyze_image(
             and care_note.confidence >= thresholds["CARE_NOTE_CONF_MIN"]
         )
         result.update({
+            "predicted_usable": relevant_any,
             "predicted_growth_stage": analysis.growth_stage,
             "predicted_activities": sorted(set(analysis.activities)),
             "predicted_relevant": observation.relevant if observation else None,
