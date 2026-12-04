@@ -166,6 +166,6 @@ async def push_receipts_task(
     except DailyPushError:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail={"code": "PUSH_RECEIPTS_RETRYABLE", "message": "Push receipts will be checked again."},
+            detail={"code": "PUSH_RECEIPTS_RETRYABLE", "message": "Push receipt reconciliation did not complete."},
         ) from None
     return Response(status_code=status.HTTP_200_OK)

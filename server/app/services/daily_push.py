@@ -2,6 +2,7 @@
 
 import json
 import hashlib
+import logging
 import os
 import urllib.error
 import urllib.request
@@ -15,6 +16,7 @@ from google.cloud import firestore
 from app.firestore import get_firestore_client
 
 
+logger = logging.getLogger(__name__)
 KST = ZoneInfo("Asia/Seoul")
 EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send"
 DELIVERY_LEASE = timedelta(minutes=5)
@@ -301,10 +303,10 @@ def _finish_receipt(user_ref: Any, delivery_ref: Any, delivery: dict[str, Any], 
 def collect_push_receipts() -> dict[str, int]:
     """Collect Expo receipts for accepted notifications at least 15 minutes old."""
     client = get_firestore_client()
-    now = datetime.now(timezone.utc)
     pending: list[tuple[Any, Any, dict[str, Any]]] = []
     waiting_for_maturity = False
-    today = now.astimezone(KST).date()
+    expired_count = 0
+    today = datetime.now(KST).date()
     for user_snapshot in client.collection("users").stream():
         user_ref = client.collection("users").document(user_snapshot.id)
         deliveries_ref = user_ref.collection("daily_push_deliveries")
@@ -330,10 +332,12 @@ def collect_push_receipts() -> dict[str, int]:
                 continue
             if not isinstance(sent_at, datetime):
                 raise DailyPushError("Pending Expo receipt is missing its send timestamp")
+            now = datetime.now(timezone.utc)
             if sent_at > now:
                 raise DailyPushError("Pending Expo receipt has a future send timestamp")
             if sent_at <= now - timedelta(hours=24):
                 delivery_ref.update({"receipt_status": "expired"})
+                expired_count += 1
                 continue
             if delivery.get("status") != "sent":
                 continue
@@ -362,6 +366,9 @@ def collect_push_receipts() -> dict[str, int]:
             details = receipt.get("details") if isinstance(receipt, dict) else None
             if isinstance(details, dict) and details.get("error") == "DeviceNotRegistered":
                 counts["device_not_registered"] += 1
+    if expired_count:
+        logger.warning("Expo push receipts expired before reconciliation: %d", expired_count)
+        raise DailyPushError("Some Expo push receipts expired before reconciliation")
     if missing_receipts:
         raise DailyPushError("Expo has not returned every requested push receipt")
     if waiting_for_maturity:
@@ -446,7 +453,11 @@ def send_daily_guides() -> dict[str, int]:
         try:
             ticket_id = _send_expo_push(token.strip(), guide_text)
         except InvalidExpoToken:
-            _delete_token_if_current(user_ref, token)
+            if not _delete_token_if_current(user_ref, token):
+                _release_delivery(delivery_ref, claim_id)
+                retry_needed = True
+                counts["retryable"] += 1
+                continue
             if not _finish_delivery(
                 delivery_ref,
                 claim_id,

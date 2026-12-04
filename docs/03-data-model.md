@@ -374,8 +374,9 @@ service cloud.firestore {
       allow update: if request.auth != null && request.auth.uid == uid && accountIsActive(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
           ['child_name','call_name','child_age','tone','push_enabled','push_token']);
-      match /{sub=**} {
-        allow read: if request.auth != null && request.auth.uid == uid && accountIsActive(uid);
+      match /{collection}/{document}/{sub=**} {
+        allow read: if collection != 'daily_push_state' && collection != 'daily_push_deliveries'
+          && request.auth != null && request.auth.uid == uid && accountIsActive(uid);
         allow write: if false;   // 서버(Admin SDK)만
       }
     }
