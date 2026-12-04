@@ -227,6 +227,8 @@ def _send_expo_push(token: str, guide: str) -> str:
     if not isinstance(ticket, dict):
         raise DailyPushError("Expo Push API returned an invalid ticket")
     if ticket.get("status") == "error":
+        if error_code == "MessageRateExceeded":
+            raise DailyPushError("Expo device message rate exceeded")
         raise PermanentExpoRejection(str(error_code or "expo_ticket_rejected"))
     ticket_id = ticket.get("id")
     if ticket.get("status") != "ok" or not isinstance(ticket_id, str) or not ticket_id:
@@ -278,7 +280,7 @@ def _send_receipt_request(ticket_ids: list[str]) -> dict[str, Any]:
     return body["data"]
 
 
-def _finish_receipt(user_ref: Any, delivery_ref: Any, delivery: dict[str, Any], receipt: dict[str, Any]) -> None:
+def _finish_receipt(user_ref: Any, delivery_ref: Any, delivery: dict[str, Any], receipt: dict[str, Any]) -> bool:
     ticket_id = delivery.get("ticket_id")
     delivery_date = delivery.get("delivery_date")
     receipt_status = receipt.get("status")
@@ -286,12 +288,9 @@ def _finish_receipt(user_ref: Any, delivery_ref: Any, delivery: dict[str, Any], 
         raise DailyPushError("Expo returned an invalid push receipt")
     details = receipt.get("details")
     error_code = details.get("error") if isinstance(details, dict) else None
-    attempted_token = delivery.get("attempted_token")
-    if receipt_status == "error" and error_code == "DeviceNotRegistered" and isinstance(attempted_token, str):
-        _delete_token_if_current(user_ref, attempted_token)
 
     @firestore.transactional
-    def update_receipt(transaction: Any) -> None:
+    def update_receipt(transaction: Any) -> bool:
         snapshot = delivery_ref.get(transaction=transaction)
         current = snapshot.to_dict() or {} if snapshot.exists else {}
         if (
@@ -299,7 +298,12 @@ def _finish_receipt(user_ref: Any, delivery_ref: Any, delivery: dict[str, Any], 
             or current.get("ticket_id") != ticket_id
             or current.get("receipt_status") != "pending"
         ):
-            return
+            return False
+        attempted_token = current.get("attempted_token")
+        if receipt_status == "error" and error_code == "DeviceNotRegistered" and isinstance(attempted_token, str):
+            user = user_ref.get(transaction=transaction).to_dict() or {}
+            if user.get("push_token") == attempted_token:
+                transaction.update(user_ref, {"push_token": firestore.DELETE_FIELD})
         transaction.update(
             delivery_ref,
             {
@@ -308,8 +312,9 @@ def _finish_receipt(user_ref: Any, delivery_ref: Any, delivery: dict[str, Any], 
                 "receipt_checked_at": datetime.now(timezone.utc),
             },
         )
+        return True
 
-    update_receipt(get_firestore_client().transaction())
+    return update_receipt(get_firestore_client().transaction())
 
 
 def _expire_receipt(client: Any, delivery_ref: Any, delivery: dict[str, Any]) -> bool:
@@ -326,6 +331,24 @@ def _expire_receipt(client: Any, delivery_ref: Any, delivery: dict[str, Any]) ->
         return True
 
     return expire(client.transaction())
+
+
+def _delete_old_delivery(client: Any, delivery_ref: Any) -> None:
+    @firestore.transactional
+    def delete_if_finished(transaction: Any) -> None:
+        current = delivery_ref.get(transaction=transaction).to_dict()
+        if current is None or current.get("receipt_status") == "pending":
+            return
+        status = current.get("status")
+        lease_until = current.get("lease_until")
+        if status == "sending" and isinstance(lease_until, datetime) and lease_until > datetime.now(timezone.utc):
+            return
+        terminal = current.get("receipt_status") in {"ok", "error", "expired"} or status in {"skipped", "rejected"}
+        abandoned = status in {None, "sending"} and not current.get("ticket_id")
+        if terminal or abandoned:
+            transaction.delete(delivery_ref)
+
+    delete_if_finished(client.transaction())
 
 
 def collect_push_receipts() -> dict[str, int]:
@@ -355,15 +378,8 @@ def collect_push_receipts() -> dict[str, int]:
                     and lease_until > datetime.now(timezone.utc)
                 ):
                     waiting_for_maturity = True
-                terminal = receipt_status in {"ok", "error", "expired"} or delivery.get("status") in {
-                    "skipped", "rejected"
-                }
-                if (
-                    terminal
-                    and delivery_date is not None
-                    and delivery_date < today - timedelta(days=1)
-                ):
-                    delivery_ref.delete()
+                if delivery_date is not None and delivery_date < today - timedelta(days=1):
+                    _delete_old_delivery(client, delivery_ref)
                 continue
             if not isinstance(sent_at, datetime):
                 raise DailyPushError("Pending Expo receipt is missing its send timestamp")
@@ -395,7 +411,8 @@ def collect_push_receipts() -> dict[str, int]:
             if receipt is None:
                 missing_receipts = True
                 continue
-            _finish_receipt(user_ref, delivery_ref, delivery, receipt)
+            if not _finish_receipt(user_ref, delivery_ref, delivery, receipt):
+                continue
             counts["checked"] += 1
             details = receipt.get("details") if isinstance(receipt, dict) else None
             if isinstance(details, dict) and details.get("error") == "DeviceNotRegistered":
