@@ -99,6 +99,14 @@ def select_candidates(state: RecommendationState) -> dict[str, Any]:
     return {"candidates": candidates}
 
 
+def _fallback_reason(plant_name: str) -> str:
+    base_name = plant_name.rsplit("(", 1)[0].rstrip() if plant_name.endswith(")") else plant_name
+    last = base_name[-1:]
+    has_batchim = "가" <= last <= "힣" and (ord(last) - ord("가")) % 28 != 0
+    particle = "을" if has_batchim else "를"
+    return f"재배 조건과 해 보고 싶은 활동을 참고해 {plant_name}{particle} 골랐어요."
+
+
 def recommend(state: RecommendationState) -> dict[str, Any]:
     candidates = state["candidates"]
     limit = min(3, len(candidates))
@@ -150,7 +158,7 @@ def recommend(state: RecommendationState) -> dict[str, Any]:
     return {"result": KitRecommendationResponse(recommendations=[
         RecommendedKit(
             kit_id=kit["kit_id"],
-            reason=f"재배 조건과 해 보고 싶은 활동을 참고해 {kit['plant_name']}을 골랐어요.",
+            reason=_fallback_reason(kit["plant_name"]),
         )
         for kit in candidates[:limit]
     ])}
