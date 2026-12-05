@@ -4,7 +4,8 @@ from typing import Any, TypedDict, get_args
 
 from google.auth.exceptions import GoogleAuthError
 from google.genai import errors, types
-from httpx import TransportError
+from httpx import TransportError as HttpxTransportError
+from httpx2 import TransportError as Httpx2TransportError
 from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
@@ -26,12 +27,9 @@ class RecommendationState(TypedDict, total=False):
 def load_history(state: RecommendationState) -> dict[str, Any]:
     user = get_firestore_client().collection("users").document(state["uid"])
     cultivations = user.collection("cultivations")
-    completed = cultivations.where("status", "==", "done").stream()
-    recent = sorted(
-        ((snap.id, snap.to_dict() or {}) for snap in completed),
-        key=lambda item: (item[1].get("harvested_at") or "", item[0]),
-        reverse=True,
-    )[:3]
+    # The completion transaction sets harvested_at only on completed cultivations.
+    completed = cultivations.order_by("harvested_at", direction="DESCENDING").limit(3).stream()
+    recent = [(snapshot.id, snapshot.to_dict() or {}) for snapshot in completed]
     active_id = state["active_id"]
     if active_id:
         active = cultivations.document(active_id).get().to_dict() or {}
@@ -123,7 +121,15 @@ def recommend(state: RecommendationState) -> dict[str, Any]:
             and all(item.reason.strip() for item in result.recommendations)
         ):
             return {"result": result}
-    except (errors.APIError, GoogleAuthError, TransportError, OSError, RuntimeError, ValidationError):
+    except (
+        errors.APIError,
+        GoogleAuthError,
+        HttpxTransportError,
+        Httpx2TransportError,
+        OSError,
+        RuntimeError,
+        ValidationError,
+    ):
         pass
 
     return {"result": KitRecommendationResponse(recommendations=[
