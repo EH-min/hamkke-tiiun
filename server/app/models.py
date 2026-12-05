@@ -61,6 +61,10 @@ class _Model(BaseModel):
         return value
 
 
+class KitRecommendationAcknowledgment(_Model):
+    notice_version: str = Field(min_length=1, max_length=32)
+
+
 class KitRecommendationRequest(_Model):
     plant_type: Literal["leafy", "herb", "flower", "fruiting", "any"]
     activity: Literal["taste", "smell", "photograph"]

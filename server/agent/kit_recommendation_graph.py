@@ -43,7 +43,14 @@ def load_history(state: RecommendationState) -> dict[str, Any]:
             continue
         stages: Counter[str] = Counter()
         activities: Counter[str] = Counter()
-        records = user.collection("records").where("cultivation_id", "==", cid).where("status", "==", "saved")
+        records = (
+            user.collection("records")
+            .where("cultivation_id", "==", cid)
+            .where("status", "==", "saved")
+            .order_by("record_date", direction="DESCENDING")
+            .order_by("created_at", direction="DESCENDING")
+            .limit(20)
+        )
         for snapshot in records.select(["delete_pending", "step", "activities"]).stream():
             record = snapshot.to_dict() or {}
             if record.get("delete_pending"):
