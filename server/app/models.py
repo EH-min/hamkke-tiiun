@@ -61,6 +61,21 @@ class _Model(BaseModel):
         return value
 
 
+class KitRecommendationRequest(_Model):
+    plant_type: Literal["leafy", "herb", "flower", "fruiting", "any"]
+    activity: Literal["taste", "smell", "photograph"]
+    support: Literal["simple", "flexible"]
+
+
+class RecommendedKit(_Model):
+    kit_id: str
+    reason: str = Field(min_length=1, max_length=160)
+
+
+class KitRecommendationResponse(_Model):
+    recommendations: list[RecommendedKit] = Field(min_length=1, max_length=3)
+
+
 class UserDoc(_Model):
     child_name: str
     call_name: str

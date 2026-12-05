@@ -61,3 +61,12 @@ export interface ApiErrorDetail {
 export interface ApiErrorResponse {
   error: ApiErrorDetail;
 }
+export interface KitRecommendationRequest {
+  plant_type: 'leafy' | 'herb' | 'flower' | 'fruiting' | 'any';
+  activity: 'taste' | 'smell' | 'photograph';
+  support: 'simple' | 'flexible';
+}
+
+export interface KitRecommendationResponse {
+  recommendations: { kit_id: string; reason: string }[];
+}

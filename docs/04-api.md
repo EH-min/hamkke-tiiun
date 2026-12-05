@@ -25,6 +25,16 @@
 
 값은 `03-data-model.md` "문서 예시"와 같은 id를 쓴다. 모든 공개 API 요청에 `Authorization: Bearer <Firebase ID 토큰>`, `Content-Type: application/json`.
 
+### `POST /kit-recommendations`
+
+Firebase 인증과 `consent_at`이 필요하다. 요청 값은 모두 필수다.
+
+- `plant_type` · `leafy`, `herb`, `flower`, `fruiting`, `any`
+- `activity` · `taste`, `smell`, `photograph`
+- `support` · `simple`, `flexible`
+
+`200 { recommendations: [{ kit_id, reason }] }`을 반환한다. 기존 카탈로그의 키트를 중복 없이 최대 3개 반환하며, 이유는 키트마다 최대 160자다. 동의가 없으면 `403 CONSENT_REQUIRED`를 반환한다. 재배를 만들거나 추천을 저장하지 않는다.
+
 ### `POST /cultivations` (S3 재배 시작)
 
 ```json

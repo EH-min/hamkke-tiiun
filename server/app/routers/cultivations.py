@@ -7,9 +7,16 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from google.cloud import firestore
 
+from agent.kit_recommendation_graph import kit_recommendation_graph
 from app.auth import require_user
 from app.firestore import get_firestore_client
-from app.models import CreateCultivationRequest, CreateCultivationResponse, EmptyRequest
+from app.models import (
+    CreateCultivationRequest,
+    CreateCultivationResponse,
+    EmptyRequest,
+    KitRecommendationRequest,
+    KitRecommendationResponse,
+)
 from app.services.kits import build_cultivation_schedule, get_kit
 from app.services.queue import enqueue_build_album
 
@@ -17,6 +24,26 @@ from app.services.queue import enqueue_build_album
 router = APIRouter(tags=["cultivations"])
 KST = ZoneInfo("Asia/Seoul")
 ALBUM_DISPATCH_LEASE = timedelta(minutes=5)
+
+
+@router.post("/kit-recommendations", response_model=KitRecommendationResponse)
+def recommend_kit(
+    request: KitRecommendationRequest,
+    user: Annotated[dict[str, Any], Depends(require_user)],
+) -> KitRecommendationResponse:
+    uid = user["uid"]
+    profile = get_firestore_client().collection("users").document(uid).get().to_dict() or {}
+    if not profile.get("consent_at"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "CONSENT_REQUIRED", "message": "보호자 동의가 필요해요."},
+        )
+    result = kit_recommendation_graph.invoke({
+        "uid": uid,
+        "active_id": profile.get("active_cultivation_id"),
+        "answers": request,
+    })
+    return result["result"]
 
 
 @router.post(
