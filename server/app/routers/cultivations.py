@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from google.cloud import firestore
 
-from agent.kit_recommendation_graph import kit_recommendation_graph
+from agent.kit_recommendation_graph import RecommendationAccountDeleting, kit_recommendation_graph
 from app.auth import require_user
 from app.firestore import get_firestore_client
 from app.models import (
@@ -111,11 +111,17 @@ def recommend_kit(
         return profile.get("active_cultivation_id")
 
     active_id = admit_request(client.transaction())
-    result = kit_recommendation_graph.invoke({
-        "uid": uid,
-        "active_id": active_id,
-        "answers": request,
-    })
+    try:
+        result = kit_recommendation_graph.invoke({
+            "uid": uid,
+            "active_id": active_id,
+            "answers": request,
+        })
+    except RecommendationAccountDeleting:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "ACCOUNT_DELETION_PENDING", "message": "계정 삭제가 진행 중이에요."},
+        ) from None
     return result["result"]
 
 

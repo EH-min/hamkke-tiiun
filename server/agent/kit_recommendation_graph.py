@@ -11,8 +11,13 @@ from pydantic import ValidationError
 
 from app.firestore import get_firestore_client
 from app.models import Activity, KitRecommendationRequest, KitRecommendationResponse, RecommendedKit, RoadmapStep
+from app.services.account_deletion import account_deletion_pending
 from app.services.gemini import get_gemini_client, get_gemini_model
 from app.services.kits import get_kit, get_roadmap_templates
+
+
+class RecommendationAccountDeleting(Exception):
+    """The account began deletion after recommendation admission."""
 
 
 class RecommendationState(TypedDict, total=False):
@@ -104,6 +109,9 @@ def recommend(state: RecommendationState) -> dict[str, Any]:
         "candidates": candidates,
         "recommendation_count": limit,
     }
+    if account_deletion_pending(state["uid"]):
+        raise RecommendationAccountDeleting
+
     try:
         response = get_gemini_client().models.generate_content(
             model=get_gemini_model(),
