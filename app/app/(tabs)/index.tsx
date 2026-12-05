@@ -27,7 +27,6 @@ import type { CultivationDoc } from '@/types/cultivation';
 // TODO(docs): 초안 외 상태(분석 중·다시 찍기·실패)의 홈 줄 문구는 시안에 없어 "작성 중인 기록"으로 임시로 둔다.
 // TODO(docs): 새 시안의 "첫 일기를 남겼어요"(씨앗 심은 날 첫 기록 뒤)와 "새 재배" 홈 상태는 기록 API·문서가 정해지면 만든다.
 export default function HomeScreen() {
-  const router = useRouter();
   const { user } = useAuth();
   const { user: profile } = useUser(user?.uid);
   const activeId = profile?.active_cultivation_id;
@@ -39,7 +38,6 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <AppBar title="함께틔운" />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        <Button label="다음 키트 추천" variant="secondary" onPress={() => router.push('/kit-recommendation')} />
         {cultivation ? (
           <ActiveHome uid={user?.uid} cid={activeId} cultivation={cultivation} />
         ) : !activeId && past[0] ? (

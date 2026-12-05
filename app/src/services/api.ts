@@ -1,14 +1,10 @@
-import type { CreateRecordRequest, CreateRecordResponse, KitRecommendationRequest, KitRecommendationResponse, SaveRecordRequest, UploadedPhoto } from '@/types/api';
+import type { CreateRecordRequest, CreateRecordResponse, SaveRecordRequest, UploadedPhoto } from '@/types/api';
 import { getFirebaseAuth } from './firebase';
 
 // 04-api.md: 모든 공개 API 요청에 `Authorization: Bearer <Firebase ID 토큰>`, 오류 본문은 { error: { code, message } }.
 // 서버 주소는 app/.env의 EXPO_PUBLIC_API_BASE_URL. Cloud Run이 잠들어 있으면 첫 요청이 느려서 넉넉하게 기다린다.
 const BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL ?? '').replace(/\/+$/, '');
 const TIMEOUT_MS = 30_000;
-
-export function recommendKit(input: KitRecommendationRequest, uid: string): Promise<KitRecommendationResponse> {
-  return request('POST', '/kit-recommendations', input, uid);
-}
 // 이 코드들은 연결 문제가 아니라 계정·세션이 무효라서 다시 로그인해야 한다 (Firebase Auth 오류 코드).
 const CREDENTIAL_CODES = new Set([
   'auth/user-token-expired',

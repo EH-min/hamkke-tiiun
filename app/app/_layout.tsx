@@ -51,7 +51,6 @@ function RootStack() {
           <Stack.Screen name="record/[id]" />
           <Stack.Screen name="record/detail/[id]" />
           <Stack.Screen name="roadmap" />
-          <Stack.Screen name="kit-recommendation" />
           <Stack.Screen name="harvest" />
           <Stack.Screen name="then-now" />
           <Stack.Screen name="profile-edit" />

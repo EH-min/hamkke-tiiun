@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -46,11 +46,8 @@ function errorMessage(error: unknown): string {
 
 export default function StartScreen() {
   const router = useRouter();
-  const { recommendedKit } = useLocalSearchParams<{ recommendedKit?: string }>();
   const today = todayKst();
-  const [kitId, setKitId] = useState<string | null>(
-    () => KITS.find((kit) => kit.kit_id === recommendedKit)?.kit_id ?? KITS[0]?.kit_id ?? null,
-  );
+  const [kitId, setKitId] = useState<string | null>(KITS[0]?.kit_id ?? null); // Figma: 첫 키트가 선택된 상태로 시작
   const [plantedAt, setPlantedAt] = useState(today);
   const [mode, setMode] = useState<'kit' | 'calendar' | 'manual'>('kit');
   const [draftDate, setDraftDate] = useState(today);
