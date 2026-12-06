@@ -260,6 +260,34 @@ function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: Loc
   const [facing, setFacing] = useState<'back' | 'front'>('back');
   // 카메라가 촬영할 준비가 됐는지. 처음 열 때와 앞뒤를 바꾼 직후에는 준비가 끝날 때까지 셔터와 전환 버튼을 막는다(expo-camera는 onCameraReady 뒤에 takePictureAsync를 부르라고 한다).
   const [ready, setReady] = useState(false);
+  // 카메라를 열지 못했을 때의 안내. 잠깐 보여 준 뒤 원래 안내로 돌아간다.
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    },
+    [],
+  );
+  function showNotice(text: string) {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    setNotice(text);
+    noticeTimer.current = setTimeout(() => {
+      noticeTimer.current = null;
+      setNotice(null);
+    }, 5000);
+  }
+  // 전면 카메라를 열지 못하면 후면으로 되돌린다(전환 버튼은 준비될 때까지 잠겨 있어서, 되돌리지 않으면 앞뒤를 다시 바꿀 수 없다).
+  // 후면까지 열지 못하면 셔터는 잠긴 채로 두고, 갤러리에서 고르도록 안내한다.
+  function onMountError() {
+    setReady(false);
+    if (facing === 'front') {
+      setFacing('back');
+      showNotice('전면 카메라를 열지 못해 후면 카메라로 바꿨어요.');
+    } else {
+      showNotice('카메라를 열지 못했어요. 갤러리에서 사진을 골라 주세요.');
+    }
+  }
   const full = photos.length >= MAX;
   const tip = full ? `사진 ${MAX}장을 담았어요.` : photos.length === 0 ? '아이가 틔운을 보는 모습을 담아 보세요.' : '성장 비교용으로 식물만 한 장 더 찍어도 좋아요.';
 
@@ -301,7 +329,7 @@ function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: Loc
 
       <View style={styles.preview}>
         {permission?.granted ? (
-          <CameraView ref={camera} style={StyleSheet.absoluteFill} facing={facing} onCameraReady={() => setReady(true)} onMountError={() => setReady(false)} />
+          <CameraView ref={camera} style={StyleSheet.absoluteFill} facing={facing} onCameraReady={() => setReady(true)} onMountError={onMountError} />
         ) : (
           <View style={styles.permission}>
             <Text style={styles.permissionText}>사진을 찍으려면 카메라 접근을 허용해 주세요.</Text>
@@ -332,7 +360,7 @@ function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: Loc
           </View>
         </View>
         <View style={styles.tip} pointerEvents="none">
-          <Text style={styles.tipText}>{tip}</Text>
+          <Text style={styles.tipText}>{notice ?? tip}</Text>
         </View>
       </View>
 
