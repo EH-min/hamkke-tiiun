@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { SvgXml } from 'react-native-svg';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { colors, fonts } from '@/config/theme';
@@ -18,6 +19,13 @@ import type { CreateRecordRequest, UploadedPhoto } from '@/types/api';
 // TODO(docs): 진행 중인 재배가 없을 때(수확 후 등)의 화면과 업로드 취소 버튼 모양은 시안에 없다. 안내 + [새 재배 시작]으로 두었고, 업로드 중에도 닫기를 눌러 멈출 수 있게 했다.
 // TODO(docs): 카메라 권한을 거절했을 때 화면은 시안에 없다. 안내 + [카메라 허용]으로 두었고 갤러리는 그대로 쓸 수 있다.
 const MAX = 5;
+// 카메라 전환 아이콘. Figma 아이콘 파일(iconXml)에는 아직 없어서 같은 선 굵기로 직접 그렸다. 시안 아이콘을 받으면 iconXml로 옮긴다.
+const FLIP_ICON =
+  '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+  '<path d="M9 5.5 10.2 4h3.6L15 5.5h2.5A2.5 2.5 0 0 1 20 8v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 15V8a2.5 2.5 0 0 1 2.5-2.5H9Z" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>' +
+  '<path d="M9.6 11.4a2.6 2.6 0 0 1 4.5-1.1M14.4 12.6a2.6 2.6 0 0 1-4.5 1.1" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>' +
+  '<path d="M14.3 8.7v1.8h-1.8M9.7 15.3v-1.8h1.8" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+  '</svg>';
 type Step = 'camera' | 'confirm' | 'upload';
 type Phase = 'uploading' | 'partial' | 'failed';
 type Session = { rid: string; key: string; uploaded: Map<string, UploadedPhoto>; post?: CreateRecordRequest; uncertain?: boolean };
@@ -246,6 +254,10 @@ function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: Loc
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const [busy, setBusy] = useState(false);
+  // TODO(docs): 전면(셀카) 카메라 전환은 docs/02-ux.md S6에 아직 없다. Figma 시안(S6 전면 카메라)은 우상단 버튼과 "전면 카메라" 표시였지만, 오른쪽 아래 버튼과 위쪽 안내로 바꾸기로 해서 시안과 문서를 함께 고쳐야 한다.
+  // 전면(셀카) 카메라: 미리보기 오른쪽 아래 버튼으로 바꾼다(한 손으로 닿기 쉬운 셔터 근처). 안내 문구는 위쪽으로 올렸고, 어느 카메라인지는 화면으로 알 수 있어서 따로 표시하지 않는다.
+  // 저장본은 좌우를 뒤집지 않는다(식물 이름표와 글씨가 거꾸로 찍히지 않게). CameraView의 mirror는 기본값(false)을 그대로 두고, 기기에서 저장본 방향을 확인한다.
+  const [facing, setFacing] = useState<'back' | 'front'>('back');
   const full = photos.length >= MAX;
   const tip = full ? `사진 ${MAX}장을 담았어요.` : photos.length === 0 ? '아이가 틔운을 보는 모습을 담아 보세요.' : '성장 비교용으로 식물만 한 장 더 찍어도 좋아요.';
 
@@ -287,12 +299,25 @@ function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: Loc
 
       <View style={styles.preview}>
         {permission?.granted ? (
-          <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" />
+          <CameraView ref={camera} style={StyleSheet.absoluteFill} facing={facing} />
         ) : (
           <View style={styles.permission}>
             <Text style={styles.permissionText}>사진을 찍으려면 카메라 접근을 허용해 주세요.</Text>
             {permission?.canAskAgain !== false && <Button label="카메라 허용" onPress={requestPermission} />}
           </View>
+        )}
+        {permission?.granted && (
+          <>
+            <Pressable
+              onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={facing === 'back' ? '전면 카메라로 바꾸기' : '후면 카메라로 바꾸기'}
+              style={[styles.flip, busy && { opacity: 0.5 }]}
+            >
+              <SvgXml xml={FLIP_ICON} width={24} height={24} />
+            </Pressable>
+          </>
         )}
         <View style={styles.guideBox} pointerEvents="none">
           <View style={styles.guide}>
@@ -384,6 +409,7 @@ const styles = StyleSheet.create({
   preview: { flex: 1, marginHorizontal: 16, borderRadius: 20, backgroundColor: '#1c2720', overflow: 'hidden', justifyContent: 'flex-end', paddingBottom: 15 },
   permission: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 },
   permissionText: { textAlign: 'center', fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.raised },
+  flip: { position: 'absolute', bottom: 12, right: 12, width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(15,23,18,0.6)', alignItems: 'center', justifyContent: 'center' },
   guideBox: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   guide: { width: 152, height: 152 },
   corner: { position: 'absolute', width: 24, height: 24, borderColor: '#bec7c2' },
@@ -391,7 +417,7 @@ const styles = StyleSheet.create({
   cornerTopRight: { top: 0, right: 0, borderTopWidth: 1, borderRightWidth: 1 },
   cornerBottomLeft: { bottom: 0, left: 0, borderBottomWidth: 1, borderLeftWidth: 1 },
   cornerBottomRight: { bottom: 0, right: 0, borderBottomWidth: 1, borderRightWidth: 1 },
-  tip: { marginHorizontal: 8, borderRadius: 12, backgroundColor: 'rgba(15,23,18,0.84)', paddingHorizontal: 12, paddingVertical: 9, alignItems: 'center' },
+  tip: { position: 'absolute', top: 12, left: 8, right: 8, borderRadius: 12, backgroundColor: 'rgba(15,23,18,0.84)', paddingHorizontal: 12, paddingVertical: 9, alignItems: 'center' },
   tipText: { textAlign: 'center', fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.raised },
   cameraBottom: { paddingHorizontal: 16, paddingBottom: 12 },
   controls: { height: 100, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 },

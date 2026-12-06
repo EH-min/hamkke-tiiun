@@ -56,6 +56,11 @@ export default function MyScreen() {
   }, [user, storedToken]);
   const pushOn = profile?.push_enabled === true && !!storedToken && storedToken === mineToken;
   const [pushBusy, setPushBusy] = useState(false);
+  // 스위치는 누르는 즉시 바뀐다. 실제 값(pushOn)은 권한·토큰 발급·서버 저장이 끝나야 바뀌어서 그대로 쓰면 몇 초 동안 눌러도 반응이 없어 보인다.
+  // 저장이 끝나 pushOn이 따라오면 이 값은 버리고, 실패하면 곧바로 원래 값으로 되돌린다.
+  const [optimisticOn, setOptimisticOn] = useState<boolean | null>(null);
+  if (optimisticOn !== null && !pushBusy && pushOn === optimisticOn) setOptimisticOn(null);
+  const switchOn = optimisticOn ?? pushOn;
   const [pushNotice, setPushNotice] = useState<{ text: string; settings?: boolean } | null>(null);
 
   // 설정은 바로 저장한다. 저장하지 못하면 화면 아래에 알려 준다.
@@ -70,6 +75,8 @@ export default function MyScreen() {
     if (!user || pushBusy) return;
     setPushBusy(true);
     setPushNotice(null);
+    setOptimisticOn(on);
+    let applied = false;
     try {
       await queuePushUpdate(user.uid, async (isCurrent) => {
         if (!on) {
@@ -78,6 +85,7 @@ export default function MyScreen() {
           if (mine) await disablePush(user.uid, mine);
           await clearLastPushToken(user.uid);
           setMineToken(null);
+          applied = true;
           return;
         }
         const r = await getPushToken({ ask: true });
@@ -93,6 +101,7 @@ export default function MyScreen() {
             throw e;
           }
           setMineToken(r.token);
+          applied = true;
         } else if (r.status === 'denied') setPushNotice({ text: '알림을 허용하지 않으셨어요. 스위치를 다시 켜서 허용해 주세요.' });
         else if (r.status === 'blocked') setPushNotice({ text: '알림이 꺼져 있어요. 기기 설정에서 알림을 허용해 주세요.', settings: true });
         else setPushNotice({ text: '알림을 켜지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.' });
@@ -101,6 +110,9 @@ export default function MyScreen() {
       setPushNotice({ text: '알림 설정을 저장하지 못했어요. 인터넷 연결을 확인해 주세요.' });
     } finally {
       setPushBusy(false);
+      if (!applied) setOptimisticOn(null);
+      // 저장은 끝났는데 다른 기기에서 값을 바꾸는 등으로 pushOn이 따라오지 않아도 임시 값에 오래 갇히지 않게 한다
+      else setTimeout(() => setOptimisticOn(null), 4000);
     }
   }
 
@@ -175,7 +187,7 @@ export default function MyScreen() {
             <Text style={styles.rowLabel}>가이드 알림</Text>
             <Text style={styles.rowHint}>재배 가이드가 있을 때 알려드려요.</Text>
           </View>
-          <Switch value={pushOn} disabled={pushBusy} onValueChange={togglePush} trackColor={{ false: colors.line, true: colors.green800 }} thumbColor={colors.raised} accessibilityLabel="가이드 알림" />
+          <Switch value={switchOn} onValueChange={togglePush} trackColor={{ false: colors.line, true: colors.green800 }} thumbColor={colors.raised} accessibilityLabel="가이드 알림" accessibilityState={{ busy: pushBusy }} />
         </View>
         {!!pushNotice && (
           <View style={{ gap: 4 }}>

@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
+import { KeyboardAvoid } from '@/components/KeyboardAvoid';
 import { TextField } from '@/components/TextField';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
@@ -103,11 +104,13 @@ function Form({ uid, initialName, initialAge, onDone, onBack }: { uid: string; i
 function Frame({ children, footer, onBack }: { children: React.ReactNode; footer?: React.ReactNode; onBack: () => void }) {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <AppBar title="아이 프로필" variant="detail" onBack={onBack} />
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        {children}
-      </ScrollView>
-      {footer && <View style={styles.footer}>{footer}</View>}
+      <KeyboardAvoid>
+        <AppBar title="아이 프로필" variant="detail" onBack={onBack} />
+        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          {children}
+        </ScrollView>
+        {footer && <View style={styles.footer}>{footer}</View>}
+      </KeyboardAvoid>
     </SafeAreaView>
   );
 }

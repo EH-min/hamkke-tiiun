@@ -7,6 +7,7 @@ import { Button } from '@/components/Button';
 import { DeleteAccountSheet } from '@/components/DeleteAccountSheet';
 import { KitCard } from '@/components/KitCard';
 import { MonthCalendar } from '@/components/MonthCalendar';
+import { KeyboardAvoid } from '@/components/KeyboardAvoid';
 import { TextField } from '@/components/TextField';
 import { colors, fonts } from '@/config/theme';
 import { ApiError, startCultivation } from '@/services/api';
@@ -166,31 +167,33 @@ export default function StartScreen() {
     );
     return (
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <AppBar title="심은 날" variant="detail" onBack={() => setMode('calendar')} />
-        <ScrollView contentContainerStyle={[styles.content, { gap: 14 }]} keyboardShouldPersistTaps="handled">
-          <Text style={styles.titleSmall}>심은 날을 직접 입력해요</Text>
-          <Text style={styles.subtitle}>연도, 월, 일을 숫자로 입력해 주세요.</Text>
-          <View style={styles.ymd}>
-            {field('연도', 'y', 4)}
-            {field('월', 'm', 2)}
-            {field('일', 'd', 2)}
+        <KeyboardAvoid>
+          <AppBar title="심은 날" variant="detail" onBack={() => setMode('calendar')} />
+          <ScrollView contentContainerStyle={[styles.content, { gap: 14 }]} keyboardShouldPersistTaps="handled">
+            <Text style={styles.titleSmall}>심은 날을 직접 입력해요</Text>
+            <Text style={styles.subtitle}>연도, 월, 일을 숫자로 입력해 주세요.</Text>
+            <View style={styles.ymd}>
+              {field('연도', 'y', 4)}
+              {field('월', 'm', 2)}
+              {field('일', 'd', 2)}
+            </View>
+            {complete && !valid && (
+              <Text style={styles.error} accessibilityRole="alert">
+                오늘까지의 날짜를 입력해 주세요.
+              </Text>
+            )}
+          </ScrollView>
+          <View style={styles.footer}>
+            <Button
+              label="입력한 날짜로 선택"
+              disabled={!valid}
+              onPress={() => {
+                setPlantedAt(date);
+                setMode('kit');
+              }}
+            />
           </View>
-          {complete && !valid && (
-            <Text style={styles.error} accessibilityRole="alert">
-              오늘까지의 날짜를 입력해 주세요.
-            </Text>
-          )}
-        </ScrollView>
-        <View style={styles.footer}>
-          <Button
-            label="입력한 날짜로 선택"
-            disabled={!valid}
-            onPress={() => {
-              setPlantedAt(date);
-              setMode('kit');
-            }}
-          />
-        </View>
+        </KeyboardAvoid>
       </SafeAreaView>
     );
   }
