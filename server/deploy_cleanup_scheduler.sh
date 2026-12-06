@@ -41,7 +41,11 @@ SCHEDULER_ARGS=(
 
 if gcloud scheduler jobs describe "$JOB_NAME" --project "$GCP_PROJECT" \
   --location "$GCP_REGION" >/dev/null 2>&1; then
-  gcloud scheduler jobs update http "$JOB_NAME" "${SCHEDULER_ARGS[@]}"
+  # gcloud는 본문만 주면 Content-Type을 application/octet-stream으로 보내고, FastAPI는 이를 422로 거절한다.
+  # create는 --headers, update는 --update-headers로 플래그 이름이 다르다.
+  gcloud scheduler jobs update http "$JOB_NAME" "${SCHEDULER_ARGS[@]}" \
+    --update-headers "Content-Type=application/json"
 else
-  gcloud scheduler jobs create http "$JOB_NAME" "${SCHEDULER_ARGS[@]}"
+  gcloud scheduler jobs create http "$JOB_NAME" "${SCHEDULER_ARGS[@]}" \
+    --headers "Content-Type=application/json"
 fi
