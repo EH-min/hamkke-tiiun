@@ -19,6 +19,8 @@ import type { CreateRecordRequest, UploadedPhoto } from '@/types/api';
 // TODO(docs): 진행 중인 재배가 없을 때(수확 후 등)의 화면과 업로드 취소 버튼 모양은 시안에 없다. 안내 + [새 재배 시작]으로 두었고, 업로드 중에도 닫기를 눌러 멈출 수 있게 했다.
 // TODO(docs): 카메라 권한을 거절했을 때 화면은 시안에 없다. 안내 + [카메라 허용]으로 두었고 갤러리는 그대로 쓸 수 있다.
 const MAX = 5;
+// 카메라를 열거나 앞뒤를 바꾼 뒤 이 시간 안에 준비 신호(onCameraReady)도 오류 신호(onMountError)도 오지 않으면 실패로 본다.
+const CAMERA_READY_TIMEOUT_MS = 5000;
 // 카메라 전환 아이콘. Figma 아이콘 파일(iconXml)에는 아직 없어서 같은 선 굵기로 직접 그렸다. 시안 아이콘을 받으면 iconXml로 옮긴다.
 const FLIP_ICON =
   '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">' +
@@ -262,31 +264,74 @@ function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: Loc
   const [ready, setReady] = useState(false);
   // 카메라를 열지 못했을 때의 안내. 잠깐 보여 준 뒤 원래 안내로 돌아간다.
   const [notice, setNotice] = useState<string | null>(null);
+  // 후면까지 열지 못한 상태. 이때만 준비가 안 됐어도 전환 버튼을 풀어 다시 바꿔 볼 수 있게 한다.
+  const [failed, setFailed] = useState(false);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const readyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 타이머가 실행될 때의 최신 앞뒤 값을 알기 위한 기록(렌더 때의 facing은 오래된 값일 수 있다)
+  const facingRef = useRef<'back' | 'front'>('back');
   useEffect(
     () => () => {
       if (noticeTimer.current) clearTimeout(noticeTimer.current);
+      if (readyTimer.current) clearTimeout(readyTimer.current);
     },
     [],
   );
-  function showNotice(text: string) {
+  const showNotice = useCallback((text: string) => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
     setNotice(text);
     noticeTimer.current = setTimeout(() => {
       noticeTimer.current = null;
       setNotice(null);
     }, 5000);
-  }
+  }, []);
+  // 카메라 상태 감시. delay 뒤에도 준비 신호(onCameraReady)가 오지 않으면 실패로 본다. 오류 신호(onMountError)는 delay 0으로 바로 같은 처리를 한다.
   // 전면 카메라를 열지 못하면 후면으로 되돌린다(전환 버튼은 준비될 때까지 잠겨 있어서, 되돌리지 않으면 앞뒤를 다시 바꿀 수 없다).
-  // 후면까지 열지 못하면 셔터는 잠긴 채로 두고, 갤러리에서 고르도록 안내한다.
-  function onMountError() {
-    setReady(false);
-    if (facing === 'front') {
-      setFacing('back');
-      showNotice('전면 카메라를 열지 못해 후면 카메라로 바꿨어요.');
-    } else {
-      showNotice('카메라를 열지 못했어요. 갤러리에서 사진을 골라 주세요.');
+  // 후면까지 열지 못하면 셔터는 잠긴 채로 두고, 갤러리에서 고르도록 안내하며 전환 버튼은 풀어서 다시 바꿔 볼 수 있게 한다.
+  // 콜백 없이 멈추는 경우도 이 감시가 잡는다.
+  const watchReady = useCallback(
+    function watch(delay: number) {
+      if (readyTimer.current) clearTimeout(readyTimer.current);
+      readyTimer.current = setTimeout(() => {
+        readyTimer.current = null;
+        setReady(false);
+        if (facingRef.current === 'front') {
+          facingRef.current = 'back';
+          setFacing('back');
+          showNotice('전면 카메라를 열지 못해 후면 카메라로 바꿨어요.');
+          watch(CAMERA_READY_TIMEOUT_MS);
+        } else {
+          setFailed(true);
+          showNotice('카메라를 열지 못했어요. 갤러리에서 사진을 골라 주세요.');
+        }
+      }, delay);
+    },
+    [showNotice],
+  );
+  function onCameraReady() {
+    if (readyTimer.current) {
+      clearTimeout(readyTimer.current);
+      readyTimer.current = null;
     }
+    // 늦게라도 열렸으면 실패 안내를 거둔다
+    if (failed) {
+      setFailed(false);
+      setNotice(null);
+    }
+    setReady(true);
+  }
+  // 카메라를 처음 열 때도 같은 감시를 건다
+  const granted = !!permission?.granted;
+  useEffect(() => {
+    if (granted) watchReady(CAMERA_READY_TIMEOUT_MS);
+  }, [granted, watchReady]);
+  function flip() {
+    const next = facingRef.current === 'back' ? 'front' : 'back';
+    facingRef.current = next;
+    setFailed(false);
+    setReady(false);
+    setFacing(next);
+    watchReady(CAMERA_READY_TIMEOUT_MS);
   }
   const full = photos.length >= MAX;
   const tip = full ? `사진 ${MAX}장을 담았어요.` : photos.length === 0 ? '아이가 틔운을 보는 모습을 담아 보세요.' : '성장 비교용으로 식물만 한 장 더 찍어도 좋아요.';
@@ -329,7 +374,7 @@ function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: Loc
 
       <View style={styles.preview}>
         {permission?.granted ? (
-          <CameraView ref={camera} style={StyleSheet.absoluteFill} facing={facing} onCameraReady={() => setReady(true)} onMountError={onMountError} />
+          <CameraView ref={camera} style={StyleSheet.absoluteFill} facing={facing} onCameraReady={onCameraReady} onMountError={() => watchReady(0)} />
         ) : (
           <View style={styles.permission}>
             <Text style={styles.permissionText}>사진을 찍으려면 카메라 접근을 허용해 주세요.</Text>
@@ -339,14 +384,11 @@ function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: Loc
         {permission?.granted && (
           <>
             <Pressable
-              onPress={() => {
-                setReady(false);
-                setFacing((f) => (f === 'back' ? 'front' : 'back'));
-              }}
-              disabled={busy || !ready}
+              onPress={flip}
+              disabled={busy || (!ready && !failed)}
               accessibilityRole="button"
               accessibilityLabel={facing === 'back' ? '전면 카메라로 바꾸기' : '후면 카메라로 바꾸기'}
-              style={[styles.flip, (busy || !ready) && { opacity: 0.5 }]}
+              style={[styles.flip, (busy || (!ready && !failed)) && { opacity: 0.5 }]}
             >
               <SvgXml xml={FLIP_ICON} width={24} height={24} />
             </Pressable>
