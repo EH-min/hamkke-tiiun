@@ -25,6 +25,22 @@
 
 값은 `03-data-model.md` "문서 예시"와 같은 id를 쓴다. 모든 공개 API 요청에 `Authorization: Bearer <Firebase ID 토큰>`, `Content-Type: application/json`.
 
+### `POST /kit-recommendations`
+
+Firebase 인증, 기존 `consent_at`, 현재 추천 안내 버전의 별도 확인이 필요하다. 요청 값은 모두 필수다.
+
+- `plant_type` · `leafy`, `herb`, `flower`, `fruiting`, `any`
+- `activity` · `taste`, `smell`, `photograph`
+- `support` · `simple`, `flexible`
+
+`200 { recommendations: [{ kit_id, reason }] }`을 반환한다. 기존 카탈로그의 키트를 중복 없이 최대 3개 반환하며, 이유는 키트마다 최대 160자다. 기본 동의가 없으면 `403 CONSENT_REQUIRED`, 현재 추천 안내를 확인하지 않았으면 `403 KIT_RECOMMENDATION_ACK_REQUIRED`를 반환한다. 계정별 KST 하루 10회까지 허용하며, 초과 시 `429 KIT_RECOMMENDATION_LIMIT_REACHED`와 다음 KST 자정까지의 초를 `Retry-After`로 반환한다. 확인과 한도 차감은 이력 조회 전에 수행한다. 차감 뒤 기본 추천을 반환하거나 작업이 실패해도 1회를 사용한다. 재배를 만들거나 추천을 저장하지 않는다.
+
+### `POST /kit-recommendations/acknowledgment`
+
+Firebase 인증과 기본 `consent_at`이 필요하다. 앱에서 아래 안내를 보여 주고 보호자가 확인한 뒤 `{ "notice_version": "1" }`을 보낸다. 서버는 버전과 서버 확인 시각을 저장하고 `204`를 반환한다. 같은 버전 재요청은 처음 확인 시각과 사용량을 유지한다. 기본 동의가 없으면 `403 CONSENT_REQUIRED`, 요청 버전이 현재 버전과 다르면 `409 KIT_RECOMMENDATION_NOTICE_CHANGED`를 반환한다.
+
+> 답변, 후보 키트 정보, 재배 기록의 성장 단계·활동 요약을 Vertex AI에 보내 다음 키트를 추천해요. 사진, 일기 본문, 이름은 보내지 않아요.
+
 ### `POST /cultivations` (S3 재배 시작)
 
 ```json

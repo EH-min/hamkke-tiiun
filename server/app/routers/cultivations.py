@@ -1,5 +1,6 @@
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
+from math import ceil
 from typing import Annotated, Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -7,9 +8,17 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from google.cloud import firestore
 
+from agent.kit_recommendation_graph import RecommendationAccountDeleting, kit_recommendation_graph
 from app.auth import require_user
 from app.firestore import get_firestore_client
-from app.models import CreateCultivationRequest, CreateCultivationResponse, EmptyRequest
+from app.models import (
+    CreateCultivationRequest,
+    CreateCultivationResponse,
+    EmptyRequest,
+    KitRecommendationAcknowledgment,
+    KitRecommendationRequest,
+    KitRecommendationResponse,
+)
 from app.services.kits import build_cultivation_schedule, get_kit
 from app.services.queue import enqueue_build_album
 
@@ -17,6 +26,103 @@ from app.services.queue import enqueue_build_album
 router = APIRouter(tags=["cultivations"])
 KST = ZoneInfo("Asia/Seoul")
 ALBUM_DISPATCH_LEASE = timedelta(minutes=5)
+KIT_RECOMMENDATION_NOTICE_VERSION = "1"
+KIT_RECOMMENDATION_DAILY_LIMIT = 10
+
+
+def _recommendation_profile(client: Any, uid: str, transaction: Any) -> tuple[dict[str, Any], Any]:
+    if client.collection("account_deletions").document(uid).get(transaction=transaction).exists:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "ACCOUNT_DELETION_PENDING", "message": "계정 삭제가 진행 중이에요."},
+        )
+    user_ref = client.collection("users").document(uid)
+    profile = user_ref.get(transaction=transaction).to_dict() or {}
+    if not profile.get("consent_at"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "CONSENT_REQUIRED", "message": "보호자 동의가 필요해요."},
+        )
+    return profile, user_ref.collection("kit_recommendation_settings").document("current")
+
+
+def _has_current_recommendation_acknowledgment(settings: dict[str, Any]) -> bool:
+    return (
+        settings.get("notice_version") == KIT_RECOMMENDATION_NOTICE_VERSION
+        and isinstance(settings.get("acknowledged_at"), datetime)
+    )
+
+
+@router.post("/kit-recommendations/acknowledgment", status_code=status.HTTP_204_NO_CONTENT)
+def acknowledge_kit_recommendation(
+    request: KitRecommendationAcknowledgment,
+    user: Annotated[dict[str, Any], Depends(require_user)],
+) -> Response:
+    client = get_firestore_client()
+
+    @firestore.transactional
+    def acknowledge(transaction: Any) -> None:
+        _, settings_ref = _recommendation_profile(client, user["uid"], transaction)
+        if request.notice_version != KIT_RECOMMENDATION_NOTICE_VERSION:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "KIT_RECOMMENDATION_NOTICE_CHANGED", "message": "최신 추천 안내를 확인해 주세요."},
+            )
+        settings = settings_ref.get(transaction=transaction).to_dict() or {}
+        if not _has_current_recommendation_acknowledgment(settings):
+            transaction.set(settings_ref, {
+                "notice_version": KIT_RECOMMENDATION_NOTICE_VERSION,
+                "acknowledged_at": firestore.SERVER_TIMESTAMP,
+            }, merge=True)
+
+    acknowledge(client.transaction())
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/kit-recommendations", response_model=KitRecommendationResponse)
+def recommend_kit(
+    request: KitRecommendationRequest,
+    user: Annotated[dict[str, Any], Depends(require_user)],
+) -> KitRecommendationResponse:
+    uid = user["uid"]
+    client = get_firestore_client()
+
+    @firestore.transactional
+    def admit_request(transaction: Any) -> str | None:
+        profile, settings_ref = _recommendation_profile(client, uid, transaction)
+        settings = settings_ref.get(transaction=transaction).to_dict() or {}
+        if not _has_current_recommendation_acknowledgment(settings):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"code": "KIT_RECOMMENDATION_ACK_REQUIRED", "message": "키트 추천 안내를 확인해 주세요."},
+            )
+
+        now = datetime.now(KST)
+        today = now.date().isoformat()
+        used = settings.get("request_count", 0) if settings.get("budget_date") == today else 0
+        if used >= KIT_RECOMMENDATION_DAILY_LIMIT:
+            midnight = datetime.combine(now.date() + timedelta(days=1), time.min, tzinfo=KST)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail={"code": "KIT_RECOMMENDATION_LIMIT_REACHED", "message": "오늘 추천 횟수를 모두 사용했어요."},
+                headers={"Retry-After": str(ceil((midnight - now).total_seconds()))},
+            )
+        transaction.update(settings_ref, {"budget_date": today, "request_count": used + 1})
+        return profile.get("active_cultivation_id")
+
+    active_id = admit_request(client.transaction())
+    try:
+        result = kit_recommendation_graph.invoke({
+            "uid": uid,
+            "active_id": active_id,
+            "answers": request,
+        })
+    except RecommendationAccountDeleting:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "ACCOUNT_DELETION_PENDING", "message": "계정 삭제가 진행 중이에요."},
+        ) from None
+    return result["result"]
 
 
 @router.post(
