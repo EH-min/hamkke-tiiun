@@ -58,7 +58,16 @@ export default function MyScreen() {
   const [pushBusy, setPushBusy] = useState(false);
   // 스위치는 누르는 즉시 바뀐다. 실제 값(pushOn)은 권한·토큰 발급·서버 저장이 끝나야 바뀌어서 그대로 쓰면 몇 초 동안 눌러도 반응이 없어 보인다.
   // 저장이 끝나 pushOn이 따라오면 이 값은 버리고, 실패하면 곧바로 원래 값으로 되돌린다.
+  // 처리 중에는 스위치를 막는다(disabled). 처리 중에 눌린 반대 값은 pushBusy 가드에서 버려져서, 화면과 실제 값이 어긋나기 때문이다.
   const [optimisticOn, setOptimisticOn] = useState<boolean | null>(null);
+  // 저장이 끝난 뒤 임시 값을 정리하는 타이머. 새로 누를 때 이전 것을 취소해야, 이전 조작의 타이머가 새 조작의 임시 값을 지우지 않는다.
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+    },
+    [],
+  );
   if (optimisticOn !== null && !pushBusy && pushOn === optimisticOn) setOptimisticOn(null);
   const switchOn = optimisticOn ?? pushOn;
   const [pushNotice, setPushNotice] = useState<{ text: string; settings?: boolean } | null>(null);
@@ -75,6 +84,10 @@ export default function MyScreen() {
     if (!user || pushBusy) return;
     setPushBusy(true);
     setPushNotice(null);
+    if (resetTimer.current) {
+      clearTimeout(resetTimer.current);
+      resetTimer.current = null;
+    }
     setOptimisticOn(on);
     let applied = false;
     try {
@@ -112,7 +125,11 @@ export default function MyScreen() {
       setPushBusy(false);
       if (!applied) setOptimisticOn(null);
       // 저장은 끝났는데 다른 기기에서 값을 바꾸는 등으로 pushOn이 따라오지 않아도 임시 값에 오래 갇히지 않게 한다
-      else setTimeout(() => setOptimisticOn(null), 4000);
+      else
+        resetTimer.current = setTimeout(() => {
+          resetTimer.current = null;
+          setOptimisticOn(null);
+        }, 4000);
     }
   }
 
@@ -187,7 +204,7 @@ export default function MyScreen() {
             <Text style={styles.rowLabel}>가이드 알림</Text>
             <Text style={styles.rowHint}>재배 가이드가 있을 때 알려드려요.</Text>
           </View>
-          <Switch value={switchOn} onValueChange={togglePush} trackColor={{ false: colors.line, true: colors.green800 }} thumbColor={colors.raised} accessibilityLabel="가이드 알림" accessibilityState={{ busy: pushBusy }} />
+          <Switch value={switchOn} disabled={pushBusy} onValueChange={togglePush} trackColor={{ false: colors.line, true: colors.green800 }} thumbColor={colors.raised} accessibilityLabel="가이드 알림" accessibilityState={{ busy: pushBusy }} />
         </View>
         {!!pushNotice && (
           <View style={{ gap: 4 }}>

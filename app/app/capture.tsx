@@ -258,11 +258,13 @@ function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: Loc
   // 전면(셀카) 카메라: 미리보기 오른쪽 아래 버튼으로 바꾼다(한 손으로 닿기 쉬운 셔터 근처). 안내 문구는 위쪽으로 올렸고, 어느 카메라인지는 화면으로 알 수 있어서 따로 표시하지 않는다.
   // 저장본은 좌우를 뒤집지 않는다(식물 이름표와 글씨가 거꾸로 찍히지 않게). CameraView의 mirror는 기본값(false)을 그대로 두고, 기기에서 저장본 방향을 확인한다.
   const [facing, setFacing] = useState<'back' | 'front'>('back');
+  // 카메라가 촬영할 준비가 됐는지. 처음 열 때와 앞뒤를 바꾼 직후에는 준비가 끝날 때까지 셔터와 전환 버튼을 막는다(expo-camera는 onCameraReady 뒤에 takePictureAsync를 부르라고 한다).
+  const [ready, setReady] = useState(false);
   const full = photos.length >= MAX;
   const tip = full ? `사진 ${MAX}장을 담았어요.` : photos.length === 0 ? '아이가 틔운을 보는 모습을 담아 보세요.' : '성장 비교용으로 식물만 한 장 더 찍어도 좋아요.';
 
   async function shoot() {
-    if (busy || full) return;
+    if (busy || full || !ready) return;
     setBusy(true);
     try {
       const pic = await camera.current?.takePictureAsync({ quality: 0.9 });
@@ -299,7 +301,7 @@ function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: Loc
 
       <View style={styles.preview}>
         {permission?.granted ? (
-          <CameraView ref={camera} style={StyleSheet.absoluteFill} facing={facing} />
+          <CameraView ref={camera} style={StyleSheet.absoluteFill} facing={facing} onCameraReady={() => setReady(true)} onMountError={() => setReady(false)} />
         ) : (
           <View style={styles.permission}>
             <Text style={styles.permissionText}>사진을 찍으려면 카메라 접근을 허용해 주세요.</Text>
@@ -309,11 +311,14 @@ function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: Loc
         {permission?.granted && (
           <>
             <Pressable
-              onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))}
-              disabled={busy}
+              onPress={() => {
+                setReady(false);
+                setFacing((f) => (f === 'back' ? 'front' : 'back'));
+              }}
+              disabled={busy || !ready}
               accessibilityRole="button"
               accessibilityLabel={facing === 'back' ? '전면 카메라로 바꾸기' : '후면 카메라로 바꾸기'}
-              style={[styles.flip, busy && { opacity: 0.5 }]}
+              style={[styles.flip, (busy || !ready) && { opacity: 0.5 }]}
             >
               <SvgXml xml={FLIP_ICON} width={24} height={24} />
             </Pressable>
@@ -339,7 +344,7 @@ function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: Loc
             </View>
             <Text style={styles.sideLabel}>갤러리</Text>
           </Pressable>
-          <Pressable onPress={shoot} disabled={full || !permission?.granted} accessibilityRole="button" accessibilityLabel="사진 찍기">
+          <Pressable onPress={shoot} disabled={full || !permission?.granted || !ready} accessibilityRole="button" accessibilityLabel="사진 찍기" accessibilityState={{ disabled: full || !permission?.granted || !ready }} style={!full && !ready && { opacity: 0.5 }}>
             <Icon name={full ? 'capture-shutter-off' : 'capture-shutter'} size={74} />
           </Pressable>
           {last ? (
