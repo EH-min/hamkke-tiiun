@@ -45,12 +45,15 @@ SCHEDULER_ARGS=(
 upsert_job() {
   local job_name="$1"
   shift
-  local action=create
+  # FastAPI expects a JSON request body for both jobs.
   if gcloud scheduler jobs describe "$job_name" --project "$GCP_PROJECT" \
     --location "$GCP_REGION" >/dev/null 2>&1; then
-    action=update
+    gcloud scheduler jobs update http "$job_name" "${SCHEDULER_ARGS[@]}" \
+      --update-headers "Content-Type=application/json" "$@"
+  else
+    gcloud scheduler jobs create http "$job_name" "${SCHEDULER_ARGS[@]}" \
+      --headers "Content-Type=application/json" "$@"
   fi
-  gcloud scheduler jobs "$action" http "$job_name" "${SCHEDULER_ARGS[@]}" "$@"
 }
 
 upsert_job "$JOB_NAME" --schedule "0 3 * * *" --uri "$WORKER_URL/tasks/cleanup" --attempt-deadline 120s

@@ -6,14 +6,23 @@ service cloud.firestore {
       return !exists(/databases/$(db)/documents/account_deletions/$(uid));
     }
 
+    // 푸시 토큰은 Expo 푸시 토큰 형식만 저장한다. 없으면(삭제하면) 통과한다.
+    function validPushToken(data) {
+      return !('push_token' in data)
+        || (data.push_token is string && data.push_token.size() <= 200
+            && data.push_token.matches('Expo(nent)?PushToken\\[[^\\]]+\\]'));
+    }
+
     match /users/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid && accountIsActive(uid);
       allow create: if request.auth != null && request.auth.uid == uid && accountIsActive(uid)
         && request.resource.data.keys().hasOnly(
-          ['child_name','call_name','child_age','tone','push_enabled','push_token','consent_at','created_at']);
+          ['child_name','call_name','child_age','tone','push_enabled','push_token','consent_at','created_at'])
+        && validPushToken(request.resource.data);
       allow update: if request.auth != null && request.auth.uid == uid && accountIsActive(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
-          ['child_name','call_name','child_age','tone','push_enabled','push_token']);
+          ['child_name','call_name','child_age','tone','push_enabled','push_token'])
+        && validPushToken(request.resource.data);
       match /{collection}/{document}/{sub=**} {
         allow read: if collection != 'daily_push_state' && collection != 'daily_push_deliveries'
           && request.auth != null && request.auth.uid == uid && accountIsActive(uid);

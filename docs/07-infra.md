@@ -54,6 +54,7 @@ Cloud Run 런타임 서비스 계정(기본 이름 `tiiun-api-runner`)에는 Fir
 
 - `eas.json`에 두 프로필을 두고, `preview`는 `android.buildType: "apk"`
 - **⚠ 시연용 APK의 서명 키 SHA-1을 Firebase에 등록한다.** 개발용 빌드와 서명 키가 달라서, 등록하지 않으면 시연용 APK에서만 Google 로그인이 실패한다 (`eas credentials`로 SHA-1 확인)
+- **`google-services.json`은 저장소에 없다(`.gitignore`).** EAS 클라우드 빌드는 EAS에 파일 환경 변수 `GOOGLE_SERVICES_JSON`으로 올려 둔 파일을 쓴다(`app/app.config.js`가 `android.googleServicesFile`로 연결, 없으면 `./google-services.json`). 로컬 빌드는 `app/google-services.json`을 둔다
 - **OTA 업데이트(EAS Update)는 쓰지 않는다.** 시연 직전에 바뀌는 위험을 없애기 위해서다
 - **EAS 대기열 대안**: 무료 플랜은 대기가 몇 시간이 될 수 있다. 1주차 안에 `eas build --local`(개발 PC에서 APK 만들기)을 한 번 성공시켜 둔다. 평소엔 EAS 클라우드, 급할 때만 로컬
 - 일정
@@ -118,7 +119,7 @@ server/
 
 ## 푸시 (`/tasks/daily-push`)
 
-일일 푸시 Scheduler를 활성화하기 전에 `daily_push_state`와 `daily_push_deliveries`의 앱 접근을 차단하는 Firestore Rules를 배포한다. 푸시 기록이 남아 있는 동안에도 이 차단 규칙을 유지한다.
+일일 푸시 Scheduler를 활성화하기 전에 `daily_push_state`와 `daily_push_deliveries`의 앱 접근을 차단하는 Firestore Rules를 배포한다. 푸시 기록이 남아 있는 동안에도 이 차단 규칙을 유지한다. 실기기에서 최신 앱이 Android 알림 채널 `guide`를 만들고 토큰을 등록하는지 확인한 뒤 Scheduler를 켠다. 서버 푸시는 이 채널을 지정한다.
 
 19:00 KST, `push_enabled=true`이고 `push_token`이 있는 사용자의 활성 재배를 확인한다. 오늘 가이드(`display_step` 또는 ④의 `guide_index`)가 전날과 달라졌거나, 해당 재배의 마지막 `status=saved` 기록(roadmap/free)이 3일 이상 전이면 템플릿의 현재 `guides` 문구를 Expo Push API로 한 통 보낸다. 저장 기록이 없으면 `planted_at`을 기준 날짜로 쓴다. 발송 직전에 `push_enabled`와 현재 `push_token`을 다시 확인한다. 티켓이 Firestore에 기록된 뒤 같은 날짜의 Scheduler 재호출은 중복 발송하지 않는다. 다만 Expo가 접수한 뒤 응답을 잃은 경우에는 재시도 과정에서 중복 접수될 수 있다(Expo 요청과 Firestore 기록은 하나의 트랜잭션이 아님). 공통 Expo 인증 오류(HTTP 401/403)는 작업 실패로 반환한다. 일시 오류나 진행 중 임대가 있는 사용자를 기록하고 나머지 대상 발송을 계속한 뒤, 미처리 대상이 있으면 Scheduler 재시도를 요청한다. 오늘 가이드 상태는 `daily_push_state/current`에 기록한다. 각 날짜별 결과는 `daily_push_deliveries/{YYYY-MM-DD}`에 둔다. 메시지에는 가이드 문구만 사용하며 아이 이름, 사진, 관찰 메모는 보내지 않는다. 분석 완료 푸시는 없다. `EXPO_ACCESS_TOKEN`은 Expo Push Security를 켠 경우에만 Secret Manager에서 설정한다.
 

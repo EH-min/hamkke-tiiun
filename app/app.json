@@ -18,7 +18,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "googleServicesFile": "./google-services.json"
     },
     "plugins": [
       "expo-router",
@@ -32,6 +33,7 @@
       ],
       "@react-native-google-signin/google-signin",
       ["expo-camera", { "cameraPermission": "아이와 식물 사진을 찍으려면 카메라 접근이 필요해요.", "recordAudioAndroid": false }],
+      ["expo-notifications", { "icon": "./assets/images/android-icon-monochrome.png", "color": "#1a7f35", "defaultChannel": "guide" }],
       "expo-font"
     ],
     "experiments": {
