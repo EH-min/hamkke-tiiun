@@ -198,6 +198,8 @@ def load_context(state: AgentState) -> dict:
         )
         return {"active": False}
     cultivation = cultivation_snapshot.to_dict() or {}
+    if cultivation.get("status") == "ended":
+        return {"active": False}
     template = _template_for(cultivation.get("kit_id", ""))
     if not template:
         write_if_current(

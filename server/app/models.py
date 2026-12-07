@@ -120,12 +120,14 @@ class CultivationDoc(_Model):
     plant_name: str
     plant_type: PlantType
     planted_at: KstDate
-    status: Literal["active", "done"]
+    status: Literal["active", "done", "ended"]
     current_step: RoadmapStep
     step_done_at: dict[RoadmapStep, KstDate]
     guide_index: int
     schedule: list[CultivationScheduleItem]
     harvested_at: Omittable[KstDate] = None
+    ended_at: Omittable[KstDate] = None
+    end_cleanup_pending: Omittable[bool] = None
     created_at: AwareDatetime
 
 
@@ -311,7 +313,7 @@ class DeleteAccountTask(_Model):
 
 
 class EmptyRequest(_Model):
-    """Body for complete, daily-push, and cleanup."""
+    """Body for complete, end, daily-push, and cleanup."""
 
 
 class ApiErrorDetail(_Model):

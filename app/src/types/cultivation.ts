@@ -26,11 +26,13 @@ export interface CultivationDoc {
   plant_name: string;
   plant_type: PlantType;
   planted_at: string;
-  status: 'active' | 'done';
+  status: 'active' | 'done' | 'ended';
   current_step: RoadmapStep;
   step_done_at: Partial<Record<RoadmapStep, string>>;
   guide_index: number;
   schedule: CultivationScheduleItem[];
   harvested_at?: string;
+  ended_at?: string;
+  end_cleanup_pending?: boolean;
   created_at: Timestamp;
 }

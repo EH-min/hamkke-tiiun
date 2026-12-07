@@ -25,6 +25,24 @@
 
 값은 `03-data-model.md` "문서 예시"와 같은 id를 쓴다. 모든 공개 API 요청에 `Authorization: Bearer <Firebase ID 토큰>`, `Content-Type: application/json`.
 
+### `DELETE /records/{rid}` (S7 기록 삭제)
+
+요청 본문은 생략한다. `analyzing`, `needs_retake`, `draft`, `failed` 상태에서 삭제를 지원한다. 기록과 연결된 사진 정리를 완료하면 본문 없는 `204`를 반환한다. 이미 삭제된 기록의 분석 작업이 나중에 도착하면 작업 API는 기록을 만들지 않고 `200`으로 응답한다.
+
+| 응답 | 화면 처리 |
+|---|---|
+| `409 RECORD_DELETE_IN_PROGRESS` | 다른 요청이 삭제 중이다. 목록을 갱신하고 기록이 남아 있으면 잠시 뒤 같은 ID로 다시 시도한다. 중단된 작업의 임대는 최대 5분 후 만료된다. |
+| `409 PHOTO_CLEANUP_IN_PROGRESS` | 저장 또는 재분석의 사진 정리가 진행 중이다. 잠시 뒤 같은 ID로 다시 시도한다. 중단된 작업의 임대는 최대 5분 후 만료된다. |
+| `409 RECORD_CHANGED` | 같은 ID의 기록이 바뀌었다. 화면을 갱신한 뒤 사용자가 현재 기록의 삭제를 다시 확인하면 요청한다. |
+| `404 RECORD_NOT_FOUND` | 기록이 이미 없다. 삭제하려던 화면을 닫고 목록을 갱신한다. |
+| `503 PHOTO_CLEANUP_FAILED` | 사진 정리가 중단됐다. 기록은 삭제 대기 상태로 유지된다. 같은 ID로 삭제를 다시 요청해 이어서 정리한다. |
+
+### `POST /cultivations/{cid}/end`
+
+Firebase 인증이 필요하다. 요청은 `{}`, 성공 응답은 본문 없는 `202`다. 어느 성장 단계에서든 활성 재배를 수확 없이 끝내며, `status=ended`, KST `ended_at`, `end_cleanup_pending=true`를 기록한다. 활성 포인터가 해당 ID일 때만 같은 트랜잭션에서 지운다. 이미 종료된 재배에 다시 요청하면 최초 종료일을 그대로 유지하며 `202`를 반환한다. 존재하지 않는 재배는 `404 CULTIVATION_NOT_FOUND`, 수확 완료 등 종료할 수 없는 상태는 `409 INVALID_STATE`다. 종료된 재배의 수확 요청도 `409 INVALID_STATE`다.
+
+저장된 사진과 일기는 보존하고 앨범은 생성하지 않는다. 해당 재배의 미저장 기록은 저장 또는 분석할 수 없다. 정리 전에 요청하면 `409 CULTIVATION_ENDED`를 반환하며, 이미 삭제 중이거나 정리된 기록에는 기존 삭제 오류가 적용될 수 있다. 연결된 사진을 먼저 지우고 기록을 정리하며, 종료 요청 재호출이나 `/tasks/cleanup`으로 정리를 재시도할 수 있다. 새 재배 시작은 정리 완료를 기다리지 않는다.
+
 ### `POST /kit-recommendations`
 
 Firebase 인증, 기존 `consent_at`, 현재 추천 안내 버전의 별도 확인이 필요하다. 요청 값은 모두 필수다.
@@ -133,7 +151,7 @@ Firebase 인증과 기본 `consent_at`이 필요하다. 앱에서 아래 안내�
 | `POST /tasks/daily-push` | `{}` | 전용 Cloud Scheduler 서비스 계정, 19:00 KST | 활성 재배의 가이드가 전날과 달라졌거나 마지막 저장 기록(roadmap/free)이 3일 이상 지난 사용자에게 템플릿 가이드 푸시. 성공 티켓 기록 후 재호출 시 중복 발송하지 않음 |
 | `POST /tasks/push-receipts` | `{}` | 전용 Cloud Scheduler 서비스 계정, 매시 20분 KST | 발송 15분 이상 지난 Expo 티켓의 영수증을 조회하고, `DeviceNotRegistered`면 발송 당시 토큰이 현재 토큰과 같을 때만 제거. 이번 호출에서 미확인 영수증을 만료 처리하면 기존 `500 PUSH_RECEIPTS_RETRYABLE` 응답으로 알림 |
 | `POST /tasks/delete-account` | `{ uid, deletion_id }` | Cloud Tasks (삭제 요청 8일 뒤 예약) | 동일한 tombstone 세대만 정리. Storage 세션 만료 후 Storage 및 Firestore 데이터 삭제, Firebase Auth 삭제를 재확인하고 마지막에 tombstone 제거. 실패 시 Cloud Tasks 재시도 |
-| `POST /tasks/cleanup` | `{}` | Cloud Scheduler 03:00 KST | 만료된 계정 삭제 tombstone을 재처리한다. 저장 안 된 7일 지난 기록 정리는 선택 작업이며 아직 구현하지 않았다. |
+| `POST /tasks/cleanup` | `{}` | Cloud Scheduler 03:00 KST | 만료된 계정 삭제 tombstone과 재배 종료 후 미저장 기록·사진 정리를 재시도한다. 재배 종료 정리 실패 시 `500 CULTIVATION_CLEANUP_RETRYABLE`을 반환한다. 활성 재배의 7일 미저장 기록 정리는 아직 구현하지 않았다. |
 
 ## 대기열 (`server/app/services/queue.py`)
 

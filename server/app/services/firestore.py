@@ -15,13 +15,9 @@ def write_if_current(
     values: dict[str, Any],
 ) -> bool:
     """Write only for the active record incarnation, mode, and analysis run."""
-    record_ref = (
-        get_firestore_client()
-        .collection("users")
-        .document(uid)
-        .collection("records")
-        .document(record_id)
-    )
+    client = get_firestore_client()
+    user_ref = client.collection("users").document(uid)
+    record_ref = user_ref.collection("records").document(record_id)
     updates = {**values, "updated_at": datetime.now(timezone.utc)}
 
     @firestore.transactional
@@ -38,7 +34,12 @@ def write_if_current(
             or current.get("delete_pending") is True
         ):
             return False
+        cultivation_id = current.get("cultivation_id")
+        if cultivation_id:
+            cultivation = user_ref.collection("cultivations").document(cultivation_id)
+            if (cultivation.get(transaction=transaction).to_dict() or {}).get("status") == "ended":
+                return False
         transaction.update(record_ref, updates)
         return True
 
-    return write(get_firestore_client().transaction())
+    return write(client.transaction())

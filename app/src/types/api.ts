@@ -50,7 +50,7 @@ export interface BuildAlbumTask {
   build_id: string;
 }
 
-// Used by /cultivations/{cid}/complete, /tasks/daily-push, and /tasks/cleanup.
+// Used by /cultivations/{cid}/complete, /cultivations/{cid}/end, /tasks/daily-push, and /tasks/cleanup.
 export type EmptyRequest = Record<string, never>;
 
 export interface ApiErrorDetail {

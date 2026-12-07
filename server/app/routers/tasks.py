@@ -8,6 +8,7 @@ from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import id_token
 
 from app.models import AnalyzeRecordTask, BuildAlbumTask, DeleteAccountTask, EmptyRequest
+from app.routers.records import cleanup_pending_ended_cultivations
 from app.services.account_deletion import (
     account_deletion_task_name,
     finalize_account_deletion,
@@ -131,13 +132,21 @@ async def cleanup_task(
     _request: EmptyRequest,
     _caller: Annotated[None, Depends(require_task_caller)],
 ) -> Response:
-    try:
-        await asyncio.to_thread(finalize_due_account_deletions)
-    except Exception:
+    account_result, cultivation_result = await asyncio.gather(
+        asyncio.to_thread(finalize_due_account_deletions),
+        asyncio.to_thread(cleanup_pending_ended_cultivations),
+        return_exceptions=True,
+    )
+    if isinstance(account_result, Exception):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"code": "ACCOUNT_CLEANUP_RETRYABLE", "message": "Account cleanup will be retried."},
-        ) from None
+        )
+    if isinstance(cultivation_result, Exception):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "CULTIVATION_CLEANUP_RETRYABLE", "message": "Cultivation cleanup will be retried."},
+        )
     return Response(status_code=status.HTTP_200_OK)
 
 
