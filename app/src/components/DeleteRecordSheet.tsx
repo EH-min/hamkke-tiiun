@@ -26,6 +26,8 @@ export type DeleteTarget = {
   statuses: readonly RecordStatus[];
   /** 확인 시점의 분석 회차. 다른 기기에서 사진을 다시 올리면 회차가 바뀐다. */
   run: number;
+  /** 확인한 기록의 record_instance_id. 같은 ID로 지우고 다시 만든 기록과 구분한다. 값이 없던 옛 기록은 빈 문자열이다. */
+  instance: string;
   /** 문구가 일기도 지운다고 말하는지 */
   diary: boolean;
 };
@@ -36,7 +38,7 @@ export type DeleteTarget = {
  */
 export function deleteTarget(record: RecordDoc, statuses: readonly RecordStatus[], alwaysDiary = false): DeleteTarget {
   const diary = alwaysDiary || !!(record.draft_text || record.final_text);
-  return { message: diary ? DELETE_TEXT.withDiary : DELETE_TEXT.photosOnly, statuses, run: record.analysis_run, diary };
+  return { message: diary ? DELETE_TEXT.withDiary : DELETE_TEXT.photosOnly, statuses, run: record.analysis_run, instance: record.record_instance_id ?? '', diary };
 }
 
 // 서버에서 기록을 직접 읽는다(화면의 실시간 값이 늦을 수 있다). 없으면 null.
@@ -71,7 +73,7 @@ export function DeleteRecordSheet({
   // 사용자가 본 안내(예: "올린 사진이 지워져요")와 다른 기록을 지우지 않도록, 지우기 직전에 서버의 최신 기록을 확인한다.
   // 다음 중 하나라도 다르면 지우지 않고 다시 확인하게 한다: 상태가 안내에 맞지 않음(다른 기기에서 저장), 분석 회차가 바뀜(다른 기기에서 사진을 다시 올림),
   // 사진만 지운다고 안내했는데 일기 글이 생김. 사라진 기록은 이미 지워진 것이라 요청 없이 끝내고, 삭제를 마치지 못한 기록(delete_pending)은 그대로 다시 지운다.
-  // 확인과 요청 사이의 짧은 틈은 서버가 삭제 시점의 상태를 검사해야 닫힌다(백엔드 요청 중).
+  // 확인과 요청 사이의 짧은 틈은 서버가 삭제 시점에 같은 조건을 검사해서 막는다(DELETE /records/{rid}의 expected_status·expected_run·confirmed_diary).
   const confirm = () =>
     del.run(async () => {
       if (!user) throw new ApiError('UNAUTHENTICATED', 401, 'not signed in');
@@ -79,9 +81,10 @@ export function DeleteRecordSheet({
       if (!fresh) return;
       if (!fresh.delete_pending) {
         const freshDiary = !!(fresh.draft_text || fresh.final_text);
-        if (!shown.statuses.includes(fresh.status) || fresh.analysis_run !== shown.run || (!shown.diary && freshDiary)) throw new ApiError('RECORD_CHANGED', 409, 'record changed');
+        if (!shown.statuses.includes(fresh.status) || fresh.analysis_run !== shown.run || (fresh.record_instance_id ?? '') !== shown.instance || (!shown.diary && freshDiary)) throw new ApiError('RECORD_CHANGED', 409, 'record changed');
       }
-      await deleteRecord(rid);
+      // 서버도 같은 조건을 삭제를 선점하는 트랜잭션 안에서 다시 비교한다(확인과 요청 사이의 변경까지 막는다).
+      await deleteRecord(rid, { statuses: shown.statuses, run: shown.run, instance: shown.instance, diary: shown.diary });
     }, onDeleted);
   return (
     <BottomSheet visible={visible} onClose={() => !del.busy && onClose()} bottom={24}>

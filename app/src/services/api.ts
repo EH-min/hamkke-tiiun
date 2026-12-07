@@ -1,4 +1,5 @@
 import type { CreateRecordRequest, CreateRecordResponse, SaveRecordRequest, UploadedPhoto } from '@/types/api';
+import type { RecordStatus } from '@/types/enums';
 import { getFirebaseAuth } from './firebase';
 
 // 04-api.md: 모든 공개 API 요청에 `Authorization: Bearer <Firebase ID 토큰>`, 오류 본문은 { error: { code, message } }.
@@ -82,8 +83,14 @@ export const redraftRecord = (rid: string, expected_run: number): Promise<unknow
 /** S10 [수확하고 앨범 만들기] / [다시 만들기]. 서버가 재배를 끝내고 앨범 만들기를 등록한다 (04-api.md). 앨범이 이미 만들어지는 중이면 아무것도 하지 않는다. */
 export const completeCultivation = (cid: string): Promise<unknown> => request('POST', `/cultivations/${cid}/complete`, {});
 
-/** S9 [삭제]. 글과 사진이 함께 지워진다. 앨범이 만들어지는 중이면 서버가 그 작업을 무효로 한다 (04-api.md). */
-export const deleteRecord = (rid: string): Promise<unknown> => request('DELETE', `/records/${rid}`);
+/** 사용자가 삭제를 확인한 시점의 기록 내용. 서버가 삭제를 선점하는 트랜잭션에서 현재 기록과 비교해 다르면 409 RECORD_CHANGED로 거절한다 (04-api.md). */
+export type DeletePrecondition = { statuses: readonly RecordStatus[]; run: number; /** 확인한 기록의 record_instance_id. 값이 없던 옛 기록은 빈 문자열. */ instance: string; diary: boolean };
+
+/** S9 [삭제]·S7 [기록 삭제]. 글과 사진이 함께 지워진다. 앨범이 만들어지는 중이면 서버가 그 작업을 무효로 한다 (04-api.md). */
+export const deleteRecord = (rid: string, expect?: DeletePrecondition): Promise<unknown> => {
+  const query = expect ? `?${[...expect.statuses.map((s) => `expected_status=${s}`), `expected_run=${expect.run}`, `expected_instance=${encodeURIComponent(expect.instance)}`, `confirmed_diary=${expect.diary}`].join('&')}` : '';
+  return request('DELETE', `/records/${rid}${query}`);
+};
 
 /** S12 [계정과 데이터 삭제]. 요청 즉시 앱 접근이 막히고 서버가 정리한다(202, 본문 없음). 되돌릴 수 없다 (04-api.md). */
 export const deleteAccount = (uid: string): Promise<unknown> => request('DELETE', '/me', undefined, uid);
