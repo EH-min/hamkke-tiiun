@@ -51,6 +51,8 @@ Firebase 인증이 필요하다. 요청은 `{}`, 성공 응답은 본문 없는 
 
 Firebase 인증, 기존 `consent_at`, 현재 추천 안내 버전의 별도 확인이 필요하다. 요청 값은 모두 필수다.
 
+추천 이력은 현재 재배와, 수확·종료한 재배를 수확일·종료일 기준으로 합쳐 고른 최신 3건을 포함한다. 재배별 최신 저장 기록을 최대 20개 참고하며, 종료 이유나 재배의 성패는 추정하지 않는다.
+
 - `plant_type` · `leafy`, `herb`, `flower`, `fruiting`, `any`
 - `activity` · `taste`, `smell`, `photograph`
 - `support` · `simple`, `flexible`
