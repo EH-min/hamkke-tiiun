@@ -31,6 +31,11 @@ def run_fake_analysis(payload: dict[str, object]) -> None:
             or record.get("delete_pending") is True
         ):
             return
+        cultivation_id = record.get("cultivation_id")
+        if cultivation_id:
+            cultivation = user_ref.collection("cultivations").document(cultivation_id)
+            if (cultivation.get(transaction=transaction).to_dict() or {}).get("status") == "ended":
+                return
         user_snapshot = user_ref.get(transaction=transaction)
         user = user_snapshot.to_dict() or {}
         call_name = user.get("call_name", "아이")

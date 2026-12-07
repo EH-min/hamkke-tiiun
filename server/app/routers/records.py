@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from google.cloud import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.auth import require_user
 from app.firestore import get_firestore_client
@@ -27,10 +28,21 @@ router = APIRouter(tags=["records"])
 KST = ZoneInfo("Asia/Seoul")
 STEP_ORDER: tuple[RoadmapStep, ...] = ("plant", "wait", "sprout", "leaf", "harvest")
 CLAIM_LEASE = timedelta(minutes=5)
+END_CLEANUP_RECORD_LIMIT = 25
+END_CLEANUP_CULTIVATION_LIMIT = 5
+UNSAVED_RECORD_STATUSES = ("analyzing", "needs_retake", "draft", "failed")
 
 
 def _error(code: str, message: str, http_status: int) -> HTTPException:
     return HTTPException(status_code=http_status, detail={"code": code, "message": message})
+
+
+def _reject_ended_cultivation(transaction: Any, user_ref: Any, record: dict[str, Any]) -> None:
+    if record.get("status") == "saved" or not record.get("cultivation_id"):
+        return
+    cultivation = user_ref.collection("cultivations").document(record["cultivation_id"])
+    if (cultivation.get(transaction=transaction).to_dict() or {}).get("status") == "ended":
+        raise _error("CULTIVATION_ENDED", "종료된 재배의 미저장 기록은 처리할 수 없어요.", 409)
 
 
 def _claim_is_active(record: dict[str, Any], claim_key: str, now: datetime) -> bool:
@@ -150,7 +162,8 @@ async def _enqueue_record_analysis(uid: str, rid: str, record: dict[str, Any]) -
 
 def _ensure_existing_task_identity(uid: str, rid: str) -> dict[str, Any] | None:
     client = get_firestore_client()
-    record_ref = client.collection("users").document(uid).collection("records").document(rid)
+    user_ref = client.collection("users").document(uid)
+    record_ref = user_ref.collection("records").document(rid)
 
     @firestore.transactional
     def inspect(transaction: Any) -> dict[str, Any] | None:
@@ -158,6 +171,7 @@ def _ensure_existing_task_identity(uid: str, rid: str) -> dict[str, Any] | None:
         if not snapshot.exists:
             return None
         record = snapshot.to_dict() or {}
+        _reject_ended_cultivation(transaction, user_ref, record)
         if record.get("status") == "analyzing" and not record.get("delete_pending"):
             updates = {}
             if not record.get("record_instance_id"):
@@ -226,6 +240,7 @@ async def create_record(
         record_snapshot = record_ref.get(transaction=transaction)
         if record_snapshot.exists:
             existing = record_snapshot.to_dict() or {}
+            _reject_ended_cultivation(transaction, user_ref, existing)
             if existing.get("delete_pending"):
                 return "deleting"
             if existing.get("status") == "analyzing":
@@ -392,6 +407,8 @@ def save_record(
         if not cultivation_snapshot.exists:
             return "cultivation_not_found"
         cultivation = cultivation_snapshot.to_dict() or {}
+        if current_status != "saved" and cultivation.get("status") == "ended":
+            raise _error("CULTIVATION_ENDED", "종료된 재배의 미저장 기록은 처리할 수 없어요.", 409)
         stale_album_ref = None
         if current_status == "saved" and cultivation.get("status") == "done":
             album_ref = user_ref.collection("albums").document(cultivation_id)
@@ -558,7 +575,8 @@ def _start_analysis(
 ) -> tuple[dict[str, Any], bool]:
     _require_consent(uid)
     client = get_firestore_client()
-    record_ref = client.collection("users").document(uid).collection("records").document(rid)
+    user_ref = client.collection("users").document(uid)
+    record_ref = user_ref.collection("records").document(rid)
     preflight = record_ref.get()
     if not preflight.exists:
         raise _error("RECORD_NOT_FOUND", "기록을 찾을 수 없습니다.", 404)
@@ -570,6 +588,7 @@ def _start_analysis(
             if not snapshot.exists:
                 raise _error("RECORD_NOT_FOUND", "기록을 찾을 수 없습니다.", 404)
             current = snapshot.to_dict() or {}
+            _reject_ended_cultivation(transaction, user_ref, current)
             if current.get("record_instance_id") != preflight_record.get("record_instance_id"):
                 raise _error("RECORD_CHANGED", "기록이 변경되었습니다. 새로고침 후 다시 시도해 주세요.", 409)
             if int(current.get("analysis_run", 0)) <= expected_run:
@@ -601,6 +620,7 @@ def _start_analysis(
         if not snapshot.exists:
             raise _error("RECORD_NOT_FOUND", "기록을 찾을 수 없습니다.", 404)
         record = snapshot.to_dict() or {}
+        _reject_ended_cultivation(transaction, user_ref, record)
         current_run = int(record.get("analysis_run", 0))
         if record.get("record_instance_id") != preflight_record.get("record_instance_id"):
             raise _error("RECORD_CHANGED", "기록이 변경되었습니다. 새로고침 후 다시 시도해 주세요.", 409)
@@ -905,8 +925,13 @@ def delete_record(
     rid: str,
     user: Annotated[dict[str, Any], Depends(require_user)],
 ) -> Response:
+    _delete_record(user["uid"], rid)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _delete_record(uid: str, rid: str, ended_cultivation_id: str | None = None) -> None:
     client = get_firestore_client()
-    user_ref = client.collection("users").document(user["uid"])
+    user_ref = client.collection("users").document(uid)
     record_ref = user_ref.collection("records").document(rid)
     deletion_claim = uuid4().hex
     initial_snapshot = record_ref.get()
@@ -920,6 +945,10 @@ def delete_record(
         if not snapshot.exists:
             return None
         record = snapshot.to_dict() or {}
+        if ended_cultivation_id is not None and (
+            record.get("cultivation_id") != ended_cultivation_id or record.get("status") == "saved"
+        ):
+            return None
         if record.get("record_instance_id") not in (None, expected_instance_id):
             raise _error("RECORD_CHANGED", "Record changed. Refresh and try again.", 409)
         now = datetime.now(timezone.utc)
@@ -953,6 +982,8 @@ def delete_record(
 
     record = claim_deletion(client.transaction())
     if record is None:
+        if ended_cultivation_id is not None:
+            return
         raise _error("RECORD_NOT_FOUND", "Record not found.", 404)
 
     paths = _unique_photo_refs([
@@ -993,7 +1024,7 @@ def delete_record(
         cultivation_ref = user_ref.collection("cultivations").document(cultivation_id)
         cultivation_snapshot = cultivation_ref.get(transaction=transaction)
         progress = None
-        if cultivation_snapshot.exists:
+        if cultivation_snapshot.exists and ended_cultivation_id is None:
             cultivation = cultivation_snapshot.to_dict() or {}
             saved_query = (
                 user_ref.collection("records")
@@ -1024,4 +1055,82 @@ def delete_record(
     result = finalize_deletion(client.transaction())
     if result == "not_claimed":
         raise _error("RECORD_DELETE_CONFLICT", "Record changed while deletion was in progress.", 409)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def cleanup_ended_cultivation(uid: str, cid: str) -> None:
+    client = get_firestore_client()
+    user_ref = client.collection("users").document(uid)
+    cultivation_ref = user_ref.collection("cultivations").document(cid)
+    cultivation = cultivation_ref.get().to_dict() or {}
+    if cultivation.get("status") != "ended" or not cultivation.get("end_cleanup_pending"):
+        return
+    records = (
+        user_ref.collection("records")
+        .where(filter=FieldFilter("cultivation_id", "==", cid))
+        .where(filter=FieldFilter("status", "in", UNSAVED_RECORD_STATUSES))
+        .limit(END_CLEANUP_RECORD_LIMIT + 1)
+    )
+    unsaved_ids = [record.id for record in records.select([]).stream()]
+    failed = False
+    for rid in unsaved_ids[:END_CLEANUP_RECORD_LIMIT]:
+        try:
+            _delete_record(uid, rid, ended_cultivation_id=cid)
+        except HTTPException as exc:
+            if exc.status_code != 404:
+                failed = True
+    if failed or len(unsaved_ids) > END_CLEANUP_RECORD_LIMIT:
+        raise RuntimeError("Ended cultivation still has records pending cleanup")
+
+    @firestore.transactional
+    def finish(transaction: Any) -> None:
+        current = cultivation_ref.get(transaction=transaction).to_dict() or {}
+        if current.get("status") == "ended" and current.get("end_cleanup_pending"):
+            transaction.update(cultivation_ref, {"end_cleanup_pending": firestore.DELETE_FIELD})
+
+    finish(client.transaction())
+
+
+def cleanup_pending_ended_cultivations() -> None:
+    client = get_firestore_client()
+    cursor_ref = client.collection("maintenance").document("ended_cultivation_cleanup")
+    pending = (
+        client.collection_group("cultivations")
+        .where(filter=FieldFilter("end_cleanup_pending", "==", True))
+        .order_by("end_cleanup_pending")
+        .order_by("__name__")
+        .limit(1)
+    )
+
+    @firestore.transactional
+    def take_next(transaction: Any) -> tuple[tuple[str, str] | None, bool]:
+        cursor = cursor_ref.get(transaction=transaction).to_dict() or {}
+        last_path = cursor.get("last_path")
+        query = pending
+        if last_path:
+            query = query.start_after([True, client.document(last_path)])
+        targets = list(transaction.get(query))
+        if not targets:
+            if not last_path:
+                return None, False
+            # Firestore requires reads before writes in the transaction.
+            pending_on_wrap = bool(list(transaction.get(pending)))
+            transaction.delete(cursor_ref)
+            return None, pending_on_wrap
+        ref = targets[0].reference
+        transaction.set(cursor_ref, {"last_path": ref.path})
+        return (ref.parent.parent.id, ref.id), False
+
+    failed = False
+    for _ in range(END_CLEANUP_CULTIVATION_LIMIT):
+        target, pending_on_wrap = take_next(client.transaction())
+        if target is None:
+            failed = failed or pending_on_wrap
+            break
+        try:
+            cleanup_ended_cultivation(*target)
+        except Exception:
+            failed = True
+    else:
+        failed = True  # Another scheduler attempt can continue from the cursor.
+    if failed:
+        raise RuntimeError("Some ended cultivations need another cleanup attempt")

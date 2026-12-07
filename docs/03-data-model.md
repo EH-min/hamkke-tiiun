@@ -59,12 +59,14 @@ interface CultivationDoc {
   plant_name: string;
   plant_type: PlantType;
   planted_at: string;              // 'YYYY-MM-DD' KST
-  status: 'active' | 'done';
+  status: 'active' | 'done' | 'ended';
   current_step: RoadmapStep;       // 저장된 기록에서 다시 계산
   step_done_at: Partial<Record<RoadmapStep, string>>;  // 달성일 = 그 단계 기록 중 가장 이른 record_date
   guide_index: number;             // ④ 안 가이드 순번
   schedule: CultivationScheduleItem[]; // POST /cultivations에서 조립해 저장, 앱이 이 문서에서 읽음
   harvested_at?: string;
+  ended_at?: string; // 수확 없이 종료한 KST 날짜(YYYY-MM-DD)
+  end_cleanup_pending?: boolean; // 서버가 미저장 기록을 정리하는 동안 true
   created_at: Timestamp;
 }
 
@@ -212,6 +214,10 @@ interface AccountDeletionDoc {
 }
 ```
 `active_cultivation_id`는 `POST /cultivations` 뒤 서버가 `"cul_7Hq2LmZ9"`로 넣는다. `push_token`은 알림 권한을 받은 뒤 앱이 넣는다.
+
+수확 없이 종료하면 재배는 `active → ended`로 전이한다. 최초 `ended_at`을 유지하고, 해당 재배가 여전히 활성 포인터일 때만 같은 트랜잭션에서 포인터를 지운다. `done`과 `ended` 사이의 전이는 없다. `ended`는 지난 재배이며 저장된 기록을 유지하고 앨범을 만들지 않는다. 미저장 기록은 저장·재분석을 차단한 상태에서 기존 기록 삭제 절차로 정리한다. 정리가 끝나면 `end_cleanup_pending`을 지운다.
+
+서버 전용 `maintenance/ended_cultivation_cleanup`의 `last_path`는 정리를 시도할 재배의 전체 Firestore 경로다. 스케줄러는 대기 재배를 고르고 이 위치를 같은 트랜잭션에서 저장한 뒤 정리를 시작한다. 끝까지 조회하면 위치를 지워 다음 실행에서 처음부터 다시 확인한다. 실패한 재배는 기존 `end_cleanup_pending`으로 남는다.
 
 다음 키트 추천은 기존 사용자·재배·기록 문서를 읽어 계산한다. 설문 답변과 추천 결과는 Firestore에 저장하지 않는다.
 

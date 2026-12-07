@@ -1,11 +1,13 @@
 import asyncio
+import logging
+import os
 from datetime import datetime, time, timedelta, timezone
 from math import ceil
 from typing import Annotated, Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from google.cloud import firestore
 
 from agent.kit_recommendation_graph import RecommendationAccountDeleting, kit_recommendation_graph
@@ -19,11 +21,13 @@ from app.models import (
     KitRecommendationRequest,
     KitRecommendationResponse,
 )
+from app.routers.records import cleanup_ended_cultivation
 from app.services.kits import build_cultivation_schedule, get_kit
 from app.services.queue import enqueue_build_album
 
 
 router = APIRouter(tags=["cultivations"])
+logger = logging.getLogger(__name__)
 KST = ZoneInfo("Asia/Seoul")
 ALBUM_DISPATCH_LEASE = timedelta(minutes=5)
 KIT_RECOMMENDATION_NOTICE_VERSION = "1"
@@ -185,6 +189,61 @@ def create_cultivation(
         )
 
     return CreateCultivationResponse(cultivation_id=cultivation_ref.id)
+
+
+def _cleanup_after_end(uid: str, cid: str) -> None:
+    try:
+        cleanup_ended_cultivation(uid, cid)
+    except Exception as exc:
+        logger.warning("Ended cultivation cleanup will be retried (%s)", type(exc).__name__)
+
+
+@router.post("/cultivations/{cid}/end", status_code=status.HTTP_202_ACCEPTED)
+def end_cultivation(
+    cid: str,
+    _request: EmptyRequest,
+    background_tasks: BackgroundTasks,
+    user: Annotated[dict[str, Any], Depends(require_user)],
+) -> Response:
+    uid = user["uid"]
+    client = get_firestore_client()
+    user_ref = client.collection("users").document(uid)
+    cultivation_ref = user_ref.collection("cultivations").document(cid)
+
+    @firestore.transactional
+    def end_once(transaction: Any) -> bool:
+        snapshot = cultivation_ref.get(transaction=transaction)
+        if not snapshot.exists:
+            raise HTTPException(
+                status_code=404,
+                detail={"code": "CULTIVATION_NOT_FOUND", "message": "재배를 찾을 수 없어요."},
+            )
+        cultivation = snapshot.to_dict() or {}
+        if cultivation.get("status") == "ended":
+            return cultivation.get("end_cleanup_pending") is True
+        if cultivation.get("status") != "active":
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "INVALID_STATE", "message": "현재 상태에서는 재배를 종료할 수 없어요."},
+            )
+        if os.getenv("CULTIVATION_END_ENABLED", "").lower() != "true":
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "CULTIVATION_END_UNAVAILABLE", "message": "지금은 재배를 종료할 수 없어요."},
+            )
+        profile = user_ref.get(transaction=transaction).to_dict() or {}
+        transaction.update(cultivation_ref, {
+            "status": "ended",
+            "ended_at": datetime.now(KST).date().isoformat(),
+            "end_cleanup_pending": True,
+        })
+        if profile.get("active_cultivation_id") == cid:
+            transaction.update(user_ref, {"active_cultivation_id": firestore.DELETE_FIELD})
+        return True
+
+    if end_once(client.transaction()):
+        background_tasks.add_task(_cleanup_after_end, uid, cid)
+    return Response(status_code=status.HTTP_202_ACCEPTED)
 
 
 @router.post(
