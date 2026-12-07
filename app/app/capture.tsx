@@ -289,6 +289,9 @@ function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: Loc
   // 전면 카메라를 열지 못하면 후면으로 되돌린다(전환 버튼은 준비될 때까지 잠겨 있어서, 되돌리지 않으면 앞뒤를 다시 바꿀 수 없다).
   // 후면까지 열지 못하면 셔터는 잠긴 채로 두고, 갤러리에서 고르도록 안내하며 전환 버튼은 풀어서 다시 바꿔 볼 수 있게 한다.
   // 콜백 없이 멈추는 경우도 이 감시가 잡는다.
+  // 한계: onCameraReady에는 어느 카메라의 신호인지 정보가 없다. 전면이 늦게 열려 후면으로 돌아간 직후 전면의 늦은 신호가 오면, 후면이 준비되기 전에 셔터가 열리고 후면의 5초 감시도 함께 취소된다.
+  // 그래서 후면이 끝내 준비되지 않으면 촬영이 계속 실패할 수 있고, 이 경우에는 자동 복구가 없다. 뷰를 새로 띄워 막으면(key) 에뮬레이터에서 미리보기가 검게 멈춰서 쓰지 않았다.
+  // 실기기에서 이 경로가 확인되면 별도로 보완한다.
   const watchReady = useCallback(
     function watch(delay: number) {
       if (readyTimer.current) clearTimeout(readyTimer.current);
