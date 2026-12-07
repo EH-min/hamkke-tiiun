@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
@@ -8,6 +8,7 @@ import { KeyboardAvoid } from '@/components/KeyboardAvoid';
 import { TextField } from '@/components/TextField';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
+import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useUser } from '@/hooks/useUser';
 import { toCallName } from '@/services/callName';
 import { AGE_MAX, AGE_MIN, parseAge, updateChild } from '@/services/user';
@@ -29,6 +30,9 @@ function Form({ uid, initialName, initialAge, onDone, onBack }: { uid: string; i
   const [ageText, setAgeText] = useState(initialAge);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 키보드가 올라오면 제목을 줄여 이름·나이 칸이 함께 보이게 한다(높은 키보드에서 나이 칸이 잘렸다).
+  const typing = useKeyboardVisible();
+  const ageInput = useRef<ComponentRef<typeof TextInput>>(null);
   // 저장 중에 사용자가 이미 뒤로 갔다면 응답이 와도 한 번 더 뒤로 가지 않는다
   const mounted = useRef(true);
   useEffect(() => {
@@ -65,6 +69,7 @@ function Form({ uid, initialName, initialAge, onDone, onBack }: { uid: string; i
   return (
     <Frame
       onBack={onBack}
+      compact={typing}
       footer={
         <>
           {!!error && <Text style={styles.error}>{error}</Text>}
@@ -72,11 +77,12 @@ function Form({ uid, initialName, initialAge, onDone, onBack }: { uid: string; i
         </>
       }
     >
-      <Text style={styles.title}>아이를 어떻게 부를까요?</Text>
-      <TextField label="부르는 이름" placeholder="예: 하윤" helper="실명 대신 애칭도 괜찮아요" value={name} onChangeText={setName} disabled={saving} autoCorrect={false} returnKeyType="done" />
+      <Text style={[styles.title, typing && styles.titleTyping]}>아이를 어떻게 부를까요?</Text>
+      <TextField label="부르는 이름" placeholder="예: 하윤" helper="실명 대신 애칭도 괜찮아요" value={name} onChangeText={setName} disabled={saving} autoCorrect={false} returnKeyType="next" onSubmitEditing={() => ageInput.current?.focus()} />
       <View style={styles.ageRow}>
         <View style={{ width: 160 }}>
           <TextField
+            inputRef={ageInput}
             label="나이"
             placeholder="예: 6"
             value={ageText}
@@ -101,12 +107,12 @@ function Form({ uid, initialName, initialAge, onDone, onBack }: { uid: string; i
   );
 }
 
-function Frame({ children, footer, onBack }: { children: React.ReactNode; footer?: React.ReactNode; onBack: () => void }) {
+function Frame({ children, footer, onBack, compact }: { children: React.ReactNode; footer?: React.ReactNode; onBack: () => void; compact?: boolean }) {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <KeyboardAvoid>
         <AppBar title="아이 프로필" variant="detail" onBack={onBack} />
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[styles.body, compact && styles.bodyTyping]} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
         {footer && <View style={styles.footer}>{footer}</View>}
@@ -118,7 +124,9 @@ function Frame({ children, footer, onBack }: { children: React.ReactNode; footer
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.raised },
   body: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 16, gap: 24 },
+  bodyTyping: { paddingTop: 8, gap: 14 },
   title: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 36, color: colors.text },
+  titleTyping: { fontSize: 22, lineHeight: 29 },
   sub: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
   ageRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   ageUnit: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, color: colors.text, marginTop: 41 },

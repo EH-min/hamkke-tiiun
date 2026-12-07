@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentRef, type Ref } from 'react';
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { colors, fonts, type } from '@/config/theme';
 
@@ -10,9 +10,11 @@ type Props = Omit<TextInputProps, 'style' | 'editable'> & {
   helper?: string;
   error?: string;
   disabled?: boolean;
+  /** 입력칸 ref. 이름 칸에서 완료를 누르면 나이 칸으로 넘기는 것처럼 다음 칸으로 포커스를 옮길 때 쓴다. */
+  inputRef?: Ref<ComponentRef<typeof TextInput>>;
 };
 
-export function TextField({ label, required, helper, error, disabled, multiline, onFocus, onBlur, ...rest }: Props) {
+export function TextField({ label, required, helper, error, disabled, multiline, onFocus, onBlur, inputRef, ...rest }: Props) {
   const [focused, setFocused] = useState(false);
 
   return (
@@ -23,6 +25,7 @@ export function TextField({ label, required, helper, error, disabled, multiline,
       </View>
       <TextInput
         {...rest}
+        ref={inputRef}
         multiline={multiline}
         editable={!disabled}
         accessibilityLabel={label}
