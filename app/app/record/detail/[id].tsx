@@ -22,6 +22,7 @@ import type { Activity, RoadmapStep } from '@/types/enums';
 import type { RecordDoc } from '@/types/record';
 
 // S9 기록 상세 (02-ux.md): 저장된 기록을 읽고, ⋮에서 수정(같은 화면이 편집 모드로 바뀜)이나 삭제를 한다.
+// 수확 없이 끝낸 재배의 기록은 읽기 전용이다(Figma "S9 지난 재배 일기"에 ⋮가 없다): ⋮를 그리지 않는다.
 // TODO(docs): ⋮ 메뉴(수정·삭제)와 활동 태그 문구는 시안에 "#관찰"만 있어 나머지는 임시로 둔다.
 const ACTIVITY: Record<Activity, string> = { plant: '심기', water_nutrient: '물·영양', thinning: '솎기', observe: '관찰', harvest_taste: '수확·맛보기', other: '기록' };
 
@@ -31,7 +32,7 @@ export default function RecordDetail() {
   const { user } = useAuth();
   const { user: profile } = useUser(user?.uid);
   const { loading, record } = useRecord(user?.uid, id);
-  const { cultivation } = useCultivation(user?.uid, record?.cultivation_id);
+  const { loading: cultivationLoading, cultivation } = useCultivation(user?.uid, record?.cultivation_id);
   const album = useAlbum(user?.uid, record?.cultivation_id);
   const [editing, setEditing] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -46,6 +47,8 @@ export default function RecordDetail() {
   useEffect(() => {
     if (unfinished) router.replace({ pathname: '/record/[id]', params: { id } });
   }, [unfinished, id, router]);
+  // 재배 상태를 읽어서 진행 중이거나 수확한 재배일 때만 수정·삭제를 연다. 읽는 중이거나 읽지 못했거나 수확 없이 끝낸 재배면 연다고 단정하지 않는다(읽기 전용).
+  const canChange = !cultivationLoading && !!cultivation && cultivation.status !== 'ended';
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   if (loading) return <Frame onBack={leave} body={<ActivityIndicator color={colors.text} style={{ marginTop: 40 }} />} />;
@@ -72,7 +75,8 @@ export default function RecordDetail() {
     );
   }
 
-  if (editing) {
+  // 열어 둔 사이 다른 기기에서 재배가 종료되면 편집 화면·메뉴·삭제 확인을 닫고 읽기 전용으로 돌아간다
+  if (editing && canChange) {
     return (
       <Editor
         rid={id}
@@ -86,9 +90,9 @@ export default function RecordDetail() {
 
   return (
     <>
-      <Viewer record={record} who={who} stepName={record.step ? stepTitle(cultivation ?? { schedule: [] }, record.step) : undefined} onBack={leave} onMore={() => setMenu(true)} />
+      <Viewer record={record} who={who} stepName={record.step ? stepTitle(cultivation ?? { schedule: [] }, record.step) : undefined} onBack={leave} onMore={canChange ? () => setMenu(true) : undefined} />
 
-      <BottomSheet visible={menu} onClose={() => setMenu(false)}>
+      <BottomSheet visible={menu && canChange} onClose={() => setMenu(false)}>
         <Pressable
           onPress={() => {
             setMenu(false);
@@ -111,7 +115,7 @@ export default function RecordDetail() {
         </Pressable>
       </BottomSheet>
 
-      <BottomSheet visible={confirm} onClose={() => !del.busy && setConfirm(false)} bottom={24}>
+      <BottomSheet visible={confirm && canChange} onClose={() => !del.busy && setConfirm(false)} bottom={24}>
         <SheetTitle title="기록을 삭제할까요?" onClose={del.busy ? undefined : () => setConfirm(false)} />
         <Text style={styles.sheetSub}>이 일기의 글과 사진이 함께 지워져요.</Text>
         {!!del.error && <Text style={styles.error}>{del.error}</Text>}
@@ -161,7 +165,7 @@ function Heading({ date, who }: { date: string; who: string }) {
 }
 
 // 읽기 모드
-function Viewer({ record, who, stepName, onBack, onMore }: { record: RecordDoc; who: string; stepName?: string; onBack: () => void; onMore: () => void }) {
+function Viewer({ record, who, stepName, onBack, onMore }: { record: RecordDoc; who: string; stepName?: string; onBack: () => void; onMore?: () => void }) {
   const usable = record.photos.filter((p) => p.usable !== false);
   const [picked, setPicked] = useState<number | null>(null);
   const shown = picked ?? record.cover_index ?? 0;

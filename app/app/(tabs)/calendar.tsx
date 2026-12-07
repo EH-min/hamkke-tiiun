@@ -15,7 +15,7 @@ import { hasPendingCleanup } from '@/hooks/useOpenRecord';
 import { usePhotoUrls } from '@/hooks/usePhotoUrls';
 import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
-import { circledStep, finishedAt, STEP_ORDER, stepTitle } from '@/services/cultivation';
+import { circledStep, STEP_ORDER, stepTitle } from '@/services/cultivation';
 import { formatDateDay, parseDate, toDateString } from '@/services/kst';
 import { thumbPath } from '@/services/records';
 
@@ -39,7 +39,8 @@ export default function CalendarScreen() {
   const today = useToday();
 
   const from = cultivation?.planted_at ?? today;
-  const to = activeId ? today : (cultivation ? finishedAt(cultivation) : today);
+  // 수확일·종료일이 모두 없는 옛 재배는 마지막 날을 알 수 없어서 오늘까지 열어 둔다
+  const to = activeId ? today : (cultivation?.harvested_at ?? cultivation?.ended_at ?? today);
   const [selected, setSelected] = useState(dateParam ?? today);
   const [view, setView] = useState(() => {
     const { year, month } = parseDate(dateParam ?? today);
@@ -62,7 +63,9 @@ export default function CalendarScreen() {
   const shownIndex = Math.min(toYM.year * 12 + toYM.month - 1, Math.max(fromYM.year * 12 + fromYM.month - 1, view.year * 12 + view.month - 1));
   const shown = { year: Math.floor(shownIndex / 12), month: (shownIndex % 12) + 1 };
   const result = useMonthRecords(user?.uid, cid, shown.year, shown.month);
-  const records = Array.isArray(result) ? result : [];
+  // 종료한 재배는 서버가 저장하지 않은 기록(초안·분석 실패·재촬영)을 곧 지우고 저장도 막는다. 정리 전에도 저장한 기록만 보여 준다.
+  // 삭제를 마치지 못한 기록(delete_pending)은 종료 전에 실패한 삭제를 다시 시도할 수 있게 남긴다.
+  const records = (Array.isArray(result) ? result : []).filter((r) => cultivation?.status !== 'ended' || (r.data.status === 'saved' || !!r.data.delete_pending));
   const byDate = new Map<string, MonthRecord[]>();
   for (const r of records) byDate.set(r.data.record_date, [...(byDate.get(r.data.record_date) ?? []), r]);
   const dayRecords = byDate.get(sel) ?? [];
