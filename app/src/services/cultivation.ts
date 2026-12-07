@@ -42,4 +42,3 @@ const HEADLINE: Partial<Record<RoadmapStep, string>> = {
   leaf: '오늘은 잎을 세어 봐요',
 };
 export const stepHeadline = (step: RoadmapStep, title: string) => HEADLINE[step] ?? `오늘은 ${title}`;
-

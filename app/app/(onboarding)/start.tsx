@@ -58,22 +58,23 @@ export default function StartScreen() {
   const { user } = useAuth();
   const [deleting, setDeleting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const locked = saving; // 요청을 보낸 뒤에는 화면의 선택과 서버에 저장되는 값이 달라지지 않게 잠근다
   const [error, setError] = useState<{ message: string; needsLogin: boolean } | null>(null);
   // 재배는 만들어졌는데(201) 사용자 문서 구독이 아직 갱신되지 않은 상태
   const [created, setCreated] = useState(false);
   const [waitingSync, setWaitingSync] = useState(false);
   const [checking, setChecking] = useState(false);
+  // 요청을 보낸 뒤부터 홈으로 넘어갈 때까지는 화면의 선택(키트·날짜·뒤로 가기)과 서버에 저장되는 값이 달라지지 않게 잠근다. 저장이 실패하면 풀린다.
+  const locked = saving || created;
 
   // 날짜 화면에서는 기기 뒤로 가기가 이 화면을 나가지 않고 한 단계 앞으로(직접 입력 → 달력 → 키트 선택) 돌아간다.
   useEffect(() => {
     if (mode === 'kit') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setMode(mode === 'manual' ? 'calendar' : 'kit');
-      return true;
+      if (!locked) setMode(mode === 'manual' ? 'calendar' : 'kit');
+      return true; // 잠긴 동안에도 이 화면을 나가지 않는다
     });
     return () => sub.remove();
-  }, [mode]);
+  }, [mode, locked]);
 
   // 201 이후 화면은 users 문서 구독이 active_cultivation_id를 보고 넘긴다. 늦어지면 안내와 [다시 확인]을 보여 준다.
   useEffect(() => {
@@ -128,7 +129,15 @@ export default function StartScreen() {
               <Text style={styles.pickedName}>{kit.plant_name}</Text>
             </View>
           )}
-          <MonthCalendar selected={plantedAt} maxDate={today} onSelect={setPlantedAt} />
+          <View pointerEvents={locked ? 'none' : 'auto'} importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'} style={locked && { opacity: 0.6 }}>
+            <MonthCalendar
+              selected={plantedAt}
+              maxDate={today}
+              onSelect={(d) => {
+                if (!locked) setPlantedAt(d); // 접근성 입력(TalkBack)으로 들어오는 선택도 잠금 중에는 무시한다
+              }}
+            />
+          </View>
           <View style={styles.dateFoot}>
             <Text style={styles.todayText}>{`오늘 · ${formatMonthDay(today)}`}</Text>
             <Pressable
@@ -252,7 +261,7 @@ export default function StartScreen() {
         {/* 첫 재배를 시작하기 전에는 마이 탭에 들어갈 수 없어서, 여기서도 계정과 데이터를 삭제할 수 있게 한다.
             TODO(docs): 이 링크는 시안에 없다. 위치와 문구는 기획 확인이 필요하다. */}
         {!router.canGoBack() && (
-          <Pressable onPress={() => setDeleting(true)} accessibilityRole="button" style={styles.textButton}>
+          <Pressable onPress={() => setDeleting(true)} disabled={locked} accessibilityRole="button" accessibilityState={{ disabled: locked }} style={styles.textButton}>
             <Text style={styles.deleteLabel}>계정과 데이터 삭제</Text>
           </Pressable>
         )}
