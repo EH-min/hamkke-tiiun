@@ -1,4 +1,5 @@
 import { doc, getDocFromServer } from 'firebase/firestore';
+import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
@@ -61,6 +62,12 @@ export function DeleteRecordSheet({
 }) {
   const { user } = useAuth();
   const del = useRun();
+  // 시트를 여는 순간의 내용을 붙잡아 둔다. 열려 있는 동안 화면의 기록이 바뀌어도(다른 기기에서 사진을 다시 올려 분석 회차가 바뀌는 등)
+  // 사용자가 본 문구와 비교 기준은 그대로여야, 본 것과 다른 기록을 지우지 않는다. 시트를 닫으면 비우고 다시 열 때 새로 잡는다.
+  const [frozen, setFrozen] = useState<DeleteTarget | null>(null);
+  if (visible && !frozen) setFrozen(target);
+  if (!visible && frozen) setFrozen(null);
+  const shown = frozen ?? target;
   // 사용자가 본 안내(예: "올린 사진이 지워져요")와 다른 기록을 지우지 않도록, 지우기 직전에 서버의 최신 기록을 확인한다.
   // 다음 중 하나라도 다르면 지우지 않고 다시 확인하게 한다: 상태가 안내에 맞지 않음(다른 기기에서 저장), 분석 회차가 바뀜(다른 기기에서 사진을 다시 올림),
   // 사진만 지운다고 안내했는데 일기 글이 생김. 사라진 기록은 이미 지워진 것이라 요청 없이 끝내고, 삭제를 마치지 못한 기록(delete_pending)은 그대로 다시 지운다.
@@ -72,14 +79,14 @@ export function DeleteRecordSheet({
       if (!fresh) return;
       if (!fresh.delete_pending) {
         const freshDiary = !!(fresh.draft_text || fresh.final_text);
-        if (!target.statuses.includes(fresh.status) || fresh.analysis_run !== target.run || (!target.diary && freshDiary)) throw new ApiError('RECORD_CHANGED', 409, 'record changed');
+        if (!shown.statuses.includes(fresh.status) || fresh.analysis_run !== shown.run || (!shown.diary && freshDiary)) throw new ApiError('RECORD_CHANGED', 409, 'record changed');
       }
       await deleteRecord(rid);
     }, onDeleted);
   return (
     <BottomSheet visible={visible} onClose={() => !del.busy && onClose()} bottom={24}>
       <SheetTitle title="기록을 삭제할까요?" onClose={del.busy ? undefined : onClose} />
-      <Text style={styles.sub}>{target.message}</Text>
+      <Text style={styles.sub}>{shown.message}</Text>
       {!!del.error && <Text style={styles.error}>{del.error}</Text>}
       <Button label="기록 삭제" variant="danger" loading={del.busy} loadingLabel="삭제하는 중…" onPress={confirm} />
       <Button label="취소" variant="secondary" disabled={del.busy} onPress={onClose} />
