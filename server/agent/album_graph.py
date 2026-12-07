@@ -210,7 +210,10 @@ ALBUM_EVENT_MENTIONS = {
     "water_nutrient": re.compile(r"영양제|물을\s*(?:주|챙|보충)"),
     "thinning": re.compile(r"솎아"),
     "observe": re.compile(r"관찰했|관찰한"),
-    "harvest_taste": re.compile(r"수확|거둬|거두"),
+    "harvest_taste": re.compile(
+        r"수확(?:을|를)?\s*(?:했|하였|하고|하며|하던|하는|마쳤|마치고|끝냈|진행했|진행하고|한\s*(?:기록|날|뒤|후))"
+        r"|거두(?:었|어|고|며|는)|거뒀|거둬(?:들였|서|요|봤)?"
+    ),
     "drawing": re.compile(r"그림.{0,15}(?:그렸|그린|그려)"),
     "drawing_comparison": re.compile(r"그림.{0,20}비교"),
     "photo_comparison": re.compile(r"사진.{0,20}비교"),
@@ -225,8 +228,11 @@ ALBUM_EVENT_MENTIONS = {
 }
 KOREAN_ALBUM_DATE = r"(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일"
 EXPLICIT_ALBUM_DATE = re.compile(rf"(?<!\d)(?:\d{{4}}-\d{{2}}-\d{{2}}|{KOREAN_ALBUM_DATE})(?!\d)")
+HARVESTED_INGREDIENT_CLAIM = re.compile(
+    r"(?:수확한|거둔)\s*(?:재료|상추|채소|잎|작물)(?:으?로|[을를]\s*(?:넣|사용|활용))"
+    r"|(?:수확물|결실).{0,12}(?:식탁|맛보)"
+)
 CLOSING_ACTIVITY_CLAIM = re.compile(
-    r"수확(?:했|하였|한\s*날|을\s*(?:했|마쳤))|거둬들였|거두었|거뒀|"
     r"(?:물|영양제)(?:을|를)?.{0,16}(?:주었|줬|보충했|챙겼)|"
     r"(?:샌드위치|샐러드|요리).{0,20}(?:만들|했|먹었)|맛봤|맛보았|먹었"
 )
@@ -246,8 +252,9 @@ def _event_dates(observations: list[dict[str, Any]]) -> dict[str, set[str]]:
         ]:
             if code in ALBUM_EVENT_MENTIONS:
                 by_code.setdefault(code, set()).add(entry["record_date"])
-    if "harvest_cooking" in by_code:
-        by_code.setdefault("harvest_taste", set()).update(by_code["harvest_cooking"])
+    observation_dates = set().union(*(by_code.get(change, set()) for change in get_args(ChangeKind)))
+    if observation_dates:
+        by_code.setdefault("observe", set()).update(observation_dates)
     return by_code
 
 
@@ -299,18 +306,17 @@ def _validate_caption_dates(
     closing_mentions_activity = any(
         pattern.search(closing)
         for code, pattern in ALBUM_EVENT_MENTIONS.items()
-        if code not in {"harvest_taste", "water_nutrient", *COOKING_CODES}
+        if code not in {"water_nutrient", *COOKING_CODES}
     )
-    if EXPLICIT_ALBUM_DATE.search(closing) or CLOSING_ACTIVITY_CLAIM.search(closing) or closing_mentions_activity:
+    if (
+        EXPLICIT_ALBUM_DATE.search(closing)
+        or CLOSING_ACTIVITY_CLAIM.search(closing)
+        or HARVESTED_INGREDIENT_CLAIM.search(closing)
+        or closing_mentions_activity
+    ):
         raise ValueError("Keep the album closing reflective, without stating activities or dates.")
 
     caption = " ".join([text for text, _, _ in sentences] + [closing])
-    if (
-        COOKING_CODES.intersection(chapter_dates)
-        and "harvest_cooking" not in chapter_dates
-        and re.search(r"(?:수확한|거둔)\s*(?:재료|상추|채소|잎|작물)|(?:수확물|결실).{0,12}(?:식탁|맛보)", caption)
-    ):
-        raise ValueError("Album caption inferred a harvested ingredient.")
     if (
         ("harvest_taste" in chapter_dates or COOKING_CODES.intersection(chapter_dates))
         and re.search(r"맛봤|맛보았|맛보고|먹었|먹어\s*보", caption)
@@ -320,6 +326,8 @@ def _validate_caption_dates(
     previous_dates: set[str] | None = None
     for text, cited, cited_days in sentences:
         for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
+            if HARVESTED_INGREDIENT_CLAIM.search(sentence) and "harvest_cooking" not in cited:
+                raise ValueError("Album sentence cited no evidence for a harvested ingredient.")
             mentioned = {
                 code: dates & chapter_dates.get(code, dates)
                 for code, dates in cited.items()
@@ -358,10 +366,6 @@ def _render_album_view(
             if "record_date" in evidence[evidence_id]
         ]
         cited = _event_dates(observations)
-        if "observe" not in cited:
-            observation_dates = set().union(*(cited.get(change, set()) for change in get_args(ChangeKind)))
-            if observation_dates:
-                cited["observe"] = observation_dates
         for code, pattern in ALBUM_EVENT_MENTIONS.items():
             if pattern.search(sentence.text) and code not in cited:
                 raise ValueError("Album sentence mentioned an activity absent from its cited evidence.")
@@ -452,6 +456,8 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
         "예를 들어 수확 기록과 샌드위치 만들기가 같이 있으면 ‘수확을 남긴 장에 아이와 샌드위치를 만든 이야기도 있어요’처럼 써요. "
         "그 경우에는 ‘수확한 재료로’, ‘키운 작물이 식탁에’, ‘수확의 결실을 맛보았다’처럼 연결하지 마세요. "
         "샌드위치나 샐러드 만들기 코드만으로 재료나 먹었다는 사실을 쓰지 마세요. "
+        "수확한 재료를 썼다는 문장은 그 문장에서 harvest_cooking을 인용해야 해요. "
+        "harvest_cooking의 날짜는 요리한 날이에요. 수확을 했다고 쓰려면 별도의 harvest_taste 기록을 인용하세요. "
         "recorded_event_dates는 활동이나 변화가 기록된 날짜예요. 날짜가 겹치지 않는 활동을 같은 날이나 같은 순간에 한 것처럼 엮지 마세요. "
         "날짜를 매번 쓸 필요는 없어요. 다른 날의 활동은 각각의 기억으로 표현하거나, 한 활동에만 집중해도 좋아요. "
         "‘그날’, ‘같은 날’, ‘~하는 동안’은 실제로 같은 날짜가 확인될 때만 써요. "
