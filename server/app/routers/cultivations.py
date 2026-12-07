@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from datetime import datetime, time, timedelta, timezone
 from math import ceil
 from typing import Annotated, Any
@@ -224,6 +225,11 @@ def end_cultivation(
             raise HTTPException(
                 status_code=409,
                 detail={"code": "INVALID_STATE", "message": "현재 상태에서는 재배를 종료할 수 없어요."},
+            )
+        if os.getenv("CULTIVATION_END_ENABLED", "").lower() != "true":
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "CULTIVATION_END_UNAVAILABLE", "message": "지금은 재배를 종료할 수 없어요."},
             )
         profile = user_ref.get(transaction=transaction).to_dict() or {}
         transaction.update(cultivation_ref, {

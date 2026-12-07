@@ -1061,12 +1061,14 @@ def cleanup_ended_cultivation(uid: str, cid: str) -> None:
     if cultivation.get("status") != "ended" or not cultivation.get("end_cleanup_pending"):
         return
     records = user_ref.collection("records").where("cultivation_id", "==", cid)
+    unsaved_ids = [
+        record.id for record in records.select(["status"]).stream()
+        if (record.to_dict() or {}).get("status") != "saved"
+    ]
     failed = False
-    for record in records.select(["status"]).stream():
-        if (record.to_dict() or {}).get("status") == "saved":
-            continue
+    for rid in unsaved_ids:
         try:
-            _delete_record(uid, record.id, ended_cultivation_id=cid)
+            _delete_record(uid, rid, ended_cultivation_id=cid)
         except HTTPException as exc:
             if exc.status_code != 404:
                 failed = True

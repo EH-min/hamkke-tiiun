@@ -90,6 +90,12 @@ TZ=Asia/Seoul
 
 계정 삭제는 `TASKS_QUEUE`에 named task로 등록되며, Cloud Tasks는 요청 시각에서 8일 뒤 `POST /tasks/delete-account`를 호출한다. 이 대기 시간은 이미 승인된 Cloud Storage resumable upload가 최대 1주일 동안 완료될 수 있기 때문이다. 첫 정리 뒤 Firebase Auth ID 토큰 만료를 위해 2시간 더 tombstone을 유지한 뒤 두 번째 정리에서 제거한다. Storage Rules의 연동 권한 누락이 전 사용자 업로드·읽기를 막지 않도록 규칙 배포는 `bash firebase/deploy_rules.sh <GCP_PROJECT_ID>`를 사용한다. 이 스크립트는 Firebase Rules 서비스 계정과 Storage 서비스 계정에 필요한 Firestore Rules 권한을 부여한 다음 규칙을 배포한다. Cloud Tasks 재시도 한도 후 복구할 수 있도록 Cloud Scheduler의 일일 작업도 필수이며, Cloud Run 배포 후 `bash server/deploy_cleanup_scheduler.sh`로 생성·갱신한다. 서비스 계정 ②에 Cloud Run Invoker 역할이 있어야 한다.
 
+## 재배 종료 배포
+
+종료 기능은 기본적으로 꺼져 있다. API와 기록 분석 워커 트래픽을 모두 `ended` 상태의 쓰기를 차단하는 호환 리비전으로 바꾼 뒤, `bash server/deploy_cleanup_scheduler.sh`로 계정 삭제(03:00 KST, 120초)와 재배 종료 정리(03:10 KST, 300초)의 독립된 두 작업을 설정한다. 종료 정리 작업이 호환 리비전으로 연결됐는지 확인한 후 `CULTIVATION_END_ENABLED=true`로 새 종료를 활성화한다.
+
+롤백이 필요하면 먼저 새 종료를 비활성화한다. 이미 종료된 재배와 정리 대기 건이 있으므로 기록 API·분석 워커에는 `ended` 쓰기 차단이 있는 리비전만 사용하고, 종료 정리 작업도 호환 리비전에 유지한다.
+
 ## 서버 폴더
 
 ```

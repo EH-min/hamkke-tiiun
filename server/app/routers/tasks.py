@@ -132,21 +132,28 @@ async def cleanup_task(
     _request: EmptyRequest,
     _caller: Annotated[None, Depends(require_task_caller)],
 ) -> Response:
-    account_result, cultivation_result = await asyncio.gather(
-        asyncio.to_thread(finalize_due_account_deletions),
-        asyncio.to_thread(cleanup_pending_ended_cultivations),
-        return_exceptions=True,
-    )
-    if isinstance(account_result, Exception):
+    try:
+        await asyncio.to_thread(finalize_due_account_deletions)
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"code": "ACCOUNT_CLEANUP_RETRYABLE", "message": "Account cleanup will be retried."},
-        )
-    if isinstance(cultivation_result, Exception):
+        ) from None
+    return Response(status_code=status.HTTP_200_OK)
+
+
+@router.post("/cleanup-ended-cultivations", status_code=status.HTTP_200_OK)
+async def cleanup_ended_cultivations_task(
+    _request: EmptyRequest,
+    _caller: Annotated[None, Depends(require_task_caller)],
+) -> Response:
+    try:
+        await asyncio.to_thread(cleanup_pending_ended_cultivations)
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"code": "CULTIVATION_CLEANUP_RETRYABLE", "message": "Cultivation cleanup will be retried."},
-        )
+        ) from None
     return Response(status_code=status.HTTP_200_OK)
 
 
