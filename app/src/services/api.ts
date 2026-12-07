@@ -83,6 +83,9 @@ export const redraftRecord = (rid: string, expected_run: number): Promise<unknow
 /** S10 [수확하고 앨범 만들기] / [다시 만들기]. 서버가 재배를 끝내고 앨범 만들기를 등록한다 (04-api.md). 앨범이 이미 만들어지는 중이면 아무것도 하지 않는다. */
 export const completeCultivation = (cid: string): Promise<unknown> => request('POST', `/cultivations/${cid}/complete`, {});
 
+/** S4 [재배 끝내기]. 수확 없이 재배를 마친다(202, 본문 없음). 저장한 기록과 사진은 남고, 저장하지 않은 기록은 서버가 정리한다. 서버가 기능을 켜기 전에는 503 CULTIVATION_END_UNAVAILABLE (04-api.md). */
+export const endCultivation = (cid: string): Promise<unknown> => request('POST', `/cultivations/${cid}/end`, {});
+
 /** 사용자가 삭제를 확인한 시점의 기록 내용. 서버가 삭제를 선점하는 트랜잭션에서 현재 기록과 비교해 다르면 409 RECORD_CHANGED로 거절한다 (04-api.md). */
 export type DeletePrecondition = { statuses: readonly RecordStatus[]; run: number; /** 확인한 기록의 record_instance_id. 값이 없던 옛 기록은 빈 문자열. */ instance: string; diary: boolean };
 

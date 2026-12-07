@@ -5,12 +5,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
 import { DeleteAccountSheet } from '@/components/DeleteAccountSheet';
+import { EndedCultivationCard } from '@/components/EndedCultivationCard';
 import { Chevron } from '@/components/Icon';
 import { BottomSheet, SheetTitle } from '@/components/RecordParts';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useAlbumState, usePastCultivations } from '@/hooks/useCultivation';
 import { usePhotoUrls } from '@/hooks/usePhotoUrls';
+import { useSavedRecordsState } from '@/hooks/useSavedRecords';
 import { useUser } from '@/hooks/useUser';
 import { signOut } from '@/services/auth';
 import { getFirebaseAuth } from '@/services/firebase';
@@ -195,7 +197,7 @@ export default function MyScreen() {
         <View style={styles.divider} />
 
         <Text style={styles.sub17}>지난 재배</Text>
-        {past.length === 0 ? <Text style={styles.empty}>지난 재배가 아직 없어요.</Text> : past.map((p) => <PastCard key={p.id} uid={user?.uid} id={p.id} cultivation={p.data} />)}
+        {past.length === 0 ? <Text style={styles.empty}>지난 재배가 아직 없어요.</Text> : past.map((p) => (p.data.status === 'ended' ? <EndedPastCard key={p.id} uid={user?.uid} id={p.id} cultivation={p.data} /> : <PastCard key={p.id} uid={user?.uid} id={p.id} cultivation={p.data} />))}
 
         <Text style={[styles.section, { marginTop: 8 }]}>기록과 알림</Text>
         <Row label="일기 말투" value={TONE[tone]} onPress={() => setSheet('tone')} />
@@ -266,6 +268,13 @@ function ToneOption({ selected, title, example, onPress }: { selected: boolean; 
       </View>
     </Pressable>
   );
+}
+
+// 수확 없이 끝낸 지난 재배 카드 (Figma "S12 마이 · 수확 없이 끝낸 지난 재배"): 앨범이 없어서 저장한 기록 목록(S8)으로 간다.
+function EndedPastCard({ uid, id, cultivation }: { uid?: string; id: string; cultivation: CultivationDoc }) {
+  const router = useRouter();
+  const { records } = useSavedRecordsState(uid, id);
+  return <EndedCultivationCard cultivation={cultivation} count={records?.length} onPress={() => router.push({ pathname: '/past/[cid]', params: { cid: id } })} />;
 }
 
 // 지난 재배 카드: 완성된 앨범은 그림책으로, 만드는 중·실패는 S10에서 이어 간다

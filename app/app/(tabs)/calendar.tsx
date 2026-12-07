@@ -15,7 +15,7 @@ import { hasPendingCleanup } from '@/hooks/useOpenRecord';
 import { usePhotoUrls } from '@/hooks/usePhotoUrls';
 import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
-import { circledStep, STEP_ORDER, stepTitle } from '@/services/cultivation';
+import { circledStep, finishedAt, STEP_ORDER, stepTitle } from '@/services/cultivation';
 import { formatDateDay, parseDate, toDateString } from '@/services/kst';
 import { thumbPath } from '@/services/records';
 
@@ -39,7 +39,7 @@ export default function CalendarScreen() {
   const today = useToday();
 
   const from = cultivation?.planted_at ?? today;
-  const to = activeId ? today : (cultivation?.harvested_at ?? today);
+  const to = activeId ? today : (cultivation ? finishedAt(cultivation) : today);
   const [selected, setSelected] = useState(dateParam ?? today);
   const [view, setView] = useState(() => {
     const { year, month } = parseDate(dateParam ?? today);
