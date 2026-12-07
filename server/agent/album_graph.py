@@ -55,7 +55,7 @@ DIARY_ACTIVITY_PATTERNS = {
     "harvest_cooking": re.compile(r"수확한.{0,35}요리(?:를)?\s*(?:했|해\s*(?:봤|보았))"),
 }
 UNCONFIRMED_DIARY_ACTIVITY = re.compile(
-    r"않|못|안\s+|싶|계획|예정|보자|볼까|하려|그리려|만들려|아쉽|만약|라면|으면|것\s*같|생각|[?？]"
+    r"않|못|안\s+|싶|계획|예정|보자|볼까|하려|그리려|만들려|아쉽|만약|라면|으면|것\s*같|생각|(?:건|것은|뜻은|말은)\s*아니|[?？]"
 )
 
 
@@ -229,7 +229,7 @@ ALBUM_EVENT_MENTIONS = {
 KOREAN_ALBUM_DATE = r"(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일"
 EXPLICIT_ALBUM_DATE = re.compile(rf"(?<!\d)(?:\d{{4}}-\d{{2}}-\d{{2}}|{KOREAN_ALBUM_DATE})(?!\d)")
 HARVESTED_INGREDIENT_CLAIM = re.compile(
-    r"(?:수확한|거둔)\s*(?:재료|상추|채소|잎|작물)(?:으?로|[을를]\s*(?:넣|사용|활용))"
+    r"(?:수확한|거둔)\s*(?:재료|상추|채소|잎|작물)\s*(?:으?로|[을를]\s*(?:넣|사용|활용)|[이가]\s*들어(?:간|갔|가|있))"
     r"|(?:수확물|결실).{0,12}(?:식탁|맛보)"
 )
 CLOSING_ACTIVITY_CLAIM = re.compile(
@@ -239,6 +239,7 @@ CLOSING_ACTIVITY_CLAIM = re.compile(
 SAME_OCCASION = re.compile(
     r"같은\s*날|그\s*날|이날|동시에|직후|(?:수확한|관찰한|그린|심은|본|마친|그리고\s*난)\s*날|하면서|하는\s*동안"
 )
+SAME_DAY_REFERENCE = re.compile(r"그\s*날|이날")
 COOKING_CODES = {"sandwich_making", "salad_making", "harvest_cooking"}
 
 
@@ -285,17 +286,24 @@ def _validate_explicit_dates(
     ):
         raise ValueError("Album caption attributed an activity to an unrecorded date.")
 
-    # When dates introduce their clauses, also check which event follows each date.
-    if len(labels) > 1 and not any(
+    if len(labels) < 2:
+        return
+    dates_follow_events = any(
         ALBUM_EVENT_MENTIONS[code].search(sentence[:labels[0].start()]) for code in event_dates
-    ):
-        for index, label in enumerate(labels):
+    )
+    for index, label in enumerate(labels):
+        if dates_follow_events:
+            start = labels[index - 1].end() if index else 0
+            clause = sentence[start:label.start()]
+        else:
             end = labels[index + 1].start() if index + 1 < len(labels) else len(sentence)
-            for code, days in event_dates.items():
-                if ALBUM_EVENT_MENTIONS[code].search(sentence[label.end():end]) and not any(
-                    _date_matches(label[0], day) for day in days
-                ):
-                    raise ValueError("Album caption swapped dates between activities.")
+            clause = sentence[label.end():end]
+        for code, days in event_dates.items():
+            if ALBUM_EVENT_MENTIONS[code].search(clause) and not any(
+                _date_matches(label[0], day) for day in days
+            ):
+                raise ValueError("Album caption swapped dates between activities.")
+
 
 
 def _validate_caption_dates(
@@ -335,18 +343,18 @@ def _validate_caption_dates(
             }
             labels = list(EXPLICIT_ALBUM_DATE.finditer(sentence))
             _validate_explicit_dates(sentence, labels, mentioned, cited_days)
-            if not mentioned and not labels:
-                continue
             related = set.intersection(*mentioned.values()) if mentioned else cited_days
             if labels:
                 related = {day for day in related if any(_date_matches(label[0], day) for label in labels)}
-            if SAME_OCCASION.search(sentence) and (
-                mentioned and not related
-                or previous_dates is not None and re.search(r"그\s*날|이날", sentence)
-                and related.isdisjoint(previous_dates)
-            ):
+            if SAME_DAY_REFERENCE.search(sentence):
+                related = related & previous_dates if previous_dates else set()
+                if not related:
+                    raise ValueError("Album caption used a same-day reference without a shared cited date.")
+                previous_dates = related
+            elif SAME_OCCASION.search(sentence) and mentioned and not related:
                 raise ValueError("Album caption combined activities recorded on different dates.")
-            previous_dates = related or (set.union(*mentioned.values()) if mentioned else cited_days)
+            else:
+                previous_dates = related or (set.union(*mentioned.values()) if mentioned else cited_days)
 
 
 def _render_album_view(
