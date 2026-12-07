@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from google.cloud import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.auth import require_user
 from app.firestore import get_firestore_client
@@ -27,6 +28,9 @@ router = APIRouter(tags=["records"])
 KST = ZoneInfo("Asia/Seoul")
 STEP_ORDER: tuple[RoadmapStep, ...] = ("plant", "wait", "sprout", "leaf", "harvest")
 CLAIM_LEASE = timedelta(minutes=5)
+END_CLEANUP_RECORD_LIMIT = 25
+END_CLEANUP_CULTIVATION_LIMIT = 5
+UNSAVED_RECORD_STATUSES = ("analyzing", "needs_retake", "draft", "failed")
 
 
 def _error(code: str, message: str, http_status: int) -> HTTPException:
@@ -1060,19 +1064,21 @@ def cleanup_ended_cultivation(uid: str, cid: str) -> None:
     cultivation = cultivation_ref.get().to_dict() or {}
     if cultivation.get("status") != "ended" or not cultivation.get("end_cleanup_pending"):
         return
-    records = user_ref.collection("records").where("cultivation_id", "==", cid)
-    unsaved_ids = [
-        record.id for record in records.select(["status"]).stream()
-        if (record.to_dict() or {}).get("status") != "saved"
-    ]
+    records = (
+        user_ref.collection("records")
+        .where(filter=FieldFilter("cultivation_id", "==", cid))
+        .where(filter=FieldFilter("status", "in", UNSAVED_RECORD_STATUSES))
+        .limit(END_CLEANUP_RECORD_LIMIT + 1)
+    )
+    unsaved_ids = [record.id for record in records.select([]).stream()]
     failed = False
-    for rid in unsaved_ids:
+    for rid in unsaved_ids[:END_CLEANUP_RECORD_LIMIT]:
         try:
             _delete_record(uid, rid, ended_cultivation_id=cid)
         except HTTPException as exc:
             if exc.status_code != 404:
                 failed = True
-    if failed:
+    if failed or len(unsaved_ids) > END_CLEANUP_RECORD_LIMIT:
         raise RuntimeError("Ended cultivation still has records pending cleanup")
 
     @firestore.transactional
@@ -1086,13 +1092,41 @@ def cleanup_ended_cultivation(uid: str, cid: str) -> None:
 
 def cleanup_pending_ended_cultivations() -> None:
     client = get_firestore_client()
+    cursor_ref = client.collection("maintenance").document("ended_cultivation_cleanup")
+    pending = (
+        client.collection_group("cultivations")
+        .where(filter=FieldFilter("end_cleanup_pending", "==", True))
+        .order_by("end_cleanup_pending")
+        .order_by("__name__")
+        .limit(1)
+    )
+
+    @firestore.transactional
+    def take_next(transaction: Any) -> tuple[str, str] | None:
+        cursor = cursor_ref.get(transaction=transaction).to_dict() or {}
+        last_path = cursor.get("last_path")
+        query = pending
+        if last_path:
+            query = query.start_after([True, client.document(last_path)])
+        targets = list(transaction.get(query))
+        if not targets:
+            if last_path:
+                transaction.delete(cursor_ref)
+            return None
+        ref = targets[0].reference
+        transaction.set(cursor_ref, {"last_path": ref.path})
+        return ref.parent.parent.id, ref.id
+
     failed = False
-    for user in client.collection("users").select([]).stream():
-        pending = user.reference.collection("cultivations").where("end_cleanup_pending", "==", True)
-        for cultivation in pending.select([]).stream():
-            try:
-                cleanup_ended_cultivation(user.id, cultivation.id)
-            except Exception:
-                failed = True
+    for _ in range(END_CLEANUP_CULTIVATION_LIMIT):
+        target = take_next(client.transaction())
+        if target is None:
+            break
+        try:
+            cleanup_ended_cultivation(*target)
+        except Exception:
+            failed = True
+    else:
+        failed = True  # Another scheduler attempt can continue from the cursor.
     if failed:
         raise RuntimeError("Some ended cultivations need another cleanup attempt")

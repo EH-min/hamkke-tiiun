@@ -156,7 +156,7 @@ Firebase 인증과 기본 `consent_at`이 필요하다. 앱에서 아래 안내�
 | `POST /tasks/push-receipts` | `{}` | 전용 Cloud Scheduler 서비스 계정, 매시 20분 KST | 발송 15분 이상 지난 Expo 티켓의 영수증을 조회하고, `DeviceNotRegistered`면 발송 당시 토큰이 현재 토큰과 같을 때만 제거. 이번 호출에서 미확인 영수증을 만료 처리하면 기존 `500 PUSH_RECEIPTS_RETRYABLE` 응답으로 알림 |
 | `POST /tasks/delete-account` | `{ uid, deletion_id }` | Cloud Tasks (삭제 요청 8일 뒤 예약) | 동일한 tombstone 세대만 정리. Storage 세션 만료 후 Storage 및 Firestore 데이터 삭제, Firebase Auth 삭제를 재확인하고 마지막에 tombstone 제거. 실패 시 Cloud Tasks 재시도 |
 | `POST /tasks/cleanup` | `{}` | Cloud Scheduler 03:00 KST | 만료된 계정 삭제 tombstone을 재처리한다. |
-| `POST /tasks/cleanup-ended-cultivations` | `{}` | Cloud Scheduler 03:10 KST | 재배 종료 후 미저장 기록·사진 정리를 재시도한다. 실패 시 `500 CULTIVATION_CLEANUP_RETRYABLE`을 반환한다. 활성 재배의 7일 미저장 기록 정리는 아직 구현하지 않았다. |
+| `POST /tasks/cleanup-ended-cultivations` | `{}` | Cloud Scheduler 03:10 KST | 재배 종료 후 미저장 기록·사진 정리를 재시도한다. 실행당 최대 5개 재배, 재배당 최대 25개 기록을 정리한다. 실패하거나 한도에 도달하면 `500 CULTIVATION_CLEANUP_RETRYABLE`을 반환하며, 다음 호출은 저장된 조회 위치에서 이어간다. 활성 재배의 7일 미저장 기록 정리는 아직 구현하지 않았다. |
 
 ## 대기열 (`server/app/services/queue.py`)
 

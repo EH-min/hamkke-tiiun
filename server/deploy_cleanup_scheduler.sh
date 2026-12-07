@@ -8,6 +8,11 @@ SCHEDULER_SERVICE_ACCOUNT="${TASKS_SA_EMAIL:-}"
 JOB_NAME="${ACCOUNT_CLEANUP_JOB_NAME:-account-deletion-cleanup}"
 CULTIVATION_JOB_NAME="${CULTIVATION_CLEANUP_JOB_NAME:-ended-cultivation-cleanup}"
 
+if [[ "$JOB_NAME" == "$CULTIVATION_JOB_NAME" ]]; then
+  echo "Account deletion and cultivation cleanup must use different job names." >&2
+  exit 1
+fi
+
 if [[ -z "$GCP_PROJECT" || "$GCP_PROJECT" == "(unset)" ]]; then
   echo "Set GCP_PROJECT or select a gcloud project first." >&2
   exit 1
@@ -50,4 +55,5 @@ upsert_job() {
 
 upsert_job "$JOB_NAME" --schedule "0 3 * * *" --uri "$WORKER_URL/tasks/cleanup" --attempt-deadline 120s
 upsert_job "$CULTIVATION_JOB_NAME" --schedule "10 3 * * *" \
-  --uri "$WORKER_URL/tasks/cleanup-ended-cultivations" --attempt-deadline 300s
+  --uri "$WORKER_URL/tasks/cleanup-ended-cultivations" --attempt-deadline 300s \
+  --max-retry-attempts 5

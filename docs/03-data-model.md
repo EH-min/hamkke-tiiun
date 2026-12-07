@@ -217,6 +217,8 @@ interface AccountDeletionDoc {
 
 수확 없이 종료하면 재배는 `active → ended`로 전이한다. 최초 `ended_at`을 유지하고, 해당 재배가 여전히 활성 포인터일 때만 같은 트랜잭션에서 포인터를 지운다. `done`과 `ended` 사이의 전이는 없다. `ended`는 지난 재배이며 저장된 기록을 유지하고 앨범을 만들지 않는다. 미저장 기록은 저장·재분석을 차단한 상태에서 기존 기록 삭제 절차로 정리한다. 정리가 끝나면 `end_cleanup_pending`을 지운다.
 
+서버 전용 `maintenance/ended_cultivation_cleanup`의 `last_path`는 정리를 시도할 재배의 전체 Firestore 경로다. 스케줄러는 대기 재배를 고르고 이 위치를 같은 트랜잭션에서 저장한 뒤 정리를 시작한다. 끝까지 조회하면 위치를 지워 다음 실행에서 처음부터 다시 확인한다. 실패한 재배는 기존 `end_cleanup_pending`으로 남는다.
+
 다음 키트 추천은 기존 사용자·재배·기록 문서를 읽어 계산한다. 설문 답변과 추천 결과는 Firestore에 저장하지 않는다.
 
 `users/{uid}/kit_recommendation_settings/current`에는 `notice_version`(문자열), `acknowledged_at`(서버 timestamp), `budget_date`(KST `YYYY-MM-DD`, 최초 요청 전 생략), `request_count`(정수, 최초 요청 전 생략)를 저장한다. 서버만 쓸 수 있고 계정 삭제 시 사용자 문서 트리와 함께 삭제한다. 현재 날짜의 요청 수만 보관한다.
