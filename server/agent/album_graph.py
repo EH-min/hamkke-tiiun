@@ -46,13 +46,21 @@ class AlbumState(TypedDict, total=False):
 
 
 STEP_ORDER = {"plant": 0, "wait": 1, "sprout": 2, "leaf": 3, "harvest": 4, "extra": 5}
+DRAWING_COMPARISON = (
+    r"그림(?:(?:을|과|이랑|하고)\s*(?:(?!그렸|그려|그리고|그리[고며]|사진을|[,.!?;])[^\n]){0,28}?|\s*)비교"
+)
+HARVESTED_COOKING = (
+    r"(?:수확한|거둔)\s*(?:재료|상추|채소|잎|작물)\s*"
+    r"(?:으?로|[을를]\s*(?:넣어|사용해|활용해))\s*(?:(?:함께|같이|직접)\s*)?"
+    r"(?:(?:요리(?:를)?\s*(?:했|해\s*(?:봤|보았)))|(?:(?:샌드위치|샐러드)(?:를)?\s*만들었))"
+)
 DIARY_ACTIVITY_PATTERNS = {
-    "drawing": re.compile(r"그림(?:을)?\s*(?:같이\s*|함께\s*|직접\s*)?(?:그렸|그려\s*(?:봤|보았|줬))"),
-    "drawing_comparison": re.compile(r"그림.{0,35}비교(?:했|해\s*(?:봤|보았))"),
+    "drawing": re.compile(r"그림(?:을)?\s*(?:같이\s*|함께\s*|직접\s*)?(?:그렸|그려\s*(?:봤|보았|줬)|그리고\s*(?:나서|사진))"),
+    "drawing_comparison": re.compile(DRAWING_COMPARISON + r"(?:했|해\s*(?:봤|보았))"),
     "photo_comparison": re.compile(r"사진.{0,35}비교(?:했|해\s*(?:봤|보았))"),
     "sandwich_making": re.compile(r"샌드위치(?:를)?\s*(?:같이\s*|함께\s*|직접\s*)?(?:만들었|만들어\s*먹었)"),
     "salad_making": re.compile(r"샐러드(?:를)?\s*(?:같이\s*|함께\s*|직접\s*)?(?:만들었|만들어\s*먹었)"),
-    "harvest_cooking": re.compile(r"수확한.{0,35}요리(?:를)?\s*(?:했|해\s*(?:봤|보았))"),
+    "harvest_cooking": re.compile(HARVESTED_COOKING),
 }
 UNCONFIRMED_DIARY_ACTIVITY = re.compile(
     r"않|못|안\s+|싶|계획|예정|보자|볼까|하려|그리려|만들려|아쉽|만약|라면|으면|것\s*같|생각|(?:건|것은|뜻은|말은)\s*아니|[?？]"
@@ -219,11 +227,11 @@ ALBUM_EVENT_MENTIONS = {
         r"|거두(?:었|어|고|며|는)|거뒀|거둬(?:들였|서|요|봤)?"
     ),
     "drawing": re.compile(r"그림.{0,15}(?:그렸|그린|그려)"),
-    "drawing_comparison": re.compile(r"그림.{0,20}비교"),
+    "drawing_comparison": re.compile(DRAWING_COMPARISON),
     "photo_comparison": re.compile(r"사진.{0,20}비교"),
     "sandwich_making": re.compile(r"샌드위치"),
     "salad_making": re.compile(r"샐러드"),
-    "harvest_cooking": re.compile(r"수확한.{0,24}요리|" + HARVESTED_INGREDIENT_CLAIM.pattern),
+    "harvest_cooking": re.compile(HARVESTED_COOKING + "|" + HARVESTED_INGREDIENT_CLAIM.pattern),
     "sprouted": re.compile(r"싹.{0,10}(?:돋|나왔|튼)"),
     "more_leaves": re.compile(r"잎.{0,10}늘"),
     "flowered": re.compile(r"꽃.{0,10}(?:피었|폈|핀)"),
@@ -248,11 +256,15 @@ def _event_dates(observations: list[dict[str, Any]]) -> dict[str, set[str]]:
     for entry in observations:
         for code in [
             *entry.get("activities", []),
-            *entry.get("diary_activities", []),
             entry.get("change_kind"),
         ]:
             if code in ALBUM_EVENT_MENTIONS:
                 by_code.setdefault(code, set()).add(entry["record_date"])
+        # A diary can describe an earlier day. Keep the activity as evidence
+        # without treating the date of the containing record as its event date.
+        for code in entry.get("diary_activities", []):
+            if code in ALBUM_EVENT_MENTIONS:
+                by_code.setdefault(code, set())
     observation_dates = set().union(*(by_code.get(change, set()) for change in get_args(ChangeKind)))
     if observation_dates:
         by_code.setdefault("observe", set()).update(observation_dates)
@@ -275,37 +287,53 @@ def _date_matches(label: str, recorded: str) -> bool:
     )
 
 
-def _activity_date_label(
-    sentence: str, mention: re.Match[str], labels: list[re.Match[str]]
-) -> re.Match[str]:
-    before = [label for label in labels if label.end() <= mention.start()]
-    after = [label for label in labels if label.start() >= mention.end()]
-    overlapping = [label for label in labels if label.start() < mention.end() and label.end() > mention.start()]
-    if len(overlapping) > 1:
-        raise ValueError("Album caption did not clearly attribute a date to an activity.")
+def _date_groups(sentence: str, labels: list[re.Match[str]]) -> list[list[re.Match[str]]]:
+    groups: list[list[re.Match[str]]] = []
+    for label in labels:
+        if groups and re.fullmatch(r"\s*(?:과|와|및|,)\s*", sentence[groups[-1][-1].end():label.start()]):
+            groups[-1].append(label)
+        else:
+            groups.append([label])
+    return groups
+
+
+def _activity_date_group(
+    sentence: str, mention: re.Match[str], groups: list[list[re.Match[str]]]
+) -> list[re.Match[str]]:
+    overlapping = [
+        group for group in groups
+        if group[0].start() < mention.end() and group[-1].end() > mention.start()
+    ]
     if overlapping:
+        if len(overlapping) > 1:
+            raise ValueError("Album caption did not clearly attribute a date to an activity.")
         return overlapping[0]
+
+    before = [group for group in groups if group[-1].end() <= mention.start()]
+    after = [group for group in groups if group[0].start() >= mention.end()]
     if not before:
         return after[0]
     if not after:
         return before[-1]
 
     left, right = before[-1], after[0]
-    left_gap = sentence[left.end():mention.start()]
-    right_gap = sentence[mention.end():right.start()]
-    if re.search(r"[,;]|그리고|반면|이어서", left_gap):
-        return right
-    if re.search(r"[,;]|그리고|반면|이어서", right_gap):
-        return left
-    if re.search(r"(?:날짜|날|때)(?:은|는|이|가)?\s*$", right_gap) and not any(
-        pattern.search(right_gap) for pattern in ALBUM_EVENT_MENTIONS.values()
-    ):
+    left_gap = sentence[left[-1].end():mention.start()]
+    right_gap = sentence[mention.end():right[0].start()]
+    # An activity can modify the date that follows it ("물을 주었던 6월 1일").
+    postfix = re.fullmatch(
+        r"\s*(?:[^,;.!?]{0,12}?(?:었던|았던|였던|했던|하던|던|준)(?:\s+날)?|"
+        r"[^,;.!?]{0,16}?(?:날짜|날|때)(?:은|는|이|가)?)\s*",
+        right_gap,
+    )
+    if postfix and not any(pattern.search(right_gap) for pattern in ALBUM_EVENT_MENTIONS.values()):
         return right
     if re.match(r"\s*(?:이고|이었고|이며|이었으며)", left_gap):
         return right
-    if re.match(r"\s*(?:에는|엔|에|부터)", left_gap):
+    if re.match(r"\s*(?:에는|에도|엔|에|부터)", left_gap):
         return left
-    return left if len(left_gap) <= len(right_gap) else right
+    if re.fullmatch(r"\s*(?:(?:었|았|였|했|하)?(?:고|으며|면서)|준 뒤)\s*[,;]?\s*", right_gap):
+        return left
+    raise ValueError("Album caption did not clearly attribute a date to an activity.")
 
 
 def _validate_explicit_dates(
@@ -314,27 +342,26 @@ def _validate_explicit_dates(
     possible_dates = list(event_dates.values())
     if not labels:
         return possible_dates
-    relevant_days = set.union(*possible_dates) if possible_dates else cited_days
-    if any(not any(_date_matches(label[0], day) for day in relevant_days) for label in labels) or any(
-        not any(_date_matches(label[0], day) for label in labels for day in days) for days in possible_dates
-    ):
-        raise ValueError("Album caption attributed an activity to an unrecorded date.")
+    if not event_dates:
+        if any(not any(_date_matches(label[0], day) for day in cited_days) for label in labels):
+            raise ValueError("Album caption attributed a date to an unrelated cited record.")
+        return []
 
+    groups = _date_groups(sentence, labels)
     attributed_dates = []
     assigned_positions = set()
     for code, days in event_dates.items():
         for mention in ALBUM_EVENT_MENTIONS[code].finditer(sentence):
-            label = _activity_date_label(sentence, mention, labels)
-            matching_days = {day for day in days if _date_matches(label[0], day)}
-            if not matching_days:
-                raise ValueError("Album caption swapped dates between activities.")
+            group = _activity_date_group(sentence, mention, groups)
+            matching_days: set[str] = set()
+            for label in group:
+                compatible = {day for day in days if _date_matches(label[0], day)}
+                if not compatible:
+                    raise ValueError("Album caption attributed an activity to an unrecorded date.")
+                matching_days.update(compatible)
+                assigned_positions.add(label.start())
             attributed_dates.append(matching_days)
-            assigned_positions.add(label.start())
-
-    # A single recognized activity can be described as recurring on several dates.
-    if len(event_dates) == 1 and len(attributed_dates) == 1:
-        return [{day for day in relevant_days if any(_date_matches(label[0], day) for label in labels)}]
-    if event_dates and len(assigned_positions) != len(labels):
+    if len(assigned_positions) != len(labels):
         raise ValueError("Album caption did not clearly attribute each date to an activity.")
     return attributed_dates
 
@@ -358,10 +385,7 @@ def _validate_caption_dates(
         raise ValueError("Keep the album closing reflective, without stating activities or dates.")
 
     caption = " ".join([text for text, _, _ in sentences] + [closing])
-    if (
-        ("harvest_taste" in chapter_dates or COOKING_CODES.intersection(chapter_dates))
-        and re.search(r"맛봤|맛보았|맛보고|먹었|먹어\s*보", caption)
-    ):
+    if re.search(r"맛봤|맛봤어요|맛보았|맛보고|먹었|먹어\s*보", caption):
         raise ValueError("Album caption inferred tasting from a harvest or cooking record.")
 
     previous_dates: set[str] | None = None
@@ -386,8 +410,10 @@ def _validate_caption_dates(
                 if not related:
                     raise ValueError("Album caption used a same-day reference without a shared cited date.")
                 previous_dates = related
-            elif SAME_OCCASION.search(sentence) and attributed and not related:
+            elif SAME_OCCASION.search(sentence) and len(attributed) > 1 and not related:
                 raise ValueError("Album caption combined activities recorded on different dates.")
+            elif any(not days for days in attributed):
+                previous_dates = set()
             else:
                 previous_dates = related or (set.union(*attributed) if attributed else matched_days if labels else cited_days)
 
@@ -501,7 +527,8 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
         "샌드위치나 샐러드 만들기 코드만으로 재료나 먹었다는 사실을 쓰지 마세요. "
         "수확한 재료를 썼다는 문장은 그 문장에서 harvest_cooking을 인용해야 해요. "
         "harvest_cooking의 날짜는 요리한 날이에요. 수확을 했다고 쓰려면 별도의 harvest_taste 기록을 인용하세요. "
-        "recorded_event_dates는 활동이나 변화가 기록된 날짜예요. 날짜가 겹치지 않는 활동을 같은 날이나 같은 순간에 한 것처럼 엮지 마세요. "
+        "recorded_event_dates는 날짜 근거를 담아요. 일기에서 추출한 활동 코드의 빈 날짜 목록은 실제 활동일을 모른다는 뜻이에요. "
+        "기록 작성일을 일기 속 활동 날짜로 사용하지 마세요. 날짜가 겹치지 않거나 모르는 활동은 같은 날로 엮지 마세요. "
         "날짜를 매번 쓸 필요는 없어요. 다른 날의 활동은 각각의 기억으로 표현하거나, 한 활동에만 집중해도 좋아요. "
         "‘그날’, ‘같은 날’, ‘~하는 동안’은 실제로 같은 날짜가 확인될 때만 써요. "
         "마지막 한 줄에도 확인되지 않은 동시 발생이나 활동 사이의 인과관계를 넣지 마세요. "
