@@ -12,6 +12,8 @@ type Props = {
   step?: 1 | 2 | 3;
   variant?: 'tab' | 'detail';
   onBack?: () => void;
+  /** 상세형 왼쪽 버튼 모양. 편집을 닫는 화면(기록 수정)은 ✕를 쓴다. 기본은 뒤로 가기. */
+  leftIcon?: 'back' | 'close';
   /** 오른쪽 버튼을 누를 때. 없으면 버튼을 그리지 않는다. */
   onRightPress?: () => void;
   /** 오른쪽 버튼의 아이콘과 동작을 직접 정할 때(예: 기록 삭제 휴지통). 있으면 onRightPress보다 먼저 쓴다. */
@@ -32,11 +34,11 @@ function IconButton({ icon, label, onPress }: { icon: IconName; label: string; o
   );
 }
 
-export function AppBar({ title, step, variant = 'tab', onBack, onRightPress, rightAction }: Props) {
+export function AppBar({ title, step, variant = 'tab', onBack, leftIcon = 'back', onRightPress, rightAction }: Props) {
   const detail = variant === 'detail';
   return (
     <View style={[styles.bar, { paddingLeft: detail ? 8 : 24 }]}>
-      {detail && <IconButton icon="back" label="뒤로 가기" onPress={() => onBack?.()} />}
+      {detail && <IconButton icon={leftIcon} label={leftIcon === 'close' ? '닫기' : '뒤로 가기'} onPress={() => onBack?.()} />}
       {title ? (
         <Text style={[type.appBarTitle, styles.title]} numberOfLines={1} accessibilityRole="header">
           {title}
