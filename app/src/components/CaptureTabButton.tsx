@@ -8,8 +8,11 @@ export function CaptureTabButton({ onPress }: { onPress: () => void }) {
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="촬영" style={styles.root}>
       {({ pressed }) => (
         <>
-          <View style={[styles.circle, { backgroundColor: pressed ? colors.capturePressed : colors.captureFill }]}>
-            <Icon name="camera" size={28} />
+          {/* 흰 링은 흰 배경에서 안 보여서, 바깥에 구분선과 같은 색의 1px 테두리를 둘러 윤곽을 만든다 */}
+          <View style={styles.outline}>
+            <View style={[styles.circle, { backgroundColor: pressed ? colors.capturePressed : colors.captureFill }]}>
+              <Icon name="camera" size={28} />
+            </View>
           </View>
           <Text style={[type.navLabelBold, { color: colors.textSub }]}>촬영</Text>
         </>
@@ -20,6 +23,7 @@ export function CaptureTabButton({ onPress }: { onPress: () => void }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, height: 96, alignItems: 'center', gap: 6 },
+  outline: { width: 68, height: 68, borderRadius: 34, borderWidth: 1, borderColor: colors.line, marginTop: -1 },
   circle: {
     width: 66,
     height: 66,
@@ -28,10 +32,5 @@ const styles = StyleSheet.create({
     borderColor: colors.raised,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 6,
-    shadowColor: colors.captureShadow,
-    shadowOffset: { width: 0, height: 6 },
-    shadowRadius: 14,
-    shadowOpacity: 1,
   },
 });

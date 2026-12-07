@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
   sheet: { maxHeight: '90%', backgroundColor: colors.raised, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 12, paddingHorizontal: 24, gap: 8 },
   handleBox: { height: 14, alignItems: 'center', justifyContent: 'center' },
   handle: { width: 30, height: 3, borderRadius: 1.5, backgroundColor: colors.line },
-  sheetTitleRow: { ...row, height: 49, justifyContent: 'space-between' },
-  sheetTitle: { fontFamily: fonts.bold, fontSize: 23, lineHeight: 33, color: colors.text },
+  sheetTitleRow: { ...row, minHeight: 49, justifyContent: 'space-between' },
+  sheetTitle: { flex: 1, fontFamily: fonts.bold, fontSize: 23, lineHeight: 33, color: colors.text },
   sheetClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });

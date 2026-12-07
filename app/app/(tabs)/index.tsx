@@ -15,8 +15,9 @@ import { usePhotoUrls } from '@/hooks/usePhotoUrls';
 import { useRecentRecords } from '@/hooks/useRecentRecords';
 import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
-import { displayStep, plantedDay, stepGuide, stepHeadline, stepIcon, stepNumber, stepTitle } from '@/services/cultivation';
+import { displayStep, plantedDay, stepGuide, stepHeadline, stepNumber, stepTitle } from '@/services/cultivation';
 import { kitImage } from '@/services/kits';
+import { stepImage } from '@/services/stepImages';
 import { formatMonthDay } from '@/services/kst';
 import { coverPath } from '@/services/records';
 import type { CultivationDoc } from '@/types/cultivation';
@@ -93,7 +94,7 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
       )}
 
       <CultivationCard
-        icon={stepIcon(step)}
+        image={stepImage(step, cultivation.plant_type)}
         plantName={cultivation.plant_name}
         subtitle={`${formatMonthDay(cultivation.planted_at)}에 심음 · ${plantedDay(cultivation, today)}일째`}
         progress={stepNumber(step)}
