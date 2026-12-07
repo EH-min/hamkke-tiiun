@@ -22,6 +22,7 @@ export function PhotoStrip({
   height,
   cover,
   coverLabel,
+  onSelect,
 }: {
   photos: Photo[];
   urls: Record<string, string>;
@@ -29,6 +30,8 @@ export function PhotoStrip({
   /** usable 사진만 남긴 배열 기준 대표 사진 인덱스 (04-api.md) */
   cover?: number;
   coverLabel?: string;
+  /** 사진을 눌러 대표 사진을 바꾼다(제외된 사진은 누를 수 없다). 넘기면 대표 사진에 초록 테두리가 생긴다. 값은 usable 기준 인덱스. */
+  onSelect?: (usableIndex: number) => void;
 }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip} style={{ flexGrow: 0 }}>
@@ -38,15 +41,24 @@ export function PhotoStrip({
         const isCover = !out && usableIndex === cover;
         // 시안: 대표 182×116, 나머지 120×116
         const label = out ? `${excluded(p.reason).label} · 제외` : isCover ? coverLabel : undefined;
+        const selectable = !!onSelect && !out;
         return (
-          <View key={p.photo_id} style={[styles.photo, { height, width: Math.round(height * (isCover ? 1.57 : 1.03)) }]}>
+          <Pressable
+            key={p.photo_id}
+            disabled={!selectable}
+            onPress={() => onSelect?.(usableIndex)}
+            accessibilityRole={selectable ? 'button' : undefined}
+            accessibilityLabel={selectable ? `사진 ${i + 1}${isCover ? ', 대표 사진' : ', 대표 사진으로 바꾸기'}` : undefined}
+            accessibilityState={selectable ? { selected: isCover } : undefined}
+            style={[styles.photo, { height, width: Math.round(height * (isCover ? 1.57 : 1.03)) }, !!onSelect && isCover && styles.photoCover]}
+          >
             {urls[p.path] ? <Image source={{ uri: urls[p.path] }} style={StyleSheet.absoluteFill} blurRadius={out ? 14 : 0} accessibilityIgnoresInvertColors /> : null}
             {!!label && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{label}</Text>
               </View>
             )}
-          </View>
+          </Pressable>
         );
       })}
     </ScrollView>
@@ -180,6 +192,7 @@ const row: ViewStyle = { flexDirection: 'row', alignItems: 'center' };
 const styles = StyleSheet.create({
   strip: { gap: 10 },
   photo: { borderRadius: 12, backgroundColor: colors.surface, overflow: 'hidden' },
+  photoCover: { borderWidth: 2, borderColor: colors.green700 },
   badge: { position: 'absolute', left: 8, bottom: 7, borderRadius: 6, backgroundColor: 'rgba(15,20,18,0.82)', paddingHorizontal: 7, paddingVertical: 4 },
   badgeText: { fontFamily: fonts.semibold, fontSize: 11, lineHeight: 16, color: colors.raised },
   banner: { borderRadius: 12, backgroundColor: colors.sunBg, paddingHorizontal: 12, paddingVertical: 9 },

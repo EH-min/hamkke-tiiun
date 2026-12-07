@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, type } from '@/config/theme';
 import { Icon } from './Icon';
@@ -13,6 +14,8 @@ type Props = {
   onBack?: () => void;
   /** 오른쪽 버튼을 누를 때. 없으면 버튼을 그리지 않는다. */
   onRightPress?: () => void;
+  /** 오른쪽 버튼의 아이콘과 동작을 직접 정할 때(예: 기록 삭제 휴지통). 있으면 onRightPress보다 먼저 쓴다. */
+  rightAction?: { label: string; icon: ReactNode; onPress: () => void; disabled?: boolean };
 };
 
 function IconButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
@@ -29,7 +32,7 @@ function IconButton({ icon, label, onPress }: { icon: IconName; label: string; o
   );
 }
 
-export function AppBar({ title, step, variant = 'tab', onBack, onRightPress }: Props) {
+export function AppBar({ title, step, variant = 'tab', onBack, onRightPress, rightAction }: Props) {
   const detail = variant === 'detail';
   return (
     <View style={[styles.bar, { paddingLeft: detail ? 8 : 24 }]}>
@@ -48,7 +51,21 @@ export function AppBar({ title, step, variant = 'tab', onBack, onRightPress }: P
           ))}
         </View>
       )}
-      {onRightPress && <IconButton icon={detail ? 'more' : 'bell'} label={detail ? '더보기' : '알림'} onPress={onRightPress} />}
+      {rightAction ? (
+        <Pressable
+          onPress={rightAction.onPress}
+          disabled={rightAction.disabled}
+          accessibilityRole="button"
+          accessibilityLabel={rightAction.label}
+          accessibilityState={{ disabled: !!rightAction.disabled }}
+          android_ripple={{ color: colors.line, radius: 24, borderless: true }}
+          style={[styles.iconButton, rightAction.disabled && { opacity: 0.4 }]}
+        >
+          {rightAction.icon}
+        </Pressable>
+      ) : (
+        onRightPress && <IconButton icon={detail ? 'more' : 'bell'} label={detail ? '더보기' : '알림'} onPress={onRightPress} />
+      )}
     </View>
   );
 }
