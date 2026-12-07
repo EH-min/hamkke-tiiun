@@ -1,21 +1,31 @@
 import json
+import re
 from collections import Counter
-from typing import Any, Literal, TypedDict
+from datetime import date
+from typing import Annotated, Any, Literal, TypedDict, get_args
 
 from google.cloud import firestore
 from google.genai import types
 from langgraph.graph import END, StateGraph
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from app.firestore import get_firestore_client
+from app.models import Activity, ChangeKind
 from app.services.account_deletion import account_deletion_pending
 from app.services.gemini import get_gemini_client, get_gemini_model
 
 
+class AlbumSentence(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=180)]
+    evidence_ids: list[str] = Field(min_length=1, max_length=4)
+
+
 class ChapterText(BaseModel):
     step: Literal["plant", "wait", "sprout", "leaf", "harvest", "extra"]
-    child_text: str = Field(min_length=1, max_length=500)
-    plant_text: str = Field(min_length=1, max_length=500)
+    child_sentences: list[AlbumSentence] = Field(min_length=1, max_length=3)
+    plant_sentences: list[AlbumSentence] = Field(min_length=1, max_length=3)
+    child_closing: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=90)]
+    plant_closing: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=90)]
 
 
 class AlbumText(BaseModel):
@@ -36,6 +46,17 @@ class AlbumState(TypedDict, total=False):
 
 
 STEP_ORDER = {"plant": 0, "wait": 1, "sprout": 2, "leaf": 3, "harvest": 4, "extra": 5}
+DIARY_ACTIVITY_PATTERNS = {
+    "drawing": re.compile(r"그림(?:을)?\s*(?:같이\s*|함께\s*|직접\s*)?(?:그렸|그려\s*(?:봤|보았|줬))"),
+    "drawing_comparison": re.compile(r"그림.{0,35}비교(?:했|해\s*(?:봤|보았))"),
+    "photo_comparison": re.compile(r"사진.{0,35}비교(?:했|해\s*(?:봤|보았))"),
+    "sandwich_making": re.compile(r"샌드위치(?:를)?\s*(?:같이\s*|함께\s*|직접\s*)?(?:만들었|만들어\s*먹었)"),
+    "salad_making": re.compile(r"샐러드(?:를)?\s*(?:같이\s*|함께\s*|직접\s*)?(?:만들었|만들어\s*먹었)"),
+    "harvest_cooking": re.compile(r"수확한.{0,35}요리(?:를)?\s*(?:했|해\s*(?:봤|보았))"),
+}
+UNCONFIRMED_DIARY_ACTIVITY = re.compile(
+    r"않|못|안\s+|싶|계획|예정|보자|볼까|하려|그리려|만들려|아쉽|만약|라면|으면|것\s*같|생각|[?？]"
+)
 
 
 def _album_ref(uid: str, cultivation_id: str):
@@ -170,17 +191,167 @@ def collect_records(state: AlbumState) -> dict[str, Any]:
     return {"grouped_records": grouped, "active": True}
 
 
+def _diary_activities(final_text: Any) -> list[str]:
+    """Extract allowlisted activity codes locally; never preserve matched text."""
+    if not isinstance(final_text, str):
+        return []
+    detected: dict[str, None] = {}
+    for sentence in re.split(r"(?<=[.!?。！？])|\n+", final_text):
+        if UNCONFIRMED_DIARY_ACTIVITY.search(sentence):
+            continue
+        for activity, pattern in DIARY_ACTIVITY_PATTERNS.items():
+            if pattern.search(sentence):
+                detected.setdefault(activity, None)
+    return list(detected)
+
+
+ALBUM_EVENT_MENTIONS = {
+    "plant": re.compile(r"씨앗.{0,12}(?:심었|심은|심기)"),
+    "water_nutrient": re.compile(r"영양제|물을\s*(?:주|챙|보충)"),
+    "thinning": re.compile(r"솎아"),
+    "observe": re.compile(r"관찰했|관찰한"),
+    "harvest_taste": re.compile(r"수확|거둬|거두"),
+    "drawing": re.compile(r"그림.{0,15}(?:그렸|그린|그려)"),
+    "drawing_comparison": re.compile(r"그림.{0,20}비교"),
+    "photo_comparison": re.compile(r"사진.{0,20}비교"),
+    "sandwich_making": re.compile(r"샌드위치"),
+    "salad_making": re.compile(r"샐러드"),
+    "harvest_cooking": re.compile(r"수확한.{0,24}요리"),
+    "sprouted": re.compile(r"싹.{0,10}(?:돋|나왔|튼)"),
+    "more_leaves": re.compile(r"잎.{0,10}늘"),
+    "flowered": re.compile(r"꽃.{0,10}(?:피었|폈|핀)"),
+    "grew": re.compile(r"(?:키|크기)가\s*(?:커|컸)"),
+    "similar": re.compile(r"뚜렷한\s*변화가\s*없"),
+}
+EXPLICIT_ALBUM_DATE = re.compile(r"\d{4}-\d{2}-\d{2}|\d{1,2}\s*월\s*\d{1,2}\s*일")
+SAME_OCCASION = re.compile(
+    r"같은\s*날|그\s*날|이날|동시에|직후|(?:수확한|관찰한|그린|심은|본|마친|그리고\s*난)\s*날|하면서|하는\s*동안"
+)
+COOKING_CODES = {"sandwich_making", "salad_making", "harvest_cooking"}
+
+
+def _event_dates(observations: list[dict[str, Any]]) -> dict[str, set[str]]:
+    by_code: dict[str, set[str]] = {}
+    for entry in observations:
+        for code in [
+            *entry.get("activities", []),
+            *entry.get("diary_activities", []),
+            entry.get("change_kind"),
+        ]:
+            if code in ALBUM_EVENT_MENTIONS:
+                by_code.setdefault(code, set()).add(entry["record_date"])
+    return by_code
+
+
+def _has_recorded_date(sentence: str, dates: set[str]) -> bool:
+    for value in dates:
+        try:
+            day = date.fromisoformat(value)
+        except ValueError:
+            continue
+        korean_date = rf"(?<!\d)0?{day.month}\s*월\s*0?{day.day}\s*일"
+        if value in sentence or re.search(korean_date, sentence):
+            return True
+    return False
+
+
+def _validate_caption_dates(body: str, closing: str, dates_by_code: dict[str, set[str]]) -> None:
+    caption = f"{body}\n{closing}"
+    if (
+        COOKING_CODES.intersection(dates_by_code)
+        and "harvest_cooking" not in dates_by_code
+        and re.search(r"(?:수확한|거둔)\s*(?:재료|상추|채소|잎|작물)|(?:수확물|결실).{0,12}(?:식탁|맛보)", caption)
+    ):
+        raise ValueError("Album caption inferred a harvested ingredient.")
+
+    if (
+        ("harvest_taste" in dates_by_code or COOKING_CODES.intersection(dates_by_code))
+        and re.search(r"맛봤|맛보았|맛보고|먹었|먹어\s*보", caption)
+    ):
+        raise ValueError("Album caption inferred tasting from a harvest or cooking record.")
+
+    previous_dates: set[str] | None = None
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", caption):
+        mentioned = [
+            dates for code, dates in dates_by_code.items()
+            if ALBUM_EVENT_MENTIONS[code].search(sentence)
+        ]
+        if not mentioned:
+            continue
+        if len(EXPLICIT_ALBUM_DATE.findall(sentence)) == 1 and any(
+            not _has_recorded_date(sentence, dates) for dates in mentioned
+        ):
+            raise ValueError("Album caption attributed an activity to an unrecorded date.")
+        same_day = set.intersection(*mentioned)
+        if SAME_OCCASION.search(sentence) and (
+            not same_day or previous_dates is not None and re.search(r"그\s*날|이날", sentence)
+            and same_day.isdisjoint(previous_dates)
+        ):
+            raise ValueError("Album caption combined activities recorded on different dates.")
+        previous_dates = same_day or set.union(*mentioned)
+
+
+def _render_album_view(
+    sentences: list[AlbumSentence],
+    closing: str,
+    evidence: dict[str, dict[str, Any]],
+    chapter_dates: dict[str, set[str]],
+) -> str:
+    for sentence in sentences:
+        if len(set(sentence.evidence_ids)) != len(sentence.evidence_ids) or any(
+            evidence_id not in evidence for evidence_id in sentence.evidence_ids
+        ):
+            raise ValueError("Album sentence cited invalid evidence.")
+        cited = _event_dates([
+            evidence[evidence_id] for evidence_id in sentence.evidence_ids
+            if "record_date" in evidence[evidence_id]
+        ])
+        for code, pattern in ALBUM_EVENT_MENTIONS.items():
+            if not pattern.search(sentence.text):
+                continue
+            if code == "observe" and any(change in cited for change in get_args(ChangeKind)):
+                continue
+            if code not in cited:
+                raise ValueError("Album sentence mentioned an activity absent from its cited evidence.")
+        _validate_caption_dates(sentence.text, "", cited)
+
+    body = " ".join(sentence.text for sentence in sentences)
+    if len(body) > 400:
+        raise ValueError("Album chapter body exceeds its length limit.")
+    _validate_caption_dates(body, closing, chapter_dates)
+    return body + "\n\n" + " ".join(closing.split())
+
+
 def write_chapters(state: AlbumState) -> dict[str, Any]:
     grouped = state["grouped_records"]
     context = []
+    dates_by_step = {}
+    evidence_by_step = {}
     for step in sorted(grouped, key=STEP_ORDER.__getitem__):
         subjects: Counter[str] = Counter()
         emotions: Counter[str] = Counter()
         closeup_count = 0
         photo_count = 0
         dates = []
+        observations = []
         for record in grouped[step]:
-            dates.append(str(record.get("record_date", "")))
+            record_date = str(record.get("record_date", ""))
+            dates.append(record_date)
+            activities = list(dict.fromkeys(
+                activity for activity in (record.get("activities") or []) if activity in get_args(Activity)
+            ))
+            change = record.get("change") or {}
+            change_kind = change.get("kind")
+            observation: dict[str, Any] = {"record_date": record_date}
+            if activities:
+                observation["activities"] = activities
+            if change_kind in get_args(ChangeKind):
+                observation["change_kind"] = change_kind
+            diary_activities = _diary_activities(record.get("final_text"))
+            if diary_activities:
+                observation["diary_activities"] = diary_activities
+            if len(observation) > 1:
+                observations.append(observation)
             for photo in record.get("photos", []):
                 if photo.get("usable") is False:
                     continue
@@ -188,8 +359,17 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
                 subjects[str(photo.get("subject") or "unknown")] += 1
                 emotions[str(photo.get("child_emotion") or "unknown")] += 1
                 closeup_count += int(photo.get("plant_closeup") is True)
+        preferred = sorted(observations, key=lambda entry: "diary_activities" not in entry)[:12]
+        selected = sorted(preferred, key=lambda entry: entry["record_date"])
+        evidence = {f"{step}-{index}": entry for index, entry in enumerate(selected, start=1)}
+        overview_id = f"{step}-overview"
+        evidence_by_step[step] = {overview_id: {}, **evidence}
+        dates_by_code = _event_dates(selected)
+        dates_by_step[step] = dates_by_code
         context.append({
             "step": step,
+            "overview_evidence_id": overview_id,
+            "recorded_event_dates": {code: sorted(days) for code, days in dates_by_code.items()},
             "record_count": len(grouped[step]),
             "first_date": min(dates),
             "last_date": max(dates),
@@ -197,26 +377,96 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
             "subjects": dict(subjects),
             "child_emotions": dict(emotions),
             "plant_closeup_count": closeup_count,
+            "recorded_observations": [{"evidence_id": evidence_id, **entry} for evidence_id, entry in evidence.items()],
         })
 
     prompt = (
-        "Write short child-perspective and plant-perspective album captions in Korean for each supplied step. "
-        "Use only the structured dates, steps, and photo observations below. Do not invent events, activities, "
-        "emotions, growth facts, or names. Return one chapter per supplied step and preserve each step value.\n"
+        "단계마다 부모가 가족 앨범에 남기듯 해요체로 아이 보기와 식물 보기 글을 각각 쓰세요. "
+        "두 보기의 화자는 모두 부모예요. 아이나 식물이 화자가 되어 말을 하지 않아요. "
+        "아이 보기는 아이와 함께한 활동과 관찰을, 식물 보기는 부모가 지켜본 식물의 변화를 중심으로 쓰세요. "
+        "부모가 사진첩을 펼쳐 보고 기억에 남길 대목을 고르는 느낌으로, 본문을 짧은 회상 한 문단으로 쓰세요. "
+        "기록 속 활동이나 변화에서 눈에 들어오는 대목 하나를 중심에 두고, 관련된 다른 기록을 필요할 때 덧붙이세요. "
+        "날짜별로 한 문장씩 요약하거나 ‘다음 날’, ‘며칠 뒤’를 연달아 써서 일지를 재현하지 마세요. "
+        "실제로 있었던 일은 기록 범위 안에서 쓰되, 사진첩을 지금 살펴보며 드는 생각은 문장에 녹여도 돼요. "
+        "근거가 충분하면 본문 두세 문장, 적으면 한 문장이면 돼요. 두 보기에서 문장을 반복하거나 사진·기록 수를 나열하지 마세요. "
+        "활동은 plant(씨앗 심기), water_nutrient(물·영양제 관리), thinning(솎아주기), "
+        "observe(관찰), harvest_taste(수확 관련 기록), other(기타)로 기록됩니다. "
+        "harvest_taste만으로 수확물을 실제로 먹었다고 단정하지 마세요. other는 구체화하지 마세요. "
+        "diary_activities는 저장 일기에서 확인한 활동입니다. drawing은 그림 그리기, drawing_comparison은 그림을 비교해 보기, "
+        "photo_comparison은 사진을 비교해 보기, sandwich_making은 샌드위치 만들기, salad_making은 샐러드 만들기, "
+        "harvest_cooking은 수확한 재료로 요리하기예요. 이 활동을 챕터의 중심 이야기에 자연스럽게 엮어도 좋아요. "
+        "harvest_cooking이 없는 챕터에서는 수확과 요리를 별개의 기록으로 다루세요. "
+        "예를 들어 수확 기록과 샌드위치 만들기가 같이 있으면 ‘수확을 남긴 장에 아이와 샌드위치를 만든 이야기도 있어요’처럼 써요. "
+        "그 경우에는 ‘수확한 재료로’, ‘키운 작물이 식탁에’, ‘수확의 결실을 맛보았다’처럼 연결하지 마세요. "
+        "샌드위치나 샐러드 만들기 코드만으로 재료나 먹었다는 사실을 쓰지 마세요. "
+        "recorded_event_dates는 활동이나 변화가 기록된 날짜예요. 날짜가 겹치지 않는 활동을 같은 날이나 같은 순간에 한 것처럼 엮지 마세요. "
+        "날짜를 매번 쓸 필요는 없어요. 다른 날의 활동은 각각의 기억으로 표현하거나, 한 활동에만 집중해도 좋아요. "
+        "‘그날’, ‘같은 날’, ‘~하는 동안’은 실제로 같은 날짜가 확인될 때만 써요. "
+        "마지막 한 줄에도 확인되지 않은 동시 발생이나 활동 사이의 인과관계를 넣지 마세요. "
+        "변화 유형 sprouted, more_leaves, grew, flowered, similar는 각각 싹, 잎 증가, 성장, 개화, 뚜렷한 변화 없음입니다. "
+        "이 앨범은 흙을 쓰지 않는 틔운 미니 수경재배 기록입니다. 흙, 배양토, 화분을 묘사하지 마세요. "
+        "날짜별 활동과 변화 유형에 나온 사실을 우선 쓰세요. 활동 코드에 없는 행동이나 도구, 장소, "
+        "색, 날씨, 신체 반응은 덧붙이지 마세요. 사진 집계는 장면의 세부를 추론할 근거가 아닙니다. "
+        "가족이 함께 돌본 분위기는 ‘아이와 함께’처럼 자연스럽게 표현해도 좋아요. 아이 혼자 특정 행동을 했다고 단정하지 마세요. "
+        "솎아주기는 ‘솎아주기를 했어요’까지만 묘사하세요. 골라낸 잎의 위치나 이유를 덧붙이지 마세요. "
+        "본문에 추가할 근거가 없으면 한 문장으로 끝내세요. 이름, 대화, 감정이나 사건을 지어내지 마세요. "
+        "본문은 해요체로 쓰세요. child_sentences와 plant_sentences의 각 항목에 문장 하나와 그 문장을 뒷받침하는 evidence_ids를 넣어요. "
+        "같은 챕터의 recorded_observations에 들어 있는 evidence_id만 그대로 인용하세요. "
+        "여러 활동이 한 문장에 있으면 각 활동에 해당하는 근거를 모두 참조하세요. "
+        "개별 활동 없이 챕터 전체를 돌아보는 문장에는 overview_evidence_id를 사용할 수 있어요. "
+        "‘수확을 마친 기록을 보니’ 같은 문장도 실제 활동을 말하므로 overview가 아니라 수확 기록의 ID를 쓰세요. "
+        "마지막 한 줄에는 활동이나 날짜 등 새로운 사실을 넣지 마세요. "
+        "예를 들어 잎 증가, 물·영양제 관리, 솎아주기가 기록되었다면, "
+        "‘잎을 관찰했어요. 다음 날 물을 줬어요. 며칠 뒤 솎아주기를 했어요’처럼 나열하지 마세요. "
+        "‘한 장씩 넘기다 보니, 잎이 전보다 늘어난 사진에서 자꾸 눈이 멈춰요. "
+        "물과 영양제를 챙기고 솎아주었던 날들도 그 사진 옆에 남아 있어요’처럼 써요. "
+        "‘성장 과정을 지켜봤어요’, ‘차곡차곡 쌓여가요’처럼 어느 챕터에나 붙일 수 있는 표현은 피하세요. "
+        "입력에 없는 사실은 예시에서도 가져오지 마세요. "
+        "아이의 반응, 부모가 당시 느꼈던 감정, 활동의 결과나 원인은 기록에 없으면 쓰지 마세요. "
+        "child_closing과 plant_closing에는 사진 아래에 붙일 짧은 여운 문장을 각각 한 줄 쓰세요. "
+        "마지막 줄도 부모의 말투로 기록을 되돌아보거나 앨범에 남기는 의미를 담으세요. "
+        "예시 톤은 '작은 변화도 오래 기억해 두고 싶어요.', '사소한 순간들이 모여 우리의 계절이 돼요.'예요. "
+        "예시 문장을 그대로 복제하거나 본문을 반복하지 마세요. 두 시점의 마지막 줄을 다르게 쓰세요. "
+        "기록에 없는 웃음, 날씨, 나들이 같은 이야기를 마지막 줄에서도 덧붙이지 마세요. "
+        "입력의 step마다 한 챕터를 만들고 step 값은 그대로 유지하세요.\n"
         + json.dumps(context, ensure_ascii=False)
     )
-    response = get_gemini_client().models.generate_content(
-        model=get_gemini_model(),
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            temperature=0.2,
-            response_mime_type="application/json",
-            response_schema=AlbumText,
-        ),
+    config = types.GenerateContentConfig(
+        temperature=0.2,
+        response_mime_type="application/json",
+        response_schema=AlbumText,
     )
-    if response.parsed is None:
-        raise ValueError("Gemini returned no structured album chapters.")
-    by_step = {item.step: item for item in response.parsed.chapters}
+    feedback = ""
+    for attempt in range(2):
+        response = get_gemini_client().models.generate_content(
+            model=get_gemini_model(),
+            contents=prompt + feedback,
+            config=config,
+        )
+        try:
+            if response.parsed is None:
+                raise ValueError("Return the required structured chapters.")
+            by_step = {item.step: item for item in response.parsed.chapters}
+            if by_step.keys() != grouped.keys() or len(response.parsed.chapters) != len(grouped):
+                raise ValueError("Return every input step once, without missing, unexpected, or duplicate chapters.")
+            captions = {}
+            for step, text in by_step.items():
+                evidence = evidence_by_step[step]
+                dates_by_code = dates_by_step[step]
+                captions[step] = {
+                    "child_text": _render_album_view(text.child_sentences, text.child_closing, evidence, dates_by_code),
+                    "plant_text": _render_album_view(text.plant_sentences, text.plant_closing, evidence, dates_by_code),
+                }
+        except ValueError as exc:
+            if attempt == 1:
+                raise
+            feedback = (
+                f"\n이전 응답은 검증에 실패했어요: {exc} "
+                "모든 챕터를 다시 써요. 정확히 인용하기 어렵다면 기록에 있는 한 활동만 짧게 쓰고, "
+                "수확과 요리는 각각 독립적인 활동으로 적으세요. 이름, 재료, 시식 사실을 덧붙이지 마세요."
+            )
+        else:
+            break
 
     chapters = []
     for step in sorted(grouped, key=STEP_ORDER.__getitem__):
@@ -228,14 +478,12 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
             if photo.get("usable") is not False and photo.get("path")
         ]
         record_dates = [str(record.get("record_date", "")) for record in records]
-        text = by_step.get(step)
         chapter = {
             "step": step,
             "record_ids": [record["record_id"] for record in records],
             "first_date": min(record_dates),
             "last_date": max(record_dates),
-            "child_text": text.child_text if text else "함께 남긴 기록을 다시 살펴봐요.",
-            "plant_text": text.plant_text if text else "식물과 함께한 시간을 돌아봐요.",
+            **captions[step],
         }
         child_photo = _best_photo(photos, child=True)
         plant_photo = _best_photo(photos, plant=True)
