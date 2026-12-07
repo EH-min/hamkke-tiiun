@@ -57,6 +57,7 @@ function RootStack() {
           <Stack.Screen name="policy" />
           <Stack.Screen name="album/[cid]" />
           <Stack.Screen name="past/[cid]" />
+          <Stack.Screen name="kit-recommendation" />
           <Stack.Screen name="capture" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', gestureEnabled: false }} />
         </Stack.Protected>
         <Stack.Protected guard={!!user && consented && hasProfile && !hasCultivation && !pastLoading}>

@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -49,10 +49,13 @@ function errorMessage(error: unknown): string {
 export default function StartScreen() {
   const router = useRouter();
   const today = todayKst();
-  const [kitId, setKitId] = useState<string | null>(null); // Figma: 아무것도 고르지 않은 채 시작하고, 고르면 [다음]이 켜진다
+  // 다음 키트 추천에서 [이 키트 선택]으로 오면 그 키트가 이미 골라진 채 심은 날 단계로 바로 간다 (Figma "S3 심은 날 · 추천 키트 선택됨").
+  const { kit: kitParam } = useLocalSearchParams<{ kit?: string }>();
+  const presetKit = KITS.some((k) => k.kit_id === kitParam) ? (kitParam ?? null) : null;
+  const [kitId, setKitId] = useState<string | null>(presetKit); // Figma: 아무것도 고르지 않은 채 시작하고, 고르면 [다음]이 켜진다
   const [group, setGroup] = useState<KitGroup | 'all'>('all');
   const [plantedAt, setPlantedAt] = useState(today);
-  const [mode, setMode] = useState<'kit' | 'calendar' | 'manual'>('kit');
+  const [mode, setMode] = useState<'kit' | 'calendar' | 'manual'>(presetKit ? 'calendar' : 'kit');
   const [ymd, setYmd] = useState({ y: '', m: '', d: '' });
   const refreshUser = useRefreshUser();
   const { user } = useAuth();
@@ -125,8 +128,13 @@ export default function StartScreen() {
           </View>
           {kit && (
             <View style={styles.pickedKit} accessibilityLabel={`선택한 키트 ${kit.plant_name}`}>
-              <Text style={styles.pickedLabel}>선택한 키트</Text>
-              <Text style={styles.pickedName}>{kit.plant_name}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.pickedLabel}>선택한 키트</Text>
+                <Text style={styles.pickedName}>{kit.plant_name}</Text>
+              </View>
+              <Pressable onPress={() => setMode('kit')} disabled={locked} accessibilityRole="button" accessibilityState={{ disabled: locked }} style={styles.changeKit}>
+                <Text style={styles.manualLabel}>키트 바꾸기 ›</Text>
+              </Pressable>
             </View>
           )}
           <View pointerEvents={locked ? 'none' : 'auto'} importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'} style={locked && { opacity: 0.6 }}>
@@ -295,7 +303,8 @@ const styles = StyleSheet.create({
   kits: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginLeft: -4, marginTop: -6 },
   count: { fontFamily: fonts.regular, fontSize: 12, color: colors.textSub },
-  pickedKit: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14, height: 40, borderRadius: 8, backgroundColor: colors.surface },
+  pickedKit: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 14, paddingRight: 6, minHeight: 50, borderRadius: 8, backgroundColor: colors.surface },
+  changeKit: { minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' },
   pickedLabel: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 17, color: colors.textSub },
   pickedName: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 19, color: colors.green800 },
   dateFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 4 },

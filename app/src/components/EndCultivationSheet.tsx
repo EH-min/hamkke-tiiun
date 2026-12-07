@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, fonts } from '@/config/theme';
@@ -7,10 +8,13 @@ import { Button } from './Button';
 import { Chevron } from './Icon';
 import { BottomSheet, SheetTitle } from './RecordParts';
 
+// 옵션 시트에는 [다음 키트 추천받기]도 있다: 재배 중에도 추천만 받아 볼 수 있다(새 재배는 지금 재배를 마친 뒤에 시작한다).
+// TODO(docs): [다음 키트 추천받기] 행은 시안에 없다(시안의 재배 옵션에는 재배 끝내기만 있다).
 // S4 재배 옵션(Figma "S4 재배 옵션") → 확인(Figma "S4 수확 없이 재배 종료 확인") → POST /cultivations/{cid}/end.
 // 종료되면 서버가 진행 중 재배 표시를 지워서, users 문서 구독이 홈을 "이번 재배를 마쳤어요"로 바꾼다. 이 시트는 그때 화면과 함께 사라진다.
 // TODO(docs): 확인 문구의 "저장하지 않은 기록은 지워져요"는 시안에 없다. 서버가 종료 때 미저장 기록을 정리해서(04-api.md) 사용자에게 알린다.
 export function EndCultivationSheet({ visible, cid, onClose }: { visible: boolean; cid: string; onClose: () => void }) {
+  const router = useRouter();
   const [step, setStep] = useState<'options' | 'confirm'>('options');
   const end = useRun();
   // 닫혀 있는 동안은 첫 단계로 되돌려 둔다(다시 열면 옵션부터)
@@ -22,6 +26,21 @@ export function EndCultivationSheet({ visible, cid, onClose }: { visible: boolea
       {step === 'options' ? (
         <>
           <SheetTitle title="재배 옵션" onClose={onClose} />
+          <Pressable
+            onPress={() => {
+              onClose();
+              router.push('/kit-recommendation');
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="다음 키트 추천받기, 답변과 지금까지의 기록으로 다음에 키울 키트를 추천받아요"
+            style={styles.option}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={styles.optionName}>다음 키트 추천받기</Text>
+              <Text style={styles.optionSub}>지금까지의 기록으로 다음에 키울 키트를 추천받아요.</Text>
+            </View>
+            <Chevron />
+          </Pressable>
           <Pressable onPress={() => setStep('confirm')} accessibilityRole="button" accessibilityLabel="재배 끝내기, 수확 없이 이번 재배를 마쳐요" style={styles.option}>
             <View style={{ flex: 1 }}>
               <Text style={styles.optionName}>재배 끝내기</Text>

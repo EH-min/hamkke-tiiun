@@ -1,4 +1,4 @@
-import type { CreateRecordRequest, CreateRecordResponse, SaveRecordRequest, UploadedPhoto } from '@/types/api';
+import type { CreateRecordRequest, CreateRecordResponse, KitRecommendationRequest, KitRecommendationResponse, SaveRecordRequest, UploadedPhoto } from '@/types/api';
 import type { RecordStatus } from '@/types/enums';
 import { getFirebaseAuth } from './firebase';
 
@@ -82,6 +82,15 @@ export const redraftRecord = (rid: string, expected_run: number): Promise<unknow
 
 /** S10 [수확하고 앨범 만들기] / [다시 만들기]. 서버가 재배를 끝내고 앨범 만들기를 등록한다 (04-api.md). 앨범이 이미 만들어지는 중이면 아무것도 하지 않는다. */
 export const completeCultivation = (cid: string): Promise<unknown> => request('POST', `/cultivations/${cid}/complete`, {});
+
+/** 다음 키트 추천 안내의 현재 버전 (04-api.md). 다르면 서버가 409 KIT_RECOMMENDATION_NOTICE_CHANGED로 거절한다. */
+export const KIT_RECOMMENDATION_NOTICE_VERSION = '1';
+
+/** 다음 키트 추천. 안내를 확인하지 않았으면 403 KIT_RECOMMENDATION_ACK_REQUIRED, 하루 10회를 넘기면 429 KIT_RECOMMENDATION_LIMIT_REACHED (04-api.md). */
+export const recommendKits = (input: KitRecommendationRequest): Promise<KitRecommendationResponse> => request('POST', '/kit-recommendations', input);
+
+/** 다음 키트 추천 안내를 보호자가 확인했다고 서버에 알린다(204). 같은 버전을 다시 보내도 처음 확인 시각이 유지된다. */
+export const acknowledgeKitRecommendation = (): Promise<unknown> => request('POST', '/kit-recommendations/acknowledgment', { notice_version: KIT_RECOMMENDATION_NOTICE_VERSION });
 
 /** S4 [재배 끝내기]. 수확 없이 재배를 마친다(202, 본문 없음). 저장한 기록과 사진은 남고, 저장하지 않은 기록은 서버가 정리한다. 서버가 기능을 켜기 전에는 503 CULTIVATION_END_UNAVAILABLE (04-api.md). */
 export const endCultivation = (cid: string): Promise<unknown> => request('POST', `/cultivations/${cid}/end`, {});
