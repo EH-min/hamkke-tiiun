@@ -73,7 +73,11 @@ export default function RoadmapScreen() {
 
 function Body({ c, today, records, urls }: { c: CultivationDoc; today: string; records: { id: string; data: RecordDoc }[] | null; urls: Record<string, string> }) {
   const finished = c.status === 'done';
-  const current = displayStep(c, today);
+  // 수확 없이 끝낸 재배(ended): 경과일은 종료일에서 멈추고, 현재 단계 카드와 오늘의 가이드는 보이지 않는다. 다른 기기에서 종료해도 열어 둔 화면이 재배 중처럼 남지 않게 한다.
+  const ended = c.status === 'ended';
+  // 수확일·종료일이 모두 없는 옛 재배는 날짜를 알 수 없어서 오늘 기준으로 둔다
+  const asOf = c.status === 'active' ? today : (c.harvested_at ?? c.ended_at ?? today);
+  const current = displayStep(c, asOf);
   const currentIndex = finished ? STEP_ORDER.length : STEP_ORDER.indexOf(current);
   const todayGuide = stepGuide(c, current);
   const item = c.schedule.find((i) => i.kind === 'growth' && i.step === current);
@@ -84,20 +88,20 @@ function Body({ c, today, records, urls }: { c: CultivationDoc; today: string; r
     <ScrollView contentContainerStyle={styles.body}>
       <View style={styles.head}>
         <Text style={styles.name}>{c.plant_name}</Text>
-        {!finished && (
+        {!finished && !ended && (
           <View style={styles.chip}>
             <Text style={styles.chipText}>{`${stepNumber(current)}단계`}</Text>
           </View>
         )}
       </View>
-      <Text style={styles.sub}>{`${formatMonthDay(c.planted_at)}에 심음 · ${plantedDay(c, finished ? (c.harvested_at ?? today) : today)}일째`}</Text>
+      <Text style={styles.sub}>{`${formatMonthDay(c.planted_at)}에 심음 · ${plantedDay(c, asOf)}일째`}</Text>
       <View style={styles.divider} />
 
       <View style={styles.list}>
         <View style={styles.line} />
         {STEP_ORDER.map((step, i) => {
           const doneAt = c.step_done_at?.[step];
-          const state: State = i < currentIndex ? (doneAt ? 'achieved' : step === 'wait' ? 'period' : 'skipped') : i === currentIndex ? 'current' : 'future';
+          const state: State = i < currentIndex ? (doneAt ? 'achieved' : step === 'wait' ? 'period' : 'skipped') : i === currentIndex && !ended ? 'current' : doneAt ? 'achieved' : 'future';
           const title = `${stepNumber(step)}. ${stepTitle(c, step) ?? step}`;
           const photo = state === 'achieved' && records ? achievedPhoto(records, step, doneAt) : undefined;
           return (

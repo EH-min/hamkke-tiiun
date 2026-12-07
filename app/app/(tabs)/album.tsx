@@ -24,7 +24,8 @@ export default function AlbumTab() {
   const { user } = useAuth();
   const { user: profile } = useUser(user?.uid);
   const activeId = profile?.active_cultivation_id;
-  const { past } = usePastCultivations(user?.uid, true);
+  const { past: finished } = usePastCultivations(user?.uid, true);
+  const past = finished.filter((p) => p.data.status === 'done'); // 수확 없이 끝낸 재배(ended)는 앨범이 없어서 마이의 지난 재배에서 본다
   const who = profile?.call_name ?? '아이';
 
   return (

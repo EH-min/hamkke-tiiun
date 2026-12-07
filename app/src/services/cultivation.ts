@@ -16,6 +16,9 @@ export function plantedDay(c: Pick<CultivationDoc, 'planted_at'>, today: string)
   return Math.max(1, daysBetween(c.planted_at, today) + 1);
 }
 
+/** 재배가 끝난 날(수확일 또는 수확 없이 종료한 날). 끝나지 않았으면 심은 날. */
+export const finishedAt = (c: Pick<CultivationDoc, 'harvested_at' | 'ended_at' | 'planted_at'>): string => c.harvested_at ?? c.ended_at ?? c.planted_at;
+
 /** 1~5 */
 export const stepNumber = (step: RoadmapStep) => STEP_ORDER.indexOf(step) + 1;
 export const circledStep = (step: RoadmapStep) => CIRCLED[stepNumber(step) - 1];

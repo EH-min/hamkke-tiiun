@@ -11,6 +11,7 @@ type Props = {
   stepName: string;
   onRoadmap: () => void;
   onCompare: () => void;
+  onMenu?: () => void; // 재배 옵션(⋮) 열기. 없으면 ⋮를 그리지 않는다
 };
 
 function StepIcon({ source }: { source: ImageSourcePropType }) {
@@ -30,7 +31,7 @@ function LinkButton({ label, onPress }: { label: string; onPress: () => void }) 
   );
 }
 
-export function CultivationCard({ image, plantName, subtitle, progress, stepName, onRoadmap, onCompare }: Props) {
+export function CultivationCard({ image, plantName, subtitle, progress, stepName, onRoadmap, onCompare, onMenu }: Props) {
   return (
     <View style={styles.card} accessibilityLabel="내 재배 카드">
       <View style={styles.head}>
@@ -44,6 +45,13 @@ export function CultivationCard({ image, plantName, subtitle, progress, stepName
         <View style={styles.pill} accessibilityLabel={`진행 ${progress}/5`}>
           <Text style={styles.pillText}>{progress} / 5</Text>
         </View>
+        {onMenu && (
+          <Pressable onPress={onMenu} accessibilityRole="button" accessibilityLabel="재배 옵션" style={styles.menu}>
+            <View style={styles.dot} />
+            <View style={styles.dot} />
+            <View style={styles.dot} />
+          </Pressable>
+        )}
       </View>
       <Text style={styles.step}>{stepName}</Text>
       <View style={styles.divider} />
@@ -64,6 +72,8 @@ const styles = StyleSheet.create({
   name: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 24, color: colors.text },
   sub: { marginTop: 4, fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
   pill: { height: 25, minWidth: 49, borderRadius: 12.5, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
+  menu: { width: 36, height: 36, marginTop: -3, marginRight: -8, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  dot: { width: 3.5, height: 3.5, borderRadius: 2, backgroundColor: colors.text },
   pillText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 17, color: colors.green800 },
   step: { marginTop: 7, marginLeft: 14, fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   divider: { height: 1, marginTop: 3, marginHorizontal: 14, backgroundColor: colors.line },

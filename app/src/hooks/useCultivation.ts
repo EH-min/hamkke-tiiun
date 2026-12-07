@@ -32,7 +32,7 @@ export function useCultivation(uid: string | undefined, cid: string | undefined)
   return { loading, cultivation: key && !loading ? (snap?.data ?? null) : null, failed: snap?.key === key && !!snap.failed, reload };
 }
 
-// 끝난 재배(status=done) 목록, 최근에 수확한 순. 진행 중 재배가 없을 때 홈에 [새 재배 시작]을 보일지 정하는 데 쓴다.
+// 끝난 재배(수확한 done, 수확 없이 끝낸 ended) 목록, 최근에 끝낸 순. 진행 중 재배가 없을 때 홈에 [새 재배 시작]을 보일지 정하는 데 쓴다.
 // enabled가 false면 구독하지 않는다. 읽기에 실패하면 빈 목록이다(S3로 보낸다).
 export function usePastCultivations(uid: string | undefined, enabled: boolean): { loading: boolean; past: { id: string; data: CultivationDoc }[] } {
   const [snap, setSnap] = useState<Many | null>(null);
@@ -41,11 +41,11 @@ export function usePastCultivations(uid: string | undefined, enabled: boolean): 
     const db = uid && enabled ? getFirebaseDb() : null;
     if (!uid || !db) return;
     const unsubscribe = onSnapshot(
-      query(collection(db, 'users', uid, 'cultivations'), where('status', '==', 'done')),
+      query(collection(db, 'users', uid, 'cultivations'), where('status', 'in', ['done', 'ended'])),
       (s) => {
         const items = s.docs.map((d) => ({ id: d.id, data: d.data() as CultivationDoc }));
-        // harvested_at은 날짜만이라 같은 날이면 만든 시각(created_at) 내림차순으로 가린다.
-        items.sort((a, b) => (b.data.harvested_at ?? '').localeCompare(a.data.harvested_at ?? '') || b.data.created_at.toMillis() - a.data.created_at.toMillis());
+        // 끝난 날(harvested_at 또는 ended_at)은 날짜만이라 같은 날이면 만든 시각(created_at) 내림차순으로 가린다.
+        items.sort((a, b) => (b.data.harvested_at ?? b.data.ended_at ?? '').localeCompare(a.data.harvested_at ?? a.data.ended_at ?? '') || b.data.created_at.toMillis() - a.data.created_at.toMillis());
         setSnap({ uid, items });
       },
       () => setSnap({ uid, items: [] }),

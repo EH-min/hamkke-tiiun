@@ -1,9 +1,12 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
 import { CultivationCard } from '@/components/CultivationCard';
+import { EndCultivationSheet } from '@/components/EndCultivationSheet';
+import { EndedCultivationCard } from '@/components/EndedCultivationCard';
 import { GuideCard } from '@/components/GuideCard';
 import { Chevron } from '@/components/Icon';
 import { ListRow } from '@/components/ListRow';
@@ -13,9 +16,10 @@ import { useAlbum, useCultivation, usePastCultivations } from '@/hooks/useCultiv
 import { useOpenRecord } from '@/hooks/useOpenRecord';
 import { usePhotoUrls } from '@/hooks/usePhotoUrls';
 import { useRecentRecords } from '@/hooks/useRecentRecords';
+import { useSavedRecordsState } from '@/hooks/useSavedRecords';
 import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
-import { displayStep, plantedDay, stepGuide, stepHeadline, stepNumber, stepTitle } from '@/services/cultivation';
+import { displayStep, finishedAt, plantedDay, stepGuide, stepHeadline, stepNumber, stepTitle } from '@/services/cultivation';
 import { kitImage } from '@/services/kits';
 import { stepImage } from '@/services/stepImages';
 import { formatMonthDay } from '@/services/kst';
@@ -42,7 +46,7 @@ export default function HomeScreen() {
         {cultivation ? (
           <ActiveHome uid={user?.uid} cid={activeId} cultivation={cultivation} />
         ) : !activeId && past[0] ? (
-          <PostHarvest uid={user?.uid} id={past[0].id} cultivation={past[0].data} who={who} />
+          past[0].data.status === 'ended' ? <EndedHome uid={user?.uid} id={past[0].id} cultivation={past[0].data} /> : <PostHarvest uid={user?.uid} id={past[0].id} cultivation={past[0].data} who={who} />
         ) : activeId && !loading ? (
           <Text style={styles.empty}>재배 정보를 불러오지 못했어요. 잠시 후 다시 열어 주세요.</Text>
         ) : null}
@@ -62,6 +66,7 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
   const photos = records?.map((r) => coverPath(r.data)) ?? [];
   const urls = usePhotoUrls(photos.filter((p): p is string => !!p));
   const title = stepTitle(cultivation, step) ?? '';
+  const [menu, setMenu] = useState(false);
 
   return (
     <>
@@ -101,7 +106,9 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
         stepName={title}
         onRoadmap={() => router.push('/roadmap')}
         onCompare={() => router.push({ pathname: '/then-now', params: { cid } })}
+        onMenu={cid ? () => setMenu(true) : undefined}
       />
+      {cid && <EndCultivationSheet visible={menu} cid={cid} onClose={() => setMenu(false)} />}
 
       {/* ④ 단계 이후 노출 (02-ux.md) */}
       {stepNumber(step) >= 4 && <Button label="수확했어요" variant="secondary" onPress={() => router.push({ pathname: '/harvest', params: { cid } })} />}
@@ -127,6 +134,27 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
         )}
       </View>
     </>
+  );
+}
+
+// 수확 없이 끝낸 재배가 가장 최근일 때 (Figma "S4 홈 · 수확 없이 재배를 마쳤어요"): 앨범 없이 [새 재배 시작]과 저장한 기록 목록으로 가는 카드를 보여 준다.
+// 저장한 기록이 하나도 없으면 카드 대신 "아직 남긴 기록이 없어요."를 둔다.
+function EndedHome({ uid, id, cultivation }: { uid?: string; id: string; cultivation: CultivationDoc }) {
+  const router = useRouter();
+  const { records } = useSavedRecordsState(uid, id);
+  const count = records?.length;
+  return (
+    <View style={styles.ended}>
+      <Text style={styles.endedLine}>{`${cultivation.plant_name} · ${formatMonthDay(finishedAt(cultivation))} 종료`}</Text>
+      <Text style={styles.endedTitle}>이번 재배를 마쳤어요</Text>
+      <Text style={styles.endedSub}>{count ? '저장한 사진과 일기는 지난 재배에 남아 있어요.' : '원할 때 새 재배를 시작할 수 있어요.'}</Text>
+      <View style={{ marginTop: 10 }}>
+        <Button label="새 재배 시작" onPress={() => router.push('/start')} />
+      </View>
+      <View style={styles.endedDivider} />
+      <Text style={styles.endedSection}>지난 재배</Text>
+      {count === 0 ? <Text style={styles.empty}>아직 남긴 기록이 없어요.</Text> : <EndedCultivationCard cultivation={cultivation} count={count} onPress={() => router.push({ pathname: '/past/[cid]', params: { cid: id } })} />}
+    </View>
   );
 }
 
@@ -172,6 +200,12 @@ function PostHarvest({ uid, id, cultivation, who }: { uid?: string; id: string; 
 }
 
 const styles = StyleSheet.create({
+  ended: { gap: 8 },
+  endedLine: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  endedTitle: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 36, color: colors.text },
+  endedSub: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.textSub },
+  endedDivider: { height: 1, marginTop: 10, backgroundColor: colors.line },
+  endedSection: { marginTop: 4, fontFamily: fonts.bold, fontSize: 17, lineHeight: 26, color: colors.text },
   safe: { flex: 1, backgroundColor: colors.raised },
   scroll: { flex: 1, backgroundColor: colors.raised },
   // 아래 40은 촬영 버튼이 하단 바 위로 겹치는 자리(30)와 여백이다.

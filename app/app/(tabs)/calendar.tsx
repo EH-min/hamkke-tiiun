@@ -39,7 +39,8 @@ export default function CalendarScreen() {
   const today = useToday();
 
   const from = cultivation?.planted_at ?? today;
-  const to = activeId ? today : (cultivation?.harvested_at ?? today);
+  // 수확일·종료일이 모두 없는 옛 재배는 마지막 날을 알 수 없어서 오늘까지 열어 둔다
+  const to = activeId ? today : (cultivation?.harvested_at ?? cultivation?.ended_at ?? today);
   const [selected, setSelected] = useState(dateParam ?? today);
   const [view, setView] = useState(() => {
     const { year, month } = parseDate(dateParam ?? today);
@@ -62,7 +63,9 @@ export default function CalendarScreen() {
   const shownIndex = Math.min(toYM.year * 12 + toYM.month - 1, Math.max(fromYM.year * 12 + fromYM.month - 1, view.year * 12 + view.month - 1));
   const shown = { year: Math.floor(shownIndex / 12), month: (shownIndex % 12) + 1 };
   const result = useMonthRecords(user?.uid, cid, shown.year, shown.month);
-  const records = Array.isArray(result) ? result : [];
+  // 종료한 재배는 서버가 저장하지 않은 기록(초안·분석 실패·재촬영)을 곧 지우고 저장도 막는다. 정리 전에도 저장한 기록만 보여 준다.
+  // 삭제를 마치지 못한 기록(delete_pending)은 종료 전에 실패한 삭제를 다시 시도할 수 있게 남긴다.
+  const records = (Array.isArray(result) ? result : []).filter((r) => cultivation?.status !== 'ended' || (r.data.status === 'saved' || !!r.data.delete_pending));
   const byDate = new Map<string, MonthRecord[]>();
   for (const r of records) byDate.set(r.data.record_date, [...(byDate.get(r.data.record_date) ?? []), r]);
   const dayRecords = byDate.get(sel) ?? [];
@@ -97,9 +100,11 @@ export default function CalendarScreen() {
     setSelected(clamp(next.year === parseDate(today).year && next.month === parseDate(today).month ? today : toDateString(next.year, next.month, 1), from, to));
   };
 
-  // 삭제가 끝나지 않은 기록은 S9에서 삭제를 다시 시도한다. 사진 정리가 남은 저장 기록은 S7에서 이어 간다.
+  // 삭제가 끝나지 않은 기록은 S9에서 삭제를 다시 시도한다. 재배 상태를 모르거나(아직 읽는 중·읽기 실패) 종료한 재배면 기록 종류와 상관없이 S9가 판단한다:
+  // S9가 읽기 전용으로 열거나, 상태를 확인한 뒤에만 S7로 보낸다(S7에서는 종료한 재배의 기록을 저장할 수 없다).
+  // 진행 중이거나 수확한 재배의 사진 정리가 남은 저장 기록은 S7에서 이어 간다.
   const open = (r: MonthRecord) =>
-    r.data.delete_pending || (r.data.status === 'saved' && !hasPendingCleanup(r.data))
+    r.data.delete_pending || !cultivation || cultivation.status === 'ended' || (r.data.status === 'saved' && !hasPendingCleanup(r.data))
       ? router.push({ pathname: '/record/detail/[id]', params: { id: r.id } })
       : router.push({ pathname: '/record/[id]', params: { id: r.id } });
 
