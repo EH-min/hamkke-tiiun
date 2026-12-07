@@ -205,6 +205,10 @@ def _diary_activities(final_text: Any) -> list[str]:
     return list(detected)
 
 
+HARVESTED_INGREDIENT_CLAIM = re.compile(
+    r"(?:수확한|거둔)\s*(?:재료|상추|채소|잎|작물)\s*(?:으?로|[을를]\s*(?:넣|사용|활용|쓰|썼|쓴)|[이가]\s*들어(?:간|갔|가|있))"
+    r"|(?:수확물|결실).{0,12}(?:식탁|맛보)"
+)
 ALBUM_EVENT_MENTIONS = {
     "plant": re.compile(r"씨앗.{0,12}(?:심었|심은|심기)"),
     "water_nutrient": re.compile(r"영양제|물을\s*(?:주|챙|보충)"),
@@ -219,7 +223,7 @@ ALBUM_EVENT_MENTIONS = {
     "photo_comparison": re.compile(r"사진.{0,20}비교"),
     "sandwich_making": re.compile(r"샌드위치"),
     "salad_making": re.compile(r"샐러드"),
-    "harvest_cooking": re.compile(r"수확한.{0,24}요리"),
+    "harvest_cooking": re.compile(r"수확한.{0,24}요리|" + HARVESTED_INGREDIENT_CLAIM.pattern),
     "sprouted": re.compile(r"싹.{0,10}(?:돋|나왔|튼)"),
     "more_leaves": re.compile(r"잎.{0,10}늘"),
     "flowered": re.compile(r"꽃.{0,10}(?:피었|폈|핀)"),
@@ -228,10 +232,6 @@ ALBUM_EVENT_MENTIONS = {
 }
 KOREAN_ALBUM_DATE = r"(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일"
 EXPLICIT_ALBUM_DATE = re.compile(rf"(?<!\d)(?:\d{{4}}-\d{{2}}-\d{{2}}|{KOREAN_ALBUM_DATE})(?!\d)")
-HARVESTED_INGREDIENT_CLAIM = re.compile(
-    r"(?:수확한|거둔)\s*(?:재료|상추|채소|잎|작물)\s*(?:으?로|[을를]\s*(?:넣|사용|활용)|[이가]\s*들어(?:간|갔|가|있))"
-    r"|(?:수확물|결실).{0,12}(?:식탁|맛보)"
-)
 CLOSING_ACTIVITY_CLAIM = re.compile(
     r"(?:물|영양제)(?:을|를)?.{0,16}(?:주었|줬|보충했|챙겼)|"
     r"(?:샌드위치|샐러드|요리).{0,20}(?:만들|했|먹었)|맛봤|맛보았|먹었"
@@ -275,35 +275,68 @@ def _date_matches(label: str, recorded: str) -> bool:
     )
 
 
+def _activity_date_label(
+    sentence: str, mention: re.Match[str], labels: list[re.Match[str]]
+) -> re.Match[str]:
+    before = [label for label in labels if label.end() <= mention.start()]
+    after = [label for label in labels if label.start() >= mention.end()]
+    overlapping = [label for label in labels if label.start() < mention.end() and label.end() > mention.start()]
+    if len(overlapping) > 1:
+        raise ValueError("Album caption did not clearly attribute a date to an activity.")
+    if overlapping:
+        return overlapping[0]
+    if not before:
+        return after[0]
+    if not after:
+        return before[-1]
+
+    left, right = before[-1], after[0]
+    left_gap = sentence[left.end():mention.start()]
+    right_gap = sentence[mention.end():right.start()]
+    if re.search(r"[,;]|그리고|반면|이어서", left_gap):
+        return right
+    if re.search(r"[,;]|그리고|반면|이어서", right_gap):
+        return left
+    if re.search(r"(?:날짜|날|때)(?:은|는|이|가)?\s*$", right_gap) and not any(
+        pattern.search(right_gap) for pattern in ALBUM_EVENT_MENTIONS.values()
+    ):
+        return right
+    if re.match(r"\s*(?:이고|이었고|이며|이었으며)", left_gap):
+        return right
+    if re.match(r"\s*(?:에는|엔|에|부터)", left_gap):
+        return left
+    return left if len(left_gap) <= len(right_gap) else right
+
+
 def _validate_explicit_dates(
     sentence: str, labels: list[re.Match[str]], event_dates: dict[str, set[str]], cited_days: set[str]
-) -> None:
+) -> list[set[str]]:
+    possible_dates = list(event_dates.values())
     if not labels:
-        return
-    relevant_days = set.union(*event_dates.values()) if event_dates else cited_days
+        return possible_dates
+    relevant_days = set.union(*possible_dates) if possible_dates else cited_days
     if any(not any(_date_matches(label[0], day) for day in relevant_days) for label in labels) or any(
-        not any(_date_matches(label[0], day) for label in labels for day in days) for days in event_dates.values()
+        not any(_date_matches(label[0], day) for label in labels for day in days) for days in possible_dates
     ):
         raise ValueError("Album caption attributed an activity to an unrecorded date.")
 
-    if len(labels) < 2:
-        return
-    dates_follow_events = any(
-        ALBUM_EVENT_MENTIONS[code].search(sentence[:labels[0].start()]) for code in event_dates
-    )
-    for index, label in enumerate(labels):
-        if dates_follow_events:
-            start = labels[index - 1].end() if index else 0
-            clause = sentence[start:label.start()]
-        else:
-            end = labels[index + 1].start() if index + 1 < len(labels) else len(sentence)
-            clause = sentence[label.end():end]
-        for code, days in event_dates.items():
-            if ALBUM_EVENT_MENTIONS[code].search(clause) and not any(
-                _date_matches(label[0], day) for day in days
-            ):
+    attributed_dates = []
+    assigned_positions = set()
+    for code, days in event_dates.items():
+        for mention in ALBUM_EVENT_MENTIONS[code].finditer(sentence):
+            label = _activity_date_label(sentence, mention, labels)
+            matching_days = {day for day in days if _date_matches(label[0], day)}
+            if not matching_days:
                 raise ValueError("Album caption swapped dates between activities.")
+            attributed_dates.append(matching_days)
+            assigned_positions.add(label.start())
 
+    # A single recognized activity can be described as recurring on several dates.
+    if len(event_dates) == 1 and len(attributed_dates) == 1:
+        return [{day for day in relevant_days if any(_date_matches(label[0], day) for label in labels)}]
+    if event_dates and len(assigned_positions) != len(labels):
+        raise ValueError("Album caption did not clearly attribute each date to an activity.")
+    return attributed_dates
 
 
 def _validate_caption_dates(
@@ -342,19 +375,21 @@ def _validate_caption_dates(
                 if ALBUM_EVENT_MENTIONS[code].search(sentence)
             }
             labels = list(EXPLICIT_ALBUM_DATE.finditer(sentence))
-            _validate_explicit_dates(sentence, labels, mentioned, cited_days)
-            related = set.intersection(*mentioned.values()) if mentioned else cited_days
-            if labels:
-                related = {day for day in related if any(_date_matches(label[0], day) for label in labels)}
+            attributed = _validate_explicit_dates(sentence, labels, mentioned, cited_days)
+            matched_days = {day for day in cited_days if any(_date_matches(label[0], day) for label in labels)}
+            related = set.intersection(*attributed) if attributed else matched_days if labels else cited_days
             if SAME_DAY_REFERENCE.search(sentence):
-                related = related & previous_dates if previous_dates else set()
+                if previous_dates:
+                    related = related & previous_dates
+                elif not labels:
+                    related = set()
                 if not related:
                     raise ValueError("Album caption used a same-day reference without a shared cited date.")
                 previous_dates = related
-            elif SAME_OCCASION.search(sentence) and mentioned and not related:
+            elif SAME_OCCASION.search(sentence) and attributed and not related:
                 raise ValueError("Album caption combined activities recorded on different dates.")
             else:
-                previous_dates = related or (set.union(*mentioned.values()) if mentioned else cited_days)
+                previous_dates = related or (set.union(*attributed) if attributed else matched_days if labels else cited_days)
 
 
 def _render_album_view(
