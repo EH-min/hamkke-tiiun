@@ -5,7 +5,7 @@ from typing import Annotated, Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
@@ -15,6 +15,7 @@ from app.models import (
     CreateRecordRequest,
     CreateRecordResponse,
     AnalysisRunRequest,
+    RecordStatus,
     RetryRecordRequest,
     RoadmapStep,
     SaveRecordRequest,
@@ -924,12 +925,37 @@ async def redraft_record(
 def delete_record(
     rid: str,
     user: Annotated[dict[str, Any], Depends(require_user)],
+    # 사용자가 삭제를 확인한 시점의 기록 내용. 주면 삭제를 선점하는 같은 트랜잭션에서 비교해, 다르면 409 RECORD_CHANGED로 거절한다.
+    # (앱의 확인과 이 요청 사이에 다른 기기에서 저장하거나 사진을 다시 올린 기록을 안내와 다르게 지우지 않기 위해서다.) 모두 생략하면 기존 동작과 같다.
+    # expected_status는 여러 번 줄 수 있다(허용하는 상태). 기록의 지금 상태가 이 안에 없으면 거절한다.
+    expected_status: Annotated[list[RecordStatus] | None, Query()] = None,
+    expected_run: Annotated[int | None, Query(ge=0)] = None,
+    # 확인한 기록의 record_instance_id. 같은 rid로 지우고 다시 만든 기록을 지우지 않기 위해서다. 빈 문자열은 "확인할 때 인스턴스 값이 없었다"는 뜻이다(옛 기록).
+    expected_instance: Annotated[str | None, Query(max_length=64)] = None,
+    confirmed_diary: Annotated[bool, Query()] = True,
 ) -> Response:
-    _delete_record(user["uid"], rid)
+    _delete_record(
+        user["uid"],
+        rid,
+        expected_status=expected_status,
+        expected_run=expected_run,
+        expected_instance=expected_instance,
+        confirmed_diary=confirmed_diary,
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-def _delete_record(uid: str, rid: str, ended_cultivation_id: str | None = None) -> None:
+def _delete_record(
+    uid: str,
+    rid: str,
+    ended_cultivation_id: str | None = None,
+    *,
+    # 사용자가 삭제를 확인한 시점의 기록 내용(delete_record의 query와 같다). 재배 종료 정리처럼 확인 없이 지우는 경로는 모두 생략한다.
+    expected_status: list[str] | None = None,
+    expected_run: int | None = None,
+    expected_instance: str | None = None,
+    confirmed_diary: bool = True,
+) -> None:
     client = get_firestore_client()
     user_ref = client.collection("users").document(uid)
     record_ref = user_ref.collection("records").document(rid)
@@ -956,6 +982,18 @@ def _delete_record(uid: str, rid: str, ended_cultivation_id: str | None = None) 
             raise _error("PHOTO_CLEANUP_IN_PROGRESS", "Photo cleanup is in progress. Retry shortly.", 409)
         if _claim_is_active(record, "delete_claim", now):
             raise _error("RECORD_DELETE_IN_PROGRESS", "Record deletion is in progress.", 409)
+        # 기록 인스턴스는 삭제 재시도(delete_pending)에서도 비교한다. 같은 ID로 다시 만들어진 다른 기록을 지우지 않기 위해서다.
+        if expected_instance is not None and (record.get("record_instance_id") or "") != expected_instance:
+            raise _error("RECORD_CHANGED", "Record changed since it was confirmed. Refresh and try again.", 409)
+        # 삭제를 마치지 못해 다시 지우는 기록(delete_pending)은 상태·회차·일기 유무를 비교하지 않는다. 이미 지우기로 한 기록이다.
+        if record.get("delete_pending") is not True:
+            diary_exists = bool(record.get("draft_text") or record.get("final_text"))
+            if (
+                (expected_status is not None and record.get("status") not in expected_status)
+                or (expected_run is not None and int(record.get("analysis_run", 0)) != expected_run)
+                or (not confirmed_diary and diary_exists)
+            ):
+                raise _error("RECORD_CHANGED", "Record changed since it was confirmed. Refresh and try again.", 409)
         if record.get("status") == "saved":
             _invalidate_album_in_transaction(
                 transaction,
