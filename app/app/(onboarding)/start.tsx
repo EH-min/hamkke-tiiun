@@ -168,7 +168,14 @@ export default function StartScreen() {
             </Text>
           )}
           {error?.needsLogin && <Button label="다시 로그인" variant="secondary" onPress={() => signOut()} />}
-          {created && waitingSync && <Button label="다시 확인" variant="secondary" loading={checking} loadingLabel="확인 중…" onPress={onRecheck} />}
+          {created && waitingSync && (
+            <>
+              <Button label="다시 확인" variant="secondary" loading={checking} loadingLabel="확인 중…" onPress={onRecheck} />
+              {/* 앱 반영이 계속 실패해도 이 화면에 갇히지 않게 한다. 재배는 이미 만들어졌고 선택(키트·날짜)은 잠긴 채로 둔다.
+                  돌아갈 화면이 있으면 이전 화면으로, 첫 가입이면 로그인(S1)으로 나간다(로그아웃). */}
+              <Button label={router.canGoBack() ? '나가기' : '로그인 화면으로'} variant="secondary" disabled={checking} onPress={() => (router.canGoBack() ? router.back() : signOut())} />
+            </>
+          )}
           <Button label="재배 시작하기" loadingLabel="시작하는 중…" loading={saving} disabled={!kitId} onPress={onStart} />
         </View>
       </SafeAreaView>
