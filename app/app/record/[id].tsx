@@ -29,6 +29,8 @@ import type { RecordDoc } from '@/types/record';
 // 삭제 확인 시트의 문구가 맞는 기록 상태. 서버의 최신 상태가 이 밖이면(다른 기기에서 저장 등) 지우지 않는다.
 const NO_DIARY: readonly RecordStatus[] = ['analyzing', 'needs_retake', 'failed'];
 const WITH_DIARY: readonly RecordStatus[] = ['draft', 'failed'];
+// 재촬영·분석 실패 화면의 삭제 문구. 사진만 있는 기록은 "올린 사진"만, 다시 쓰기에 실패한 기록처럼 이전 초안이 남은 기록은 일기도 함께 지워지므로 그에 맞게 알린다.
+const deleteMessage = (r: RecordDoc) => (r.draft_text || r.final_text ? DELETE_TEXT.withDiary : DELETE_TEXT.photosOnly);
 const STALE_MS = 5 * 60 * 1000; // 5분 넘게 진행이 없으면 "시간이 오래 걸리고 있어요" (02-ux.md)
 const STEP_LABEL: Record<RoadmapStep, string> = { plant: '씨앗 심기', wait: '싹 기다리기', sprout: '새싹 만나기', leaf: '잎이 자라요', harvest: '수확·꽃' };
 const STEPS = Object.keys(STEP_LABEL) as RoadmapStep[];
@@ -200,7 +202,7 @@ function Failed({ rid, record, stuck, onManual }: { rid: string; record: RecordD
       <Heading date={record.record_date} count={stuck ? record.photos.length : undefined} title={title} />
       <Text style={styles.sub}>{sub}</Text>
       {stuck && <PhotoStrip photos={record.photos} urls={urls} height={86} />}
-      <DeleteRecordSheet visible={confirmDelete} rid={rid} message={DELETE_TEXT.photosOnly} allowed={NO_DIARY} onClose={() => setConfirmDelete(false)} onDeleted={() => router.replace('/')} />
+      <DeleteRecordSheet visible={confirmDelete} rid={rid} message={deleteMessage(record)} allowed={NO_DIARY} onClose={() => setConfirmDelete(false)} onDeleted={() => router.replace('/')} />
     </Screen>
   );
 }
@@ -237,7 +239,7 @@ function Retake({ rid, record }: { rid: string; record: RecordDoc }) {
           </View>
         </View>
       </BottomSheet>
-      <DeleteRecordSheet visible={confirmDelete} rid={rid} message={DELETE_TEXT.photosOnly} allowed={NO_DIARY} onClose={() => setConfirmDelete(false)} onDeleted={() => router.replace('/')} />
+      <DeleteRecordSheet visible={confirmDelete} rid={rid} message={deleteMessage(record)} allowed={NO_DIARY} onClose={() => setConfirmDelete(false)} onDeleted={() => router.replace('/')} />
     </SafeAreaView>
   );
 }
