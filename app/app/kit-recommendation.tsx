@@ -43,6 +43,7 @@ export default function KitRecommendation() {
   const router = useRouter();
   // 재배가 진행 중이면 추천만 보여 준다: 새 재배는 지금 재배를 마친 뒤에 시작할 수 있어서(서버 ACTIVE_EXISTS) [이 키트 선택]을 숨긴다.
   const { user } = useAuth();
+  const uid = user?.uid;
   const { loading: profileLoading, user: profile } = useUser(user?.uid);
   const hasActive = !!profile?.active_cultivation_id;
   // 진행 중인 재배가 없다고 확인된 때만 새 재배(/start)로 보낸다. 프로필을 읽는 중이거나 읽지 못했으면 시작 버튼을 보여 주지 않는다.
@@ -61,11 +62,11 @@ export default function KitRecommendation() {
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   async function fetchRecommendations() {
-    if (!answers || running.current) return;
+    if (!answers || !uid || running.current) return;
     running.current = true;
     setStep('loading');
     try {
-      const res = await recommendKits(answers);
+      const res = await recommendKits(answers, uid); // 답변을 받은 계정과 요청을 보내는 계정이 같을 때만 보낸다
       // 카탈로그에 없는 키트는 고를 수 없으니 뺀다(서버가 카탈로그 안에서만 고르지만, 앱 카탈로그와 어긋나도 깨지지 않게)
       const known = res.recommendations.filter((r) => KITS.some((k) => k.kit_id === r.kit_id));
       if (known.length === 0) throw new ApiError('EMPTY', 0, 'no known kit');
@@ -73,7 +74,8 @@ export default function KitRecommendation() {
       setStep('result');
     } catch (e) {
       const code = e instanceof ApiError ? e.code : '';
-      if (code === 'KIT_RECOMMENDATION_ACK_REQUIRED') {
+      if (code === 'ACCOUNT_CHANGED') back(); // 그 사이 로그인한 계정이 바뀌었으면 이전 계정의 답변으로 요청하지 않고 나간다
+      else if (code === 'KIT_RECOMMENDATION_ACK_REQUIRED') {
         setStep('questions');
         setAckError(null);
         setNotice(true);
@@ -85,22 +87,27 @@ export default function KitRecommendation() {
   }
 
   async function confirmNotice() {
-    if (ackBusy) return;
+    if (ackBusy || !uid) return;
     setAckBusy(true);
     setAckError(null);
     try {
-      await acknowledgeKitRecommendation();
+      await acknowledgeKitRecommendation(uid);
       setNotice(false);
       setAckBusy(false);
       await fetchRecommendations();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : '';
+      if (code === 'ACCOUNT_CHANGED') {
+        back();
+        return;
+      }
       setAckError(code === 'NETWORK' ? '인터넷 연결을 확인하고 다시 시도해 주세요.' : '안내를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
       setAckBusy(false);
     }
   }
 
-  const select = (kitId: string) => router.push({ pathname: '/start', params: { kit: kitId } });
+  // replace로 보낸다: push하면 재배 시작이 끝나 /start가 닫힐 때 이 추천 화면이 다시 열린다.
+  const select = (kitId: string) => router.replace({ pathname: '/start', params: { kit: kitId } });
 
   if (step === 'loading') {
     return (

@@ -87,10 +87,11 @@ export const completeCultivation = (cid: string): Promise<unknown> => request('P
 export const KIT_RECOMMENDATION_NOTICE_VERSION = '1';
 
 /** 다음 키트 추천. 안내를 확인하지 않았으면 403 KIT_RECOMMENDATION_ACK_REQUIRED, 하루 10회를 넘기면 429 KIT_RECOMMENDATION_LIMIT_REACHED (04-api.md). */
-export const recommendKits = (input: KitRecommendationRequest): Promise<KitRecommendationResponse> => request('POST', '/kit-recommendations', input);
+/** expectUid: 답변을 받은 계정. 요청을 보낼 때 로그인한 계정이 다르면 보내지 않는다(ACCOUNT_CHANGED). */
+export const recommendKits = (input: KitRecommendationRequest, expectUid: string): Promise<KitRecommendationResponse> => request('POST', '/kit-recommendations', input, expectUid);
 
 /** 다음 키트 추천 안내를 보호자가 확인했다고 서버에 알린다(204). 같은 버전을 다시 보내도 처음 확인 시각이 유지된다. */
-export const acknowledgeKitRecommendation = (): Promise<unknown> => request('POST', '/kit-recommendations/acknowledgment', { notice_version: KIT_RECOMMENDATION_NOTICE_VERSION });
+export const acknowledgeKitRecommendation = (expectUid: string): Promise<unknown> => request('POST', '/kit-recommendations/acknowledgment', { notice_version: KIT_RECOMMENDATION_NOTICE_VERSION }, expectUid);
 
 /** S4 [재배 끝내기]. 수확 없이 재배를 마친다(202, 본문 없음). 저장한 기록과 사진은 남고, 저장하지 않은 기록은 서버가 정리한다. 서버가 기능을 켜기 전에는 503 CULTIVATION_END_UNAVAILABLE (04-api.md). */
 export const endCultivation = (cid: string): Promise<unknown> => request('POST', `/cultivations/${cid}/end`, {});
