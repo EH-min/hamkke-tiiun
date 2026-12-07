@@ -42,8 +42,10 @@ export default function RecordDetail() {
 
   // 삭제를 마치지 못한 기록은 상태와 상관없이 여기서 삭제만 다시 시도한다
   const pendingDelete = !!record?.delete_pending;
-  // 저장 전 기록(분석 중·초안 등)이나 사진 정리가 남은 기록은 S7에서 이어 간다
-  const unfinished = !!record && !pendingDelete && (record.status !== 'saved' || hasPendingCleanup(record));
+  // 수확 없이 끝낸 재배의 기록은 S7(저장·편집)로 보내지 않는다. 서버가 저장을 막고(409 CULTIVATION_ENDED) 저장 전 기록은 곧 지운다.
+  const ended = cultivation?.status === 'ended';
+  // 저장 전 기록(분석 중·초안 등)이나 사진 정리가 남은 기록은 S7에서 이어 간다. 재배 상태를 읽기 전에는 보내지 않는다.
+  const unfinished = !!record && !cultivationLoading && !pendingDelete && !ended && (record.status !== 'saved' || hasPendingCleanup(record));
   useEffect(() => {
     if (unfinished) router.replace({ pathname: '/record/[id]', params: { id } });
   }, [unfinished, id, router]);
@@ -51,7 +53,7 @@ export default function RecordDetail() {
   const canChange = !cultivationLoading && !!cultivation && cultivation.status !== 'ended';
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-  if (loading) return <Frame onBack={leave} body={<ActivityIndicator color={colors.text} style={{ marginTop: 40 }} />} />;
+  if (loading || (record && cultivationLoading)) return <Frame onBack={leave} body={<ActivityIndicator color={colors.text} style={{ marginTop: 40 }} />} />;
   if (!record) return <Frame onBack={leave} body={del.busy ? null : <Text style={styles.sub}>기록을 찾을 수 없어요.</Text>} />;
   if (unfinished) return null;
 
@@ -74,6 +76,9 @@ export default function RecordDetail() {
       />
     );
   }
+
+  // 수확 없이 끝낸 재배의 저장 전 기록(서버가 곧 지운다)은 열지 않는다
+  if (ended && record.status !== 'saved') return <Frame onBack={leave} body={<Text style={styles.sub}>저장하지 않은 기록은 재배를 끝낼 때 지워져요.</Text>} />;
 
   // 열어 둔 사이 다른 기기에서 재배가 종료되면 편집 화면·메뉴·삭제 확인을 닫고 읽기 전용으로 돌아간다
   if (editing && canChange) {
