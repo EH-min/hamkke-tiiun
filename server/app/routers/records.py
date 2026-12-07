@@ -1102,7 +1102,7 @@ def cleanup_pending_ended_cultivations() -> None:
     )
 
     @firestore.transactional
-    def take_next(transaction: Any) -> tuple[str, str] | None:
+    def take_next(transaction: Any) -> tuple[tuple[str, str] | None, bool]:
         cursor = cursor_ref.get(transaction=transaction).to_dict() or {}
         last_path = cursor.get("last_path")
         query = pending
@@ -1110,17 +1110,21 @@ def cleanup_pending_ended_cultivations() -> None:
             query = query.start_after([True, client.document(last_path)])
         targets = list(transaction.get(query))
         if not targets:
-            if last_path:
-                transaction.delete(cursor_ref)
-            return None
+            if not last_path:
+                return None, False
+            # Firestore requires reads before writes in the transaction.
+            pending_on_wrap = bool(list(transaction.get(pending)))
+            transaction.delete(cursor_ref)
+            return None, pending_on_wrap
         ref = targets[0].reference
         transaction.set(cursor_ref, {"last_path": ref.path})
-        return ref.parent.parent.id, ref.id
+        return (ref.parent.parent.id, ref.id), False
 
     failed = False
     for _ in range(END_CLEANUP_CULTIVATION_LIMIT):
-        target = take_next(client.transaction())
+        target, pending_on_wrap = take_next(client.transaction())
         if target is None:
+            failed = failed or pending_on_wrap
             break
         try:
             cleanup_ended_cultivation(*target)
