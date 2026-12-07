@@ -1,13 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
 import { DeleteRecordSheet, deleteTarget } from '@/components/DeleteRecordSheet';
-import { Chevron } from '@/components/Icon';
+import { CoverHint, DiaryField, EditDateHeader, FreeRecordCard, StepCard, StepPickerSheet } from '@/components/EditParts';
 import { KeyboardAvoid } from '@/components/KeyboardAvoid';
-import { BottomSheet, CareCard, CompareCard, ExcludedBanner, PhotoStrip, ProgressSteps, SheetTitle } from '@/components/RecordParts';
+import { BottomSheet, CareCard, CompareCard, ExcludedBanner, PhotoStrip, ProgressSteps } from '@/components/RecordParts';
 import { RETAKE } from '@/config/retake';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
@@ -251,7 +251,6 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
   const free = record.kind === 'free';
   const usable = record.photos.filter((p) => p.usable !== false);
   const [text, setText] = useState(manual ? '' : (record.final_text ?? record.draft_text ?? ''));
-  const [focused, setFocused] = useState(false);
   const [step, setStep] = useState<RoadmapStep | undefined>(manual ? undefined : record.step);
   const [stepChanged, setStepChanged] = useState(false);
   const [cover, setCover] = useState(manual ? 0 : (record.cover_index ?? 0));
@@ -288,10 +287,7 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
         </>
       }
     >
-      <View style={styles.dateRow}>
-        <Text style={styles.dateTitle}>{formatDateDay(record.record_date)}</Text>
-        <Text style={styles.count}>사진 {record.photos.length}장</Text>
-      </View>
+      <EditDateHeader date={record.record_date} count={record.photos.length} />
       <PhotoStrip
         photos={record.photos}
         urls={urls}
@@ -307,7 +303,7 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
               }
         }
       />
-      {usable.length > 1 && <Text style={styles.helper}>사진을 눌러 대표 사진을 바꿀 수 있어요.</Text>}
+      <CoverHint count={usable.length} />
       <ExcludedBanner photos={record.photos} />
       {change && urls[change.prev_photo_path] && (
         <CompareCard
@@ -320,24 +316,24 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
       {care && <CareCard text={care.text} />}
 
       {free ? (
-        <Text style={styles.freeLabel}>✿ 자유 기록</Text>
+        <FreeRecordCard />
       ) : (
-        <Pressable onPress={() => setSheet('step')} disabled={busy} accessibilityRole="button" accessibilityLabel={`성장 단계 고르기, 지금은 ${step ? STEP_LABEL[step] : '고르지 않음'}`} style={styles.stepCard}>
-          <View style={styles.stepRow}>
-            <Text style={styles.stepTitle}>성장 단계</Text>
-            <View style={styles.stepValueRow}>
-              <Text style={styles.stepValue}>{step ? STEP_LABEL[step] : '단계 고르기'}</Text>
-              <Chevron size={18} />
-            </View>
-          </View>
-          {!manual && !stepChanged && record.stage_source === 'ai' && !!record.stage_reason && <Text style={styles.reason}>AI 판단 · {record.stage_reason}</Text>}
-        </Pressable>
+        <StepCard
+          value={step ? STEP_LABEL[step] : undefined}
+          reason={!manual && !stepChanged && record.stage_source === 'ai' && record.stage_reason ? `AI 판단 · ${record.stage_reason}` : undefined}
+          onPress={() => setSheet('step')}
+          disabled={busy}
+        />
       )}
 
-      <View style={{ gap: 6 }}>
-        <View style={styles.labelRow}>
-          <Text style={styles.label}>{manual ? '일기 본문' : edited ? '수정한 일기' : 'AI가 쓴 초안'}</Text>
-          {redraftable && (
+      <DiaryField
+        label={manual ? '일기 본문' : edited ? '수정한 일기' : 'AI가 쓴 초안'}
+        value={text}
+        onChangeText={setText}
+        editable={!busy}
+        helper={manual ? undefined : '아이가 한 말이 있으면 한 줄 더해 보세요.'}
+        right={
+          redraftable ? (
             <Pressable
               onPress={() => run(() => redraftRecord(rid, record.analysis_run))}
               disabled={left <= 0 || busy}
@@ -348,45 +344,22 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
             >
               <Text style={[styles.redraftText, (left <= 0 || busy) && { color: colors.textSub }]}>{left > 0 ? `다시 쓰기 · ${left}회 남음` : '다시 쓰기 모두 사용'}</Text>
             </Pressable>
-          )}
-        </View>
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          multiline
-          editable={!busy}
-          maxLength={1200}
-          placeholder="사진 속 순간을 기억나는 대로 적어 보세요."
-          placeholderTextColor={colors.textSub}
-          accessibilityLabel="일기 본문"
-          style={[styles.input, focused && styles.inputFocused]}
-        />
-        {!manual && <Text style={styles.helper}>아이가 한 말이 있으면 한 줄 더해 보세요.</Text>}
-      </View>
+          ) : undefined
+        }
+      />
 
-      <BottomSheet visible={sheet === 'step'} onClose={() => setSheet(null)}>
-        <SheetTitle title="단계 고르기" onClose={() => setSheet(null)} />
-        <View style={{ gap: 6 }}>
-          {STEPS.map((s) => (
-            <Pressable
-              key={s}
-              onPress={() => {
-                setStep(s);
-                setStepChanged(true);
-                setSheet(null);
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: s === step }}
-              style={styles.stepOption}
-            >
-              <Text style={styles.stepOptionText}>{STEP_LABEL[s]}</Text>
-              {s === step && <Text style={styles.check}>✓</Text>}
-            </Pressable>
-          ))}
-        </View>
-      </BottomSheet>
+      <StepPickerSheet
+        visible={sheet === 'step'}
+        steps={STEPS}
+        labelOf={(x) => STEP_LABEL[x]}
+        selected={step}
+        onSelect={(x) => {
+          setStep(x);
+          setStepChanged(true);
+          setSheet(null);
+        }}
+        onClose={() => setSheet(null)}
+      />
 
       <DeleteRecordSheet visible={confirmDelete} rid={rid} target={deleteTarget(record, WITH_DIARY, true)} onClose={() => setConfirmDelete(false)} onDeleted={() => router.replace('/')} />
     </Screen>
@@ -402,7 +375,6 @@ const styles = StyleSheet.create({
   date: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.textSub },
   count: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
   title: { fontFamily: fonts.bold, fontSize: 27, lineHeight: 34, color: colors.text },
-  dateTitle: { fontFamily: fonts.bold, fontSize: 24, lineHeight: 32, color: colors.text },
   sub: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
 
   retakeBack: { padding: 24, gap: 8 },
@@ -414,23 +386,6 @@ const styles = StyleSheet.create({
   deleteLink: { height: 44, alignItems: 'center', justifyContent: 'center' },
   deleteLinkText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.tomatoText },
 
-  labelRow: { height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  label: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 23, color: colors.text },
   redraft: { height: 44, justifyContent: 'center' },
   redraftText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.green800 },
-  input: { minHeight: 132, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised, paddingHorizontal: 14, paddingVertical: 13, fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, color: colors.text, textAlignVertical: 'top' },
-  inputFocused: { borderWidth: 1.5, borderColor: colors.green700 },
-  helper: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.textSub },
-
-  stepCard: { gap: 6, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.line },
-  stepRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  stepTitle: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.textSub },
-  stepValueRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  stepValue: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 21, color: colors.text },
-  reason: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, color: colors.textSub },
-  freeLabel: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.green800 },
-
-  check: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 23, color: colors.green700 },
-  stepOption: { height: 46, borderRadius: 8, backgroundColor: colors.surface, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  stepOptionText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.text },
 });

@@ -1,10 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
-import { BottomSheet, CareCard, CompareCard, SheetTitle } from '@/components/RecordParts';
+import { CoverHint, DiaryField, EditDateHeader, FreeRecordCard, StepCard, StepPickerSheet } from '@/components/EditParts';
+import { KeyboardAvoid } from '@/components/KeyboardAvoid';
+import { BottomSheet, CareCard, CompareCard, PhotoStrip, SheetTitle } from '@/components/RecordParts';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useAlbum, useCultivation } from '@/hooks/useCultivation';
@@ -75,7 +77,6 @@ export default function RecordDetail() {
       <Editor
         rid={id}
         record={record}
-        who={who}
         stepName={(s) => stepTitle(cultivation ?? { schedule: [] }, s) ?? s}
         albumDone={album?.status === 'done'}
         onClose={() => setEditing(false)}
@@ -121,14 +122,31 @@ export default function RecordDetail() {
   );
 }
 
-function Frame({ title = '기록 상세', body, footer, onBack, onMore }: { title?: string; body: React.ReactNode; footer?: React.ReactNode; onBack: () => void; onMore?: () => void }) {
+function Frame({
+  title = '기록 상세',
+  body,
+  footer,
+  onBack,
+  onMore,
+  closeIcon,
+}: {
+  title?: string;
+  body: React.ReactNode;
+  footer?: React.ReactNode;
+  onBack: () => void;
+  onMore?: () => void;
+  /** 편집 화면은 뒤로 가기 대신 ✕로 닫는다 (Figma 기록 수정) */
+  closeIcon?: boolean;
+}) {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <AppBar title={title} variant="detail" onBack={onBack} onRightPress={onMore} />
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        {body}
-      </ScrollView>
-      {footer && <View style={styles.footer}>{footer}</View>}
+      <KeyboardAvoid>
+        <AppBar title={title} variant="detail" leftIcon={closeIcon ? 'close' : 'back'} onBack={onBack} onRightPress={onMore} />
+        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          {body}
+        </ScrollView>
+        {footer && <View style={styles.footer}>{footer}</View>}
+      </KeyboardAvoid>
     </SafeAreaView>
   );
 }
@@ -202,17 +220,19 @@ function Viewer({ record, who, stepName, onBack, onMore }: { record: RecordDoc; 
 }
 
 // 편집 모드: 일기 글, 대표 사진, 단계만 고친다 (사진 추가·삭제는 안 된다)
-function Editor({ rid, record, who, stepName, albumDone, onClose }: { rid: string; record: RecordDoc; who: string; stepName: (s: RoadmapStep) => string; albumDone: boolean; onClose: () => void }) {
+// 일기 쓰기(S7)와 같은 틀(EditParts)을 쓴다: 날짜 제목 → 사진(눌러서 대표 변경) → 지난번 비교 → 성장 단계 카드 → 일기 본문 → [저장].
+// 키보드가 올라와도 [저장]이 키보드 위에 남도록 Frame이 KeyboardAvoid를 쓴다.
+function Editor({ rid, record, stepName, albumDone, onClose }: { rid: string; record: RecordDoc; stepName: (s: RoadmapStep) => string; albumDone: boolean; onClose: () => void }) {
   const { busy, error, run } = useRun();
   const usable = record.photos.filter((p) => p.usable !== false);
   const free = record.kind === 'free';
+  const change = free ? undefined : record.change;
   const [text, setText] = useState(record.final_text ?? '');
-  const [focused, setFocused] = useState(false);
   const [cover, setCover] = useState(record.cover_index ?? 0);
   const [startStep] = useState(record.step); // 편집을 연 시점의 단계. record는 실시간으로 바뀌므로 비교 기준으로 쓰지 않는다
   const [step, setStep] = useState<RoadmapStep | undefined>(record.step);
   const [sheet, setSheet] = useState(false);
-  const urls = usePhotoUrls(usable.map((p) => p.path));
+  const urls = usePhotoUrls([...usable.map((p) => p.path), ...(change ? [change.prev_photo_path] : [])]);
 
   // 하드웨어 뒤로 가기는 화면을 나가지 않고 편집만 닫는다. 저장 요청이 끝나기 전에는 닫지 않는다(같은 기록에 요청이 겹치지 않게).
   const close = () => {
@@ -232,51 +252,24 @@ function Editor({ rid, record, who, stepName, albumDone, onClose }: { rid: strin
   return (
     <>
       <Frame
+        title="기록 수정"
+        closeIcon
         onBack={close}
         body={
           <>
-            <Heading date={record.record_date} who={who} />
-            <Text style={styles.label}>대표 사진</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ flexGrow: 0 }}>
-              {usable.map((p, i) => (
-                <Pressable key={p.photo_id} onPress={() => setCover(i)} disabled={busy} accessibilityRole="button" accessibilityLabel={`사진 ${i + 1}을 대표로`} accessibilityState={{ selected: i === cover }} style={styles.thumb}>
-                  {urls[p.path] ? <Image source={{ uri: urls[p.path] }} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
-                  {i === cover && (
-                    <View style={styles.coverBadge}>
-                      <Text style={styles.coverBadgeText}>대표</Text>
-                    </View>
-                  )}
-                </Pressable>
-              ))}
-            </ScrollView>
-            <Text style={styles.label}>일기 본문</Text>
-            <TextInput
-              value={text}
-              onChangeText={setText}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              editable={!busy}
-              multiline
-              maxLength={1200}
-              placeholder="사진 속 순간을 기억나는 대로 적어 보세요."
-              placeholderTextColor={colors.textSub}
-              accessibilityLabel="일기 본문"
-              style={[styles.input, focused && styles.inputFocused]}
-            />
-            {free ? (
-              <View style={{ gap: 8 }}>
-                <Text style={styles.freeLabel}>✿ 자유 기록</Text>
-                <Text style={styles.note}>자유 기록은 단계를 고르지 않아요.</Text>
-              </View>
-            ) : (
-              <View style={styles.stepRow}>
-                <Text style={styles.stepLabel}>성장 단계</Text>
-                <Pressable onPress={() => setSheet(true)} disabled={busy} accessibilityRole="button" accessibilityLabel="성장 단계 고르기" style={styles.stepButton}>
-                  <Text style={styles.stepButtonText}>{step ? stepName(step) : '단계 고르기'}</Text>
-                  <Text style={styles.chevron}>⌄</Text>
-                </Pressable>
-              </View>
+            <EditDateHeader date={record.record_date} count={usable.length} />
+            <PhotoStrip photos={usable} urls={urls} height={116} cover={cover} coverLabel="대표" onSelect={busy ? undefined : setCover} />
+            <CoverHint count={usable.length} />
+            {change && urls[change.prev_photo_path] && (
+              <CompareCard
+                prevUrl={urls[change.prev_photo_path]}
+                thisUrl={urls[record.photos[change.photo_index]?.path]}
+                label={`지난번(${formatMonthDay(change.prev_record_date)})과 비교`}
+                text={change.text ?? '지난번 모습과 나란히 봐요'}
+              />
             )}
+            {free ? <FreeRecordCard /> : <StepCard value={step ? stepName(step) : undefined} onPress={() => setSheet(true)} disabled={busy} />}
+            <DiaryField label="일기 본문" value={text} onChangeText={setText} editable={!busy} />
             {albumDone && <Text style={styles.note}>앨범에는 반영되지 않아요. 완성된 앨범은 수확한 날의 기록으로 만들었어요.</Text>}
           </>
         }
@@ -287,26 +280,17 @@ function Editor({ rid, record, who, stepName, albumDone, onClose }: { rid: strin
           </>
         }
       />
-      <BottomSheet visible={sheet} onClose={() => setSheet(false)}>
-        <SheetTitle title="단계 고르기" onClose={() => setSheet(false)} />
-        <View style={{ gap: 6 }}>
-          {STEP_ORDER.map((s) => (
-            <Pressable
-              key={s}
-              onPress={() => {
-                setStep(s);
-                setSheet(false);
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: s === step }}
-              style={styles.stepOption}
-            >
-              <Text style={styles.stepOptionText}>{stepName(s)}</Text>
-              {s === step && <Text style={styles.check}>✓</Text>}
-            </Pressable>
-          ))}
-        </View>
-      </BottomSheet>
+      <StepPickerSheet
+        visible={sheet}
+        steps={STEP_ORDER}
+        labelOf={stepName}
+        selected={step}
+        onSelect={(x) => {
+          setStep(x);
+          setSheet(false);
+        }}
+        onClose={() => setSheet(false)}
+      />
     </>
   );
 }
@@ -330,21 +314,7 @@ const styles = StyleSheet.create({
   tags: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   savedAt: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
 
-  label: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.text },
-  coverBadge: { position: 'absolute', left: 3, bottom: 5, borderRadius: 5, backgroundColor: colors.text, paddingHorizontal: 5, paddingVertical: 2 },
-  coverBadgeText: { fontFamily: fonts.bold, fontSize: 9, lineHeight: 13, color: colors.raised },
-  input: { minHeight: 124, borderRadius: 11, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised, paddingHorizontal: 14, paddingVertical: 12, fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, color: colors.text, textAlignVertical: 'top' },
-  inputFocused: { borderWidth: 1.5, borderColor: colors.green700 },
-  stepRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  stepLabel: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.textSub },
-  stepButton: { height: 40, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 8, backgroundColor: colors.surface },
-  stepButtonText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.text },
-  chevron: { fontFamily: fonts.medium, fontSize: 14, color: colors.textSub },
-  freeLabel: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.textSub },
   note: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 17, color: colors.textSub },
-  stepOption: { height: 46, borderRadius: 8, backgroundColor: colors.surface, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  stepOptionText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.text },
-  check: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 23, color: colors.green700 },
 
   menuRow: { height: 52, justifyContent: 'center' },
   menuText: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, color: colors.text },
