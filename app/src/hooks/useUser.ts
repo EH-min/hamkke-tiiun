@@ -1,5 +1,5 @@
 import { doc, getDocFromServer, onSnapshot } from 'firebase/firestore';
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { getFirebaseDb } from '@/services/firebase';
 import type { UserDoc } from '@/types/user';
 
@@ -14,6 +14,11 @@ export function useUser(uid: string | undefined): {
   refresh: () => Promise<void>;
 } {
   const [snap, setSnap] = useState<Snapshot | null>(null);
+  // 지금 이 훅이 보고 있는 uid. 늦게 도착한 다른 계정의 읽기 결과가 현재 계정 상태를 덮지 않게 비교하는 용도다.
+  const currentUid = useRef(uid);
+  useEffect(() => {
+    currentUid.current = uid;
+  }, [uid]);
 
   useEffect(() => {
     const db = uid ? getFirebaseDb() : null;
@@ -38,6 +43,7 @@ export function useUser(uid: string | undefined): {
     const db = uid ? getFirebaseDb() : null;
     if (!uid || !db) return;
     const s = await getDocFromServer(doc(db, 'users', uid));
+    if (currentUid.current !== uid) return; // 읽는 동안 로그아웃·계정 전환이 있었으면 이 결과는 버린다
     setSnap({ uid, user: s.exists() ? (s.data() as Partial<UserDoc>) : null });
   }, [uid]);
 
