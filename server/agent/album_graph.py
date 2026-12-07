@@ -223,7 +223,13 @@ ALBUM_EVENT_MENTIONS = {
     "grew": re.compile(r"(?:키|크기)가\s*(?:커|컸)"),
     "similar": re.compile(r"뚜렷한\s*변화가\s*없"),
 }
-EXPLICIT_ALBUM_DATE = re.compile(r"\d{4}-\d{2}-\d{2}|\d{1,2}\s*월\s*\d{1,2}\s*일")
+KOREAN_ALBUM_DATE = r"(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일"
+EXPLICIT_ALBUM_DATE = re.compile(rf"(?<!\d)(?:\d{{4}}-\d{{2}}-\d{{2}}|{KOREAN_ALBUM_DATE})(?!\d)")
+CLOSING_ACTIVITY_CLAIM = re.compile(
+    r"수확(?:했|하였|한\s*날|을\s*(?:했|마쳤))|거둬들였|거두었|거뒀|"
+    r"(?:물|영양제)(?:을|를)?.{0,16}(?:주었|줬|보충했|챙겼)|"
+    r"(?:샌드위치|샐러드|요리).{0,20}(?:만들|했|먹었)|맛봤|맛보았|먹었"
+)
 SAME_OCCASION = re.compile(
     r"같은\s*날|그\s*날|이날|동시에|직후|(?:수확한|관찰한|그린|심은|본|마친|그리고\s*난)\s*날|하면서|하는\s*동안"
 )
@@ -240,55 +246,99 @@ def _event_dates(observations: list[dict[str, Any]]) -> dict[str, set[str]]:
         ]:
             if code in ALBUM_EVENT_MENTIONS:
                 by_code.setdefault(code, set()).add(entry["record_date"])
+    if "harvest_cooking" in by_code:
+        by_code.setdefault("harvest_taste", set()).update(by_code["harvest_cooking"])
     return by_code
 
 
-def _has_recorded_date(sentence: str, dates: set[str]) -> bool:
-    for value in dates:
-        try:
-            day = date.fromisoformat(value)
-        except ValueError:
-            continue
-        korean_date = rf"(?<!\d)0?{day.month}\s*월\s*0?{day.day}\s*일"
-        if value in sentence or re.search(korean_date, sentence):
-            return True
-    return False
+def _date_matches(label: str, recorded: str) -> bool:
+    try:
+        day = date.fromisoformat(recorded)
+    except ValueError:
+        return False
+    korean = re.fullmatch(KOREAN_ALBUM_DATE, label)
+    if not korean:
+        return label == recorded
+    year, month, day_number = korean.groups()
+    return (
+        (year is None or int(year) == day.year)
+        and int(month) == day.month
+        and int(day_number) == day.day
+    )
 
 
-def _validate_caption_dates(body: str, closing: str, dates_by_code: dict[str, set[str]]) -> None:
-    caption = f"{body}\n{closing}"
+def _validate_explicit_dates(
+    sentence: str, labels: list[re.Match[str]], event_dates: dict[str, set[str]], cited_days: set[str]
+) -> None:
+    if not labels:
+        return
+    relevant_days = set.union(*event_dates.values()) if event_dates else cited_days
+    if any(not any(_date_matches(label[0], day) for day in relevant_days) for label in labels) or any(
+        not any(_date_matches(label[0], day) for label in labels for day in days) for days in event_dates.values()
+    ):
+        raise ValueError("Album caption attributed an activity to an unrecorded date.")
+
+    # When dates introduce their clauses, also check which event follows each date.
+    if len(labels) > 1 and not any(
+        ALBUM_EVENT_MENTIONS[code].search(sentence[:labels[0].start()]) for code in event_dates
+    ):
+        for index, label in enumerate(labels):
+            end = labels[index + 1].start() if index + 1 < len(labels) else len(sentence)
+            for code, days in event_dates.items():
+                if ALBUM_EVENT_MENTIONS[code].search(sentence[label.end():end]) and not any(
+                    _date_matches(label[0], day) for day in days
+                ):
+                    raise ValueError("Album caption swapped dates between activities.")
+
+
+def _validate_caption_dates(
+    sentences: list[tuple[str, dict[str, set[str]], set[str]]],
+    closing: str,
+    chapter_dates: dict[str, set[str]],
+) -> None:
+    closing_mentions_activity = any(
+        pattern.search(closing)
+        for code, pattern in ALBUM_EVENT_MENTIONS.items()
+        if code not in {"harvest_taste", "water_nutrient", *COOKING_CODES}
+    )
+    if EXPLICIT_ALBUM_DATE.search(closing) or CLOSING_ACTIVITY_CLAIM.search(closing) or closing_mentions_activity:
+        raise ValueError("Keep the album closing reflective, without stating activities or dates.")
+
+    caption = " ".join([text for text, _, _ in sentences] + [closing])
     if (
-        COOKING_CODES.intersection(dates_by_code)
-        and "harvest_cooking" not in dates_by_code
+        COOKING_CODES.intersection(chapter_dates)
+        and "harvest_cooking" not in chapter_dates
         and re.search(r"(?:수확한|거둔)\s*(?:재료|상추|채소|잎|작물)|(?:수확물|결실).{0,12}(?:식탁|맛보)", caption)
     ):
         raise ValueError("Album caption inferred a harvested ingredient.")
-
     if (
-        ("harvest_taste" in dates_by_code or COOKING_CODES.intersection(dates_by_code))
+        ("harvest_taste" in chapter_dates or COOKING_CODES.intersection(chapter_dates))
         and re.search(r"맛봤|맛보았|맛보고|먹었|먹어\s*보", caption)
     ):
         raise ValueError("Album caption inferred tasting from a harvest or cooking record.")
 
     previous_dates: set[str] | None = None
-    for sentence in re.split(r"(?<=[.!?])\s+|\n+", caption):
-        mentioned = [
-            dates for code, dates in dates_by_code.items()
-            if ALBUM_EVENT_MENTIONS[code].search(sentence)
-        ]
-        if not mentioned:
-            continue
-        if len(EXPLICIT_ALBUM_DATE.findall(sentence)) == 1 and any(
-            not _has_recorded_date(sentence, dates) for dates in mentioned
-        ):
-            raise ValueError("Album caption attributed an activity to an unrecorded date.")
-        same_day = set.intersection(*mentioned)
-        if SAME_OCCASION.search(sentence) and (
-            not same_day or previous_dates is not None and re.search(r"그\s*날|이날", sentence)
-            and same_day.isdisjoint(previous_dates)
-        ):
-            raise ValueError("Album caption combined activities recorded on different dates.")
-        previous_dates = same_day or set.union(*mentioned)
+    for text, cited, cited_days in sentences:
+        for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
+            mentioned = {
+                code: dates & chapter_dates.get(code, dates)
+                for code, dates in cited.items()
+                if ALBUM_EVENT_MENTIONS[code].search(sentence)
+            }
+            labels = list(EXPLICIT_ALBUM_DATE.finditer(sentence))
+            _validate_explicit_dates(sentence, labels, mentioned, cited_days)
+            if not mentioned and not labels:
+                continue
+            related = set.intersection(*mentioned.values()) if mentioned else cited_days
+            if labels:
+                related = {day for day in related if any(_date_matches(label[0], day) for label in labels)}
+            if SAME_OCCASION.search(sentence) and (
+                mentioned and not related
+                or previous_dates is not None and re.search(r"그\s*날|이날", sentence)
+                and related.isdisjoint(previous_dates)
+            ):
+                raise ValueError("Album caption combined activities recorded on different dates.")
+            previous_dates = related or (set.union(*mentioned.values()) if mentioned else cited_days)
 
 
 def _render_album_view(
@@ -297,29 +347,32 @@ def _render_album_view(
     evidence: dict[str, dict[str, Any]],
     chapter_dates: dict[str, set[str]],
 ) -> str:
+    cited_sentences = []
     for sentence in sentences:
         if len(set(sentence.evidence_ids)) != len(sentence.evidence_ids) or any(
             evidence_id not in evidence for evidence_id in sentence.evidence_ids
         ):
             raise ValueError("Album sentence cited invalid evidence.")
-        cited = _event_dates([
+        observations = [
             evidence[evidence_id] for evidence_id in sentence.evidence_ids
             if "record_date" in evidence[evidence_id]
-        ])
+        ]
+        cited = _event_dates(observations)
+        if "observe" not in cited:
+            observation_dates = set().union(*(cited.get(change, set()) for change in get_args(ChangeKind)))
+            if observation_dates:
+                cited["observe"] = observation_dates
         for code, pattern in ALBUM_EVENT_MENTIONS.items():
-            if not pattern.search(sentence.text):
-                continue
-            if code == "observe" and any(change in cited for change in get_args(ChangeKind)):
-                continue
-            if code not in cited:
+            if pattern.search(sentence.text) and code not in cited:
                 raise ValueError("Album sentence mentioned an activity absent from its cited evidence.")
-        _validate_caption_dates(sentence.text, "", cited)
+        cited_sentences.append((sentence.text, cited, {item["record_date"] for item in observations}))
 
     body = " ".join(sentence.text for sentence in sentences)
     if len(body) > 400:
         raise ValueError("Album chapter body exceeds its length limit.")
-    _validate_caption_dates(body, closing, chapter_dates)
+    _validate_caption_dates(cited_sentences, closing, chapter_dates)
     return body + "\n\n" + " ".join(closing.split())
+
 
 
 def write_chapters(state: AlbumState) -> dict[str, Any]:
@@ -438,6 +491,14 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
     )
     feedback = ""
     for attempt in range(2):
+        if attempt:
+            album = _album_ref(state["uid"], state["cultivation_id"]).get().to_dict() or {}
+            if (
+                album.get("status") != "building"
+                or album.get("build_id") != state["build_id"]
+                or account_deletion_pending(state["uid"])
+            ):
+                return {"active": False}
         response = get_gemini_client().models.generate_content(
             model=get_gemini_model(),
             contents=prompt + feedback,
@@ -564,7 +625,11 @@ def _builder():
         lambda s: "write" if s.get("active") else "end",
         {"write": "write_chapters", "end": END},
     )
-    graph.add_edge("write_chapters", "assemble_album")
+    graph.add_conditional_edges(
+        "write_chapters",
+        lambda s: "assemble" if s.get("active") else "end",
+        {"assemble": "assemble_album", "end": END},
+    )
     graph.add_edge("assemble_album", "save_album")
     return graph.compile()
 
