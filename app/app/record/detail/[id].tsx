@@ -45,7 +45,9 @@ export default function RecordDetail() {
   // 수확 없이 끝낸 재배의 기록은 S7(저장·편집)로 보내지 않는다. 서버가 저장을 막고(409 CULTIVATION_ENDED) 저장 전 기록은 곧 지운다.
   const ended = cultivation?.status === 'ended';
   // 저장 전 기록(분석 중·초안 등)이나 사진 정리가 남은 기록은 S7에서 이어 간다. 재배 상태를 읽기 전에는 보내지 않는다.
-  const unfinished = !!record && !cultivationLoading && !pendingDelete && !ended && (record.status !== 'saved' || hasPendingCleanup(record));
+  // 재배 문서를 읽지 못했을 때(cultivation이 null)도 상태를 모르므로 보내지 않는다.
+  const needsEditor = !!record && (record.status !== 'saved' || hasPendingCleanup(record));
+  const unfinished = needsEditor && !!cultivation && !cultivationLoading && !pendingDelete && !ended;
   useEffect(() => {
     if (unfinished) router.replace({ pathname: '/record/[id]', params: { id } });
   }, [unfinished, id, router]);
@@ -77,6 +79,8 @@ export default function RecordDetail() {
     );
   }
 
+  // 재배 상태를 읽지 못한 채로는 편집 화면으로 보내지도, 읽기 전용으로 열지도 않는다
+  if (needsEditor && !cultivation) return <Frame onBack={leave} body={<Text style={styles.sub}>재배 정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</Text>} />;
   // 수확 없이 끝낸 재배의 저장 전 기록(서버가 곧 지운다)은 열지 않는다
   if (ended && record.status !== 'saved') return <Frame onBack={leave} body={<Text style={styles.sub}>저장하지 않은 기록은 재배를 끝낼 때 지워져요.</Text>} />;
 

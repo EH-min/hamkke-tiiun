@@ -102,7 +102,7 @@ export default function CalendarScreen() {
 
   // 삭제가 끝나지 않은 기록은 S9에서 삭제를 다시 시도한다. 사진 정리가 남은 저장 기록은 S7에서 이어 간다.
   const open = (r: MonthRecord) =>
-    r.data.delete_pending || (r.data.status === 'saved' && !hasPendingCleanup(r.data))
+    r.data.delete_pending || (r.data.status === 'saved' && (!cultivation || cultivation.status === 'ended' || !hasPendingCleanup(r.data))) // 재배 상태를 모르거나(아직 읽는 중·읽기 실패) 종료한 재배면 S9가 판단한다. S9가 읽기 전용으로 열거나 S7로 보낸다(S7에서는 종료한 재배의 기록을 저장할 수 없다)
       ? router.push({ pathname: '/record/detail/[id]', params: { id: r.id } })
       : router.push({ pathname: '/record/[id]', params: { id: r.id } });
 
