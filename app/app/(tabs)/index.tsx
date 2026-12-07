@@ -10,6 +10,7 @@ import { EndedCultivationCard } from '@/components/EndedCultivationCard';
 import { GuideCard } from '@/components/GuideCard';
 import { Chevron } from '@/components/Icon';
 import { ListRow } from '@/components/ListRow';
+import { NextKitLink } from '@/components/NextKitLink';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useAlbum, useCultivation, usePastCultivations } from '@/hooks/useCultivation';
@@ -113,6 +114,9 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
       {/* ④ 단계 이후 노출 (02-ux.md) */}
       {stepNumber(step) >= 4 && <Button label="수확했어요" variant="secondary" onPress={() => router.push({ pathname: '/harvest', params: { cid } })} />}
 
+      {/* 재배 중에도 추천만 받아 볼 수 있다(새 재배는 이 재배를 마친 뒤). ⋮ 안에만 두면 아무도 찾지 못해서 눈에 띄는 자리에 둔다. TODO(docs): 시안에 없는 한 줄이다. */}
+      <NextKitLink />
+
       <View style={styles.recent}>
         <Text style={styles.sectionTitle}>최근 기록</Text>
         {result === 'failed' ? (
@@ -151,6 +155,7 @@ function EndedHome({ uid, id, cultivation }: { uid?: string; id: string; cultiva
       <View style={{ marginTop: 10 }}>
         <Button label="새 재배 시작" onPress={() => router.push('/start')} />
       </View>
+      <NextKitLink />
       <View style={styles.endedDivider} />
       <Text style={styles.endedSection}>지난 재배</Text>
       {count === 0 ? <Text style={styles.empty}>아직 남긴 기록이 없어요.</Text> : <EndedCultivationCard cultivation={cultivation} count={count} onPress={() => router.push({ pathname: '/past/[cid]', params: { cid: id } })} />}
@@ -194,6 +199,7 @@ function PostHarvest({ uid, id, cultivation, who }: { uid?: string; id: string; 
       <View style={styles.next}>
         <Text style={styles.nextTitle}>다음 재배</Text>
         <Button label="새 재배 시작" variant="secondary" onPress={() => router.push('/start')} />
+        <NextKitLink />
       </View>
     </View>
   );
