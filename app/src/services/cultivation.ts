@@ -42,6 +42,3 @@ const HEADLINE: Partial<Record<RoadmapStep, string>> = {
   leaf: '오늘은 잎을 세어 봐요',
 };
 export const stepHeadline = (step: RoadmapStep, title: string) => HEADLINE[step] ?? `오늘은 ${title}`;
-
-/** 재배 카드 단계 그림 (iconXml 키). 시안에 수확 그림은 없어 잎 그림을 쓴다. */
-export const stepIcon = (step: RoadmapStep) => `step-${step === 'harvest' ? 'leaf' : step}` as const;

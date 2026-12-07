@@ -1,12 +1,10 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SvgXml } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
-import { iconXml, type IconName } from '@/components/iconXml';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useCultivation, usePastCultivations } from '@/hooks/useCultivation';
@@ -18,7 +16,8 @@ import { stepTitle, STEP_ORDER, stepNumber } from '@/services/cultivation';
 import { daysBetween, formatMonthDay } from '@/services/kst';
 import { pickPhoto } from '@/services/photoPick';
 import { coverPath } from '@/services/records';
-import type { RoadmapStep } from '@/types/enums';
+import { stepImage } from '@/services/stepImages';
+import type { PlantType, RoadmapStep } from '@/types/enums';
 import type { RecordDoc } from '@/types/record';
 
 // S13 그때와 지금 (02-ux.md, 아이용): 첫 기록과 최신 기록의 식물 사진(클로즈업 우선, 없으면 대표 사진)을 나란히, "N일 동안 이만큼 자랐어요!", 모은 단계 스티커 ①~⑤.
@@ -26,7 +25,6 @@ import type { RecordDoc } from '@/types/record';
 // TODO(docs): [이미지로 공유]는 화면 캡처·공유창 라이브러리가 필요해서 이미지 공유를 만드는 PR에서 더한다. 그 전까지 아래 버튼은 [홈으로]만 둔다.
 // TODO(docs): 같은 날 기록만 있어 N이 0일 때의 제목, 가장 최근 기록이 오늘이 아닐 때의 "오늘" 라벨 문구는 시안에 없어 임시로 두었다.
 // TODO(docs): 저장 직후 "첫 새싹이 난 날" S13 미리보기로 보내는 규칙은 아직 정해지지 않아 연결하지 않았다 (02-ux.md F2).
-const STEP_ICON: Record<RoadmapStep, IconName> = { plant: 'step-plant', wait: 'step-wait', sprout: 'step-sprout', leaf: 'step-leaf', harvest: 'step-harvest' };
 
 type Shot = { date: string; paths: string[] };
 
@@ -91,6 +89,7 @@ export default function ThenNowScreen() {
   }
 
   const done = cultivation.step_done_at ?? {};
+  const plantType = cultivation.plant_type;
   const name = `${who}의 ${cultivation.plant_name}`;
   const stickers = (
     <>
@@ -98,7 +97,7 @@ export default function ThenNowScreen() {
       <Text style={styles.section}>성장 스티커</Text>
       <View style={styles.stickers}>
         {STEP_ORDER.map((step) => (
-          <Sticker key={step} step={step} title={stepTitle(cultivation, step) ?? step} collected={!!done[step]} />
+          <Sticker key={step} step={step} plantType={plantType} title={stepTitle(cultivation, step) ?? step} collected={!!done[step]} />
         ))}
       </View>
     </>
@@ -112,13 +111,11 @@ export default function ThenNowScreen() {
         <Text style={styles.sub}>{'오늘 모습을 남겨두면, 다음 사진과 나란히 보면서\n얼마나 자랐는지 알 수 있어요.'}</Text>
         <View style={styles.row}>
           <View style={[styles.tile, { backgroundColor: colors.surface }]}>
-            <SvgXml xml={iconXml['step-plant']} width={32} height={26} />
+            <Image source={stepImage('plant', plantType)} style={styles.tileImage} accessibilityIgnoresInvertColors />
             <Text style={styles.tileText}>첫날</Text>
           </View>
           <View style={[styles.tile, { borderWidth: 1, borderColor: colors.line, backgroundColor: '#f7f9f6' }]}>
-            <View style={{ opacity: 0.4 }}>
-              <SvgXml xml={iconXml['step-leaf']} width={32} height={29} />
-            </View>
+            <Image source={stepImage('leaf', plantType)} style={[styles.tileImage, { opacity: 0.4 }]} accessibilityIgnoresInvertColors />
             <Text style={[styles.tileText, { color: colors.textSub, fontFamily: fonts.medium }]}>다음 기록</Text>
           </View>
         </View>
@@ -192,16 +189,12 @@ function Column({ label, uri, date, onBroken }: { label: string; uri?: string; d
 }
 
 // 단계 스티커: 모은 단계(달성일이 있는 단계)는 초록 번호·✓, 못 모은 단계는 흐리게. 싹 기다리기는 기간이라 모으는 단계가 아니어서 그림은 그대로 둔다.
-function Sticker({ step, title, collected }: { step: RoadmapStep; title: string; collected: boolean }) {
-  const xml = iconXml[STEP_ICON[step]];
-  const [w, h] = /width="([\d.]+)" height="([\d.]+)"/.exec(xml)!.slice(1).map(Number);
+function Sticker({ step, plantType, title, collected }: { step: RoadmapStep; plantType: PlantType; title: string; collected: boolean }) {
   const faded = !collected && step !== 'wait';
   return (
     <View style={styles.sticker} accessible accessibilityLabel={`${stepNumber(step)}단계 ${title} ${collected ? '모았어요' : '아직 못 모았어요'}`}>
       <View style={[styles.stickerBase, collected && { backgroundColor: colors.primarySoft }]}>
-        <View style={{ opacity: faded ? 0.34 : 1 }}>
-          <SvgXml xml={xml} width={w} height={h} />
-        </View>
+        <Image source={stepImage(step, plantType)} style={[styles.stickerImage, { opacity: faded ? 0.34 : 1 }]} accessibilityIgnoresInvertColors />
         {collected && (
           <View style={styles.stickerCheck}>
             <Icon name="analysis-done" size={14} />
@@ -224,6 +217,8 @@ const styles = StyleSheet.create({
   sub: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: colors.textSub },
 
   row: { flexDirection: 'row', gap: 12, marginTop: 6 },
+  tileImage: { width: 36, height: 36 },
+  stickerImage: { width: 34, height: 34 },
   colLabel: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 21, color: colors.text },
   photo: { height: 195, borderRadius: 8 },
   date: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },

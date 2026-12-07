@@ -1,5 +1,5 @@
 import { doc, getDocFromServer, onSnapshot } from 'firebase/firestore';
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { getFirebaseDb } from '@/services/firebase';
 import type { UserDoc } from '@/types/user';
 
@@ -14,6 +14,12 @@ export function useUser(uid: string | undefined): {
   refresh: () => Promise<void>;
 } {
   const [snap, setSnap] = useState<Snapshot | null>(null);
+  // 로그인 세션 번호. uid가 바뀔 때마다 올려서, 늦게 도착한 이전 세션의 읽기 결과를 버리는 데 쓴다.
+  // uid만 비교하면 A → B → A로 돌아왔을 때 첫 A 세션의 오래된 응답이 새 세션 상태를 덮는다.
+  const session = useRef(0);
+  useEffect(() => {
+    session.current += 1;
+  }, [uid]);
 
   useEffect(() => {
     const db = uid ? getFirebaseDb() : null;
@@ -37,7 +43,9 @@ export function useUser(uid: string | undefined): {
   const refresh = useCallback(async () => {
     const db = uid ? getFirebaseDb() : null;
     if (!uid || !db) return;
+    const started = session.current;
     const s = await getDocFromServer(doc(db, 'users', uid));
+    if (session.current !== started) return; // 읽는 동안 로그아웃·계정 전환이 있었으면 이 결과는 버린다
     setSnap({ uid, user: s.exists() ? (s.data() as Partial<UserDoc>) : null });
   }, [uid]);
 

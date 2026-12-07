@@ -1,10 +1,8 @@
 import { useRouter } from 'expo-router';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SvgXml } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Icon } from '@/components/Icon';
-import { iconXml, type IconName } from '@/components/iconXml';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useCultivation, usePastCultivations } from '@/hooks/useCultivation';
@@ -15,8 +13,9 @@ import { useUser } from '@/hooks/useUser';
 import { displayStep, plantedDay, STEP_ORDER, stepGuide, stepNumber, stepTitle } from '@/services/cultivation';
 import { formatMonthDay } from '@/services/kst';
 import { recordStep, thumbPath } from '@/services/records';
+import { stepImage } from '@/services/stepImages';
 import type { CultivationDoc } from '@/types/cultivation';
-import type { RoadmapStep } from '@/types/enums';
+import type { PlantType, RoadmapStep } from '@/types/enums';
 import type { RecordDoc } from '@/types/record';
 
 // S5 성장 로드맵 (02-ux.md): 단계 5개 세로 목록. 지난 단계는 ✓와 달성일·사진, 현재 단계는 가이드 목록, 앞 단계는 "예정", ⑤는 예상 시기만.
@@ -25,8 +24,6 @@ import type { RecordDoc } from '@/types/record';
 // TODO(docs): 기록 없이 지난 단계 문구는 문서의 "지나감 · 기록 없음"을 쓰되, 시안이 싹 기다리기만 "지난 기간"으로 둬서 같은 규칙으로 따랐다.
 // TODO(docs): 예상 시기는 키트의 expected_days가 모두 null이라 ⑤는 "예상 시기 미정", 나머지는 "예정"으로 둔다.
 type State = 'achieved' | 'period' | 'skipped' | 'current' | 'future';
-
-const STEP_ICON: Record<RoadmapStep, IconName> = { plant: 'step-plant', wait: 'step-wait', sprout: 'step-sprout', leaf: 'step-leaf', harvest: 'step-harvest' };
 
 // 현재 단계 앞에 놓인 관리 일정(솎아주기 등)의 제목. 같은 단계의 가이드 목록 위에 함께 보여 준다.
 function managementBefore(c: CultivationDoc, step: RoadmapStep): string[] {
@@ -105,7 +102,7 @@ function Body({ c, today, records, urls }: { c: CultivationDoc; today: string; r
           const photo = state === 'achieved' && records ? achievedPhoto(records, step, doneAt) : undefined;
           return (
             <View key={step} style={styles.row}>
-              <Marker step={step} ring={state === 'achieved' || state === 'current'} faded={state === 'skipped' || (state === 'future' && step === 'harvest')} number={step === 'harvest' && c.plant_type === 'flower'} />
+              <Marker step={step} ring={state === 'achieved' || state === 'current'} faded={state === 'skipped' || (state === 'future' && step === 'harvest')} plantType={c.plant_type} />
               {state === 'current' ? (
                 <View style={styles.card}>
                   <View style={styles.cardHead}>
@@ -200,13 +197,11 @@ function Dot({ text }: { text: string }) {
   );
 }
 
-// 42칸 원 + 안의 단계 그림(원본 크기). 달성·현재 단계는 초록 테두리, 기록 없이 지난 단계와 앞의 수확은 흐리게 (시안)
-function Marker({ step, ring, faded, number }: { step: RoadmapStep; ring: boolean; faded: boolean; number: boolean }) {
-  const xml = iconXml[STEP_ICON[step]];
-  const [w, h] = /width="([\d.]+)" height="([\d.]+)"/.exec(xml)!.slice(1).map(Number);
+// 42칸 원 + 안의 단계 그림. 달성·현재 단계는 초록 테두리, 기록 없이 지난 단계와 앞의 수확은 흐리게 (시안)
+function Marker({ step, ring, faded, plantType }: { step: RoadmapStep; ring: boolean; faded: boolean; plantType: PlantType }) {
   return (
     <View style={[styles.marker, ring && styles.markerRing]}>
-      {number ? <Text style={styles.markerNumber}>{stepNumber(step)}</Text> : <View style={{ opacity: faded ? 0.43 : 1 }}><SvgXml xml={xml} width={w} height={h} /></View>}
+      <Image source={stepImage(step, plantType)} style={[styles.markerImage, { opacity: faded ? 0.43 : 1 }]} accessibilityIgnoresInvertColors />
     </View>
   );
 }
@@ -226,7 +221,7 @@ const styles = StyleSheet.create({
   row: { minHeight: 74, flexDirection: 'row', gap: 14 },
   marker: { width: 42, height: 42, marginTop: 8, borderRadius: 21, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
   markerRing: { borderWidth: 1.5, borderColor: colors.green800 },
-  markerNumber: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 23, color: colors.textSub },
+  markerImage: { width: 28, height: 28 },
   content: { flex: 1, paddingTop: 10, gap: 1 },
   stepTitle: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 23, color: colors.text },
   stepTitleOff: { fontFamily: fonts.medium, color: colors.textSub },
