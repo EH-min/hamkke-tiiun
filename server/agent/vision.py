@@ -41,7 +41,7 @@ class PhotoAnalysis(BaseModel):
     relevant_any: bool
     growth_stage: GrowthStage
     stage_confidence: float = Field(ge=0, le=1)
-    stage_reason: str = Field(min_length=1, max_length=80)
+    stage_reason: str = Field(min_length=1, max_length=80)  # 스키마는 넉넉하게 둔다. 화면용 길이(15자 안팎, 최대 40)는 분석 뒤에 graph.py가 검사하고, 길면 이 이유만 생략한다
     change: ChangeAnalysis | None = None
     care_note: CareNoteAnalysis | None = None
     activities: list[Activity]
