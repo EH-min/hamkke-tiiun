@@ -35,7 +35,12 @@ export function StepCard({ value, reason, onPress, disabled }: { value?: string;
           <Chevron size={18} />
         </View>
       </View>
-      {!!reason && <Text style={styles.reason}>{reason}</Text>}
+      {/* AI 판단 이유는 길면 두 줄로 넘어가 카드가 무거워진다: 한 줄로 두고 넘치면 말줄임(…)한다 */}
+      {!!reason && (
+        <Text style={styles.reason} numberOfLines={1} ellipsizeMode="tail">
+          {reason}
+        </Text>
+      )}
     </Pressable>
   );
 }

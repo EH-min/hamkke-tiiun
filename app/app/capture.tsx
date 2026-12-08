@@ -451,8 +451,12 @@ function ConfirmStep({ photos, dateLabel, onBack, onRemove, onMore, onUpload }: 
           {photos.map((p, i) => (
             <View key={p.id} style={[styles.tile, one ? { width: '100%', height: 238 } : { width: half, height: 124 }]}>
               <Image source={{ uri: p.uri }} style={StyleSheet.absoluteFill} accessibilityLabel={`사진 ${i + 1}`} />
+              {/* 눌리는 영역은 44 그대로 두고, 보이는 단추는 작고 반투명하게 해서 사진을 덜 가린다 */}
               <Pressable onPress={() => onRemove(p.id)} accessibilityRole="button" accessibilityLabel={`사진 ${i + 1} 빼기`} style={styles.remove}>
-                <Icon name="close-sm" size={20} />
+                <View style={styles.removeDot}>
+                  <View style={[styles.removeBar, { transform: [{ rotate: '45deg' }] }]} />
+                  <View style={[styles.removeBar, { transform: [{ rotate: '-45deg' }] }]} />
+                </View>
               </Pressable>
             </View>
           ))}
@@ -508,7 +512,10 @@ const styles = StyleSheet.create({
   confirmDate: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tile: { borderRadius: 12, backgroundColor: colors.surface, overflow: 'hidden', padding: 8, alignItems: 'flex-end' },
-  remove: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
+  // 타일의 안쪽 여백(padding 8)만큼만 당겨서 44×44 영역 전체가 사진 안쪽 오른쪽 위에 놓이게 한다. 더 당기면 부모 밖이라 눌리지 않는다.
+  remove: { width: 44, height: 44, margin: -8, alignItems: 'center', justifyContent: 'center' },
+  removeDot: { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(20, 31, 26, 0.5)', alignItems: 'center', justifyContent: 'center' },
+  removeBar: { position: 'absolute', width: 12, height: 2, borderRadius: 1, backgroundColor: '#ffffff' },
   more: { height: 48, alignItems: 'center', justifyContent: 'center' },
   moreText: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: colors.green800 },
 
