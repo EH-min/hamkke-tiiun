@@ -366,6 +366,10 @@ def understand_photos_node(state: AgentState) -> dict:
         and float(change["confidence"]) < thresholds["CHANGE_CONF_MIN"]
     ):
         analysis.pop("change", None)
+    # 이유가 화면 한 줄보다 길면 이 이유만 생략한다. 성장 단계·변화·돌봄 메모는 그대로 살린다(스키마 검증에서 응답 전체를 버리지 않는다).
+    reason = analysis.get("stage_reason")
+    if isinstance(reason, str) and len(reason.strip()) > STAGE_REASON_MAX_CHARS:
+        analysis.pop("stage_reason", None)
     if state.get("record", {}).get("kind") == "free" or state["mode"] == "free":
         analysis.pop("change", None)
         analysis.pop("stage_reason", None)
@@ -502,6 +506,7 @@ def write_draft(state: AgentState) -> dict:
 
 
 MAX_DRAFT_CHARS = 1200
+STAGE_REASON_MAX_CHARS = 40  # 화면 한 줄("AI 판단 · …")에 들어가는 길이. docs/05-agent.md는 15자 안팎
 
 
 def check_draft(state: AgentState) -> dict:
@@ -581,7 +586,7 @@ def save_result(state: AgentState) -> dict:
         else:
             updates["stage_reason"] = (
                 state["analysis"].get("stage_reason")
-                if state.get("stage_trusted")
+                if state.get("stage_trusted") and state["analysis"].get("stage_reason")
                 else firestore.DELETE_FIELD
             )
             comparison = state.get("comparison_photo")
