@@ -38,9 +38,17 @@ class RecommendationState(TypedDict, total=False):
 def load_history(state: RecommendationState) -> dict[str, Any]:
     user = get_firestore_client().collection("users").document(state["uid"])
     cultivations = user.collection("cultivations")
-    # The completion transaction sets harvested_at only on completed cultivations.
-    completed = cultivations.order_by("harvested_at", direction="DESCENDING").limit(3).stream()
-    recent = [(snapshot.id, snapshot.to_dict() or {}) for snapshot in completed]
+    # Each terminal transition writes its own date field. The top three from
+    # each query cover the combined top three without scanning older history.
+    past = []
+    for date_field, terminal_status in (("harvested_at", "done"), ("ended_at", "ended")):
+        snapshots = cultivations.order_by(date_field, direction="DESCENDING").limit(3).stream()
+        for snapshot in snapshots:
+            cultivation = snapshot.to_dict() or {}
+            if cultivation.get("status") == terminal_status and isinstance(cultivation.get(date_field), str):
+                past.append((cultivation[date_field], snapshot.id, cultivation))
+    past.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
+    recent = [(cid, cultivation) for _, cid, cultivation in past[:3]]
     active_id = state["active_id"]
     if active_id:
         active = cultivations.document(active_id).get().to_dict() or {}
@@ -174,7 +182,8 @@ def recommend(state: RecommendationState) -> dict[str, Any]:
                     "설문 답변, 후보의 작물 종류·솎아주기·지지대 필요 여부와 기록 요약만 근거로 쓰세요. "
                     "간편하다, 예쁘다, 분위기가 밝다는 등 평가를 쓰거나 재배 기간·식용 여부를 추측하지 마세요. "
                     "support가 simple이면 '지지대가 필요 없어요.'라고 표현하세요. "
-                    "history_fact가 있으면 적어도 한 이유에 그대로 넣으세요. 기록 빈도를 선호나 재배 성공으로 해석하지 마세요. "
+                    "history_fact가 있으면 적어도 한 이유에 그대로 넣으세요. "
+                    "종료 이유나 재배의 성패를 추정하지 마세요. 기록 빈도를 선호나 성패의 근거로 해석하지 마세요. "
                     "이유는 후보당 160자 이내로 쓰세요."
                 ),
                 response_mime_type="application/json",
