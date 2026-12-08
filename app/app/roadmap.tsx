@@ -106,7 +106,9 @@ function Body({ c, today, records, urls }: { c: CultivationDoc; today: string; r
         <View style={styles.line} />
         {STEP_ORDER.map((step, i) => {
           const doneAt = c.step_done_at?.[step];
-          const state: State = i < currentIndex ? (doneAt ? 'achieved' : step === 'wait' ? 'period' : 'skipped') : i === currentIndex && !ended ? 'current' : doneAt ? 'achieved' : 'future';
+          // 싹이 나기 전에 재배를 끝냈다면(ended) 끝낸 시점의 단계 ②는 "예정"이 아니라 지난 기간이다. 진행 중인 ②는 그대로 "현재"다.
+          const endedDuringWait = ended && step === 'wait' && i === currentIndex && !doneAt;
+          const state: State = i < currentIndex ? (doneAt ? 'achieved' : step === 'wait' ? 'period' : 'skipped') : i === currentIndex && !ended ? 'current' : endedDuringWait ? 'period' : doneAt ? 'achieved' : 'future';
           const title = `${stepNumber(step)}. ${stepTitle(c, step) ?? step}`;
           // ② 싹 기다리기는 기간이라 달성일(step_done_at)이 없다. 그 기간에 저장한 기록이 있으면 가장 이른 기록의 사진을 붙인다.
           const photo = (state === 'achieved' || state === 'period') && records ? achievedPhoto(records, step, doneAt) : undefined;
