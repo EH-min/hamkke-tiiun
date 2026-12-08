@@ -26,12 +26,16 @@
 
 `POST /cultivations/{cultivationId}/activity-recommendations`는 부모와 아이가 집에서 함께할 선택형 활동을 추천한다. 인증 헤더 외 요청 본문은 없다. 현재 KST 날짜, 재배 단계, 아이 연령, 해당 재배의 저장된 기록에 포함된 활동과 이전 추천을 참고한다. Gemini는 식물 관리법을 만들지 않는다. 추천은 `docs/03-data-model.md`의 `activity_recommendations/{activityId}`에 회차별 한 번 저장한다.
 
-추천 가능일 전 응답 (`200`):
+심은 날부터 4일째까지 첫 회차(`slot-0`)를 요청할 수 있다. 5일째부터는 5일마다 새 회차가 시작된다. 첫 화면에서 자동으로 추천을 표시하려면 앱이 화면 진입 시 추천 API를 호출한다.
+
+일정 목록에는 `scheduledDate`(KST)를 활동 날짜로, `title`을 가족 활동 제목으로 사용할 수 있다. 상세에 표시할 내용은 `description`과 `childQuestion`이다. 같은 재배의 같은 회차는 같은 `activityId`를 반환하므로, 목록의 중복은 재배 ID와 `activityId` 조합으로 구분한다. API는 현재 회차만 반환하며, 재배 문서의 `schedule`에는 추천을 추가하지 않는다.
+
+심은 날짜가 미래일 때의 응답 (`200`):
 
 ```json
 {
   "status": "not_due",
-  "nextSuggestedDate": "2026-12-06"
+  "nextSuggestedDate": "2026-12-01"
 }
 ```
 
@@ -41,12 +45,12 @@
 {
   "status": "suggested",
   "activity": {
-    "activityId": "slot-1",
+    "activityId": "slot-0",
     "activityType": "observe",
     "title": "잎 모양 탐험",
     "description": "함께 잎의 모양을 살펴보고 무엇을 닮았는지 이야기해 보세요.",
     "childQuestion": "이 잎은 무엇을 닮았어?",
-    "scheduledDate": "2026-12-06"
+    "scheduledDate": "2026-12-01"
   }
 }
 ```

@@ -2,7 +2,7 @@ import json
 import os
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Literal, TypedDict
+from typing import Any, TypedDict
 from zoneinfo import ZoneInfo
 
 from google.cloud import firestore
@@ -11,15 +11,17 @@ from langgraph.graph import END, StateGraph
 from pydantic import BaseModel, Field
 
 from app.firestore import get_firestore_client
+from app.models import ActivityRecommendationType
 from app.services.gemini import get_gemini_client
 
 
 SEOUL = ZoneInfo("Asia/Seoul")
 DEFAULT_ACTIVITY_CADENCE_DAYS = 5
+RECENT_RECOMMENDATION_LIMIT = 4
 
 
 class ActivityIdea(BaseModel):
-    activity_type: Literal["observe", "imagine", "draw", "talk", "decorate"]
+    activity_type: ActivityRecommendationType
     title: str = Field(min_length=2, max_length=60)
     description: str = Field(min_length=5, max_length=300)
     child_question: str = Field(min_length=2, max_length=120)
@@ -61,14 +63,12 @@ def load_context(state: ActivityState) -> dict:
 
     today = datetime.now(SEOUL).date()
     planted_at = date.fromisoformat(str(cultivation["planted_at"])[:10])
-    days_grown = max(0, (today - planted_at).days)
+    days_grown = (today - planted_at).days
+    if days_grown < 0:
+        return {"status": "not_due", "scheduled_date": planted_at.isoformat()}
+
     cadence_days = DEFAULT_ACTIVITY_CADENCE_DAYS
     cadence_slot = days_grown // cadence_days
-    if cadence_slot < 1:
-        return {
-            "status": "not_due",
-            "scheduled_date": (planted_at + timedelta(days=cadence_days)).isoformat(),
-        }
 
     activity_id = f"slot-{cadence_slot}"
     activity_ref = cultivation_ref.collection("activity_recommendations").document(activity_id)
@@ -93,9 +93,11 @@ def load_context(state: ActivityState) -> dict:
         for item in cultivation_ref.collection("activity_recommendations").stream()
     ]
     previous_suggestions.sort(key=lambda item: int(item.get("cadence_slot", 0)), reverse=True)
-    previous_recommendation_types = list(
-        dict.fromkeys(item.get("activity_type", "") for item in previous_suggestions)
-    )[:12]
+    previous_recommendation_types = list(dict.fromkeys(
+        item["activity_type"]
+        for item in previous_suggestions[:RECENT_RECOMMENDATION_LIMIT]
+        if "activity_type" in item
+    ))
 
     user = user_snapshot.to_dict() or {} if user_snapshot.exists else {}
     return {
@@ -154,13 +156,19 @@ def save_activity(state: ActivityState) -> dict:
 
     @firestore.transactional
     def create_once(tx):
+        cultivation_snapshot = reference.parent.parent.get(transaction=tx)
+        if not cultivation_snapshot.exists:
+            return {"status": "not_found"}
+        if (cultivation_snapshot.to_dict() or {}).get("status") != "active":
+            return {"status": "cultivation_ended"}
+
         snapshot = reference.get(transaction=tx)
         if snapshot.exists:
-            return snapshot.to_dict() or {}
+            return {"status": "suggested", "recommendation": snapshot.to_dict() or {}}
         tx.create(reference, recommendation)
-        return recommendation
+        return {"status": "suggested", "recommendation": recommendation}
 
-    return {"status": "suggested", "recommendation": create_once(transaction)}
+    return create_once(transaction)
 
 
 def _after_load(state: ActivityState) -> str:

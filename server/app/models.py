@@ -87,7 +87,7 @@ class CultivationDoc(_Model):
 class ActivityRecommendationDoc(_Model):
     status: Literal["suggested"]
     source: Literal["gemini"]
-    cadence_slot: int = Field(ge=1)
+    cadence_slot: int = Field(ge=0)
     scheduled_date: KstDate
     activity_type: ActivityRecommendationType
     title: str = Field(min_length=2, max_length=60)

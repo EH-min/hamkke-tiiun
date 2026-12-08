@@ -174,14 +174,14 @@ interface AlbumDoc {
 }
 ```
 
-### ②-1 `users/uid_demo01/cultivations/cul_7Hq2LmZ9/activity_recommendations/slot-1`
+### ②-1 `users/uid_demo01/cultivations/cul_7Hq2LmZ9/activity_recommendations/slot-0`
 
 ```json
 {
   "status": "suggested",
   "source": "gemini",
-  "cadence_slot": 1,
-  "scheduled_date": "2026-12-06",
+  "cadence_slot": 0,
+  "scheduled_date": "2026-12-01",
   "activity_type": "observe",
   "title": "잎 모양 탐험",
   "description": "함께 잎의 모양을 살펴보고 무엇을 닮았는지 이야기해 보세요.",
@@ -189,7 +189,7 @@ interface AlbumDoc {
   "created_at": "<Timestamp>"
 }
 ```
-활동 추천은 심은 날을 0일째로 계산해 5일이 지난 시점부터 제안한다. 현재 회차는 `(오늘 - planted_at) 일수 // 5`이며, 날짜는 KST 기준이다. 지난 회차를 놓쳤더라도 밀린 추천을 만들지 않고 현재 회차 하나만 제안한다. 문서 id는 `slot-{cadence_slot}`이며 트랜잭션으로 한 번만 생성한다. 저장 기록의 `activities`는 추천을 만드는 맥락으로만 사용한다. 반복 방지는 해당 재배의 이전 가족 활동 추천 `activity_type`을 기준으로 하며, 기록 활동 종류와 추천 유형을 직접 비교하지 않는다. 추천 생성은 식물 관리 지시를 만들지 않는다.
+활동 추천은 심은 날부터 4일째까지 첫 회차를 제공하고, 5일째부터 5일마다 새 회차로 넘어간다. 현재 회차는 `(오늘 - planted_at) 일수 // 5`이며, 날짜는 KST 기준이다. 지난 회차를 놓쳤더라도 밀린 추천을 만들지 않고 현재 회차 하나만 제안한다. 문서 id는 `slot-{cadence_slot}`이며 트랜잭션으로 한 번만 생성한다. 저장 기록의 `activities`는 추천을 만드는 맥락으로만 사용한다. 반복 방지는 해당 재배의 최근 가족 활동 추천 최대 4건의 `activity_type`을 기준으로 하며, 기록 활동 종류와 추천 유형을 직접 비교하지 않는다. 추천 생성은 식물 관리 지시를 만들지 않는다.
 
 ### ③ `users/uid_demo01/records/Xk3pQ9aB2cD4eF6g` — `analyzing` (`POST /records` 직후)
 
