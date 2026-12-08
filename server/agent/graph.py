@@ -223,7 +223,10 @@ def load_context(state: AgentState) -> dict:
         < quality_thresholds()["CHANGE_CONF_MIN"]
     ):
         analysis.pop("change", None)
-    if not record.get("stage_reason"):
+    # 단계 판단이 보류돼 화면용 이유가 저장되지 않았으면(보이는 단계와 어긋나므로) 분석의 이유도 초안에 쓰지 않는다.
+    # 반대로 단계 판단은 채택됐는데(stage_source가 "ai") 이유가 길어서 화면용 값만 생략된 경우에는 분석의 이유를 유지해,
+    # 첫 초안과 [다시 쓰기]가 같은 관찰 근거를 참고하게 한다.
+    if not record.get("stage_reason") and record.get("stage_source") != "ai":
         analysis.pop("stage_reason", None)
     record["analysis"] = analysis
     if not _progress(state, "writing" if state["mode"] == "redraft" else "checking"):
@@ -366,10 +369,6 @@ def understand_photos_node(state: AgentState) -> dict:
         and float(change["confidence"]) < thresholds["CHANGE_CONF_MIN"]
     ):
         analysis.pop("change", None)
-    # 이유가 화면 한 줄보다 길면 이 이유만 생략한다. 성장 단계·변화·돌봄 메모는 그대로 살린다(스키마 검증에서 응답 전체를 버리지 않는다).
-    reason = analysis.get("stage_reason")
-    if isinstance(reason, str) and len(reason.strip()) > STAGE_REASON_MAX_CHARS:
-        analysis.pop("stage_reason", None)
     if state.get("record", {}).get("kind") == "free" or state["mode"] == "free":
         analysis.pop("change", None)
         analysis.pop("stage_reason", None)
@@ -509,6 +508,21 @@ MAX_DRAFT_CHARS = 1200
 STAGE_REASON_MAX_CHARS = 40  # 화면 한 줄("AI 판단 · …")에 들어가는 길이. docs/05-agent.md는 15자 안팎
 
 
+def _display_stage_reason(state: AgentState):
+    """기록에 저장해 화면에 보여 줄 stage_reason. 단계를 믿을 때만, 화면 한 줄에 들어가는 길이일 때만 저장한다.
+    분석 결과(analysis)의 이유는 줄이지 않는다: 일기 초안(write_draft)이 그 관찰 내용을 참고한다.
+    저장 값이 없으면 null이 아니라 필드를 지운다."""
+    reason = state["analysis"].get("stage_reason")
+    if (
+        state.get("stage_trusted")
+        and isinstance(reason, str)
+        and reason.strip()
+        and len(reason.strip()) <= STAGE_REASON_MAX_CHARS
+    ):
+        return reason.strip()
+    return firestore.DELETE_FIELD
+
+
 def check_draft(state: AgentState) -> dict:
     candidate = state.get("draft_candidate", "")
     user = state.get("user", {})
@@ -584,11 +598,7 @@ def save_result(state: AgentState) -> dict:
                 "care_note": firestore.DELETE_FIELD,
             })
         else:
-            updates["stage_reason"] = (
-                state["analysis"].get("stage_reason")
-                if state.get("stage_trusted") and state["analysis"].get("stage_reason")
-                else firestore.DELETE_FIELD
-            )
+            updates["stage_reason"] = _display_stage_reason(state)
             comparison = state.get("comparison_photo")
             current_photos = [photo for photo in photos if photo.get("usable")]
             current_comparison = next(
