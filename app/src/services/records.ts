@@ -12,7 +12,7 @@ export const recordStep = (r: RecordDoc): RoadmapStep | undefined => (r.kind ===
 export const coverPath = (r: RecordDoc): string | undefined => r.photos.filter((p) => p.usable !== false)[r.cover_index ?? 0]?.path;
 
 // 안전 검사에서 걸린 사진(UNSAFE)은 기록 상태와 상관없이 화면에 쓰지 않는다.
-const showable = (p: Photo) => p.reason !== 'UNSAFE';
+export const showable = (p: Photo) => p.reason !== 'UNSAFE';
 
 /**
  * 목록·달력 썸네일에 쓸 사진 경로 (02-ux.md S8). 저장·초안은 대표 사진, 그 밖의 상태는 보여 줄 수 있는 첫 사진.

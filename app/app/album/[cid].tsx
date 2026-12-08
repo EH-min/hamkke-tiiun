@@ -4,18 +4,22 @@ import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
+import { AlbumPhotoViewer } from '@/components/AlbumPhotoViewer';
 import { Icon } from '@/components/Icon';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useAlbumState, useCultivation } from '@/hooks/useCultivation';
 import { useAlbumEdgePhotos } from '@/hooks/useAlbumEdgePhotos';
 import { usePhotoStatus } from '@/hooks/usePhotoUrls';
+import { useSavedRecords } from '@/hooks/useSavedRecords';
 import { useUser } from '@/hooks/useUser';
 import { stepTitle } from '@/services/cultivation';
+import { chapterPhotoList, type ViewerPhoto } from '@/services/albumPhotos';
 import { pickPhoto } from '@/services/photoPick';
 import { formatMonthDay } from '@/services/kst';
 import type { AlbumChapter, AlbumDoc } from '@/types/album';
 import type { CultivationDoc } from '@/types/cultivation';
+import type { RecordDoc } from '@/types/record';
 
 // S11 완성 앨범 "그림책" (02-ux.md): 표지 → 챕터(로드맵 단계)마다 한 페이지 → 마지막 장 첫날·수확 날 비교.
 // 챕터 페이지는 책 옆 책갈피 탭으로 아이의 시선 / 식물의 성장 사진·글을 바꿔 본다.
@@ -40,6 +44,7 @@ export default function AlbumScreen() {
   const { user: profile } = useUser(user?.uid);
   const { loading: cultivationLoading, cultivation } = useCultivation(user?.uid, cid);
   const { loading, album } = useAlbumState(user?.uid, cid);
+  const records = useSavedRecords(user?.uid, cid); // 챕터의 사진 장수와 뷰어 사진 목록에 쓴다 (못 읽는 동안은 대표 사진만)
   const who = profile?.call_name ?? '아이';
   const [page, setPageRaw] = useState(-1); // -1 표지, 0.. 챕터, 마지막은 비교
   const [dir, setDir] = useState<1 | -1>(1); // 넘기는 방향: 앞으로(1) / 뒤로(-1). 종이가 들어오는 쪽을 정한다
@@ -85,7 +90,7 @@ export default function AlbumScreen() {
       ? coverParts({ cultivation, album, who, count, ph, onOpen: () => go(0), onCompare: () => go(chapters.length), onRecords: () => router.push({ pathname: '/past/[cid]', params: { cid } }) })
       : page >= chapters.length
         ? compareParts({ cultivation, album, ph, onPrev: () => go(page - 1), onHome: home })
-        : chapterParts({ cultivation, chapter: chapters[page], ph, index: page, nextIsCompare: page === chapters.length - 1, onPrev: () => go(page - 1), onNext: () => go(page + 1) });
+        : chapterParts({ cultivation, chapter: chapters[page], records, ph, index: page, nextIsCompare: page === chapters.length - 1, onPrev: () => go(page - 1), onNext: () => go(page + 1) });
   return (
     <BookFrame onBack={back} dir={dir} pageKey={page} footer={parts.footer} footerH={parts.footerH}>
       {parts.body}
@@ -233,39 +238,47 @@ const chapterPhotos = (c: AlbumChapter) => [c.child_photo, c.plant_photo];
 
 const dateText = (c: AlbumChapter) => (c.first_date === c.last_date ? formatMonthDay(c.first_date) : `${formatMonthDay(c.first_date)} ~ ${formatMonthDay(c.last_date)}`);
 
-function chapterParts({ cultivation, chapter, ph, index, nextIsCompare, onPrev, onNext }: { cultivation: CultivationDoc; chapter: AlbumChapter; ph: Ph; index: number; nextIsCompare: boolean; onPrev: () => void; onNext: () => void }): BookParts {
+function chapterParts({ cultivation, chapter, records, ph, index, nextIsCompare, onPrev, onNext }: { cultivation: CultivationDoc; chapter: AlbumChapter; records: { id: string; data: RecordDoc }[] | null; ph: Ph; index: number; nextIsCompare: boolean; onPrev: () => void; onNext: () => void }): BookParts {
   // 식물 사진이 없는 챕터는 그 챕터 대표 사진(아이)으로, 둘 다 없으면 사진 자리 없이 글만 보여 준다 (02-ux.md)
   // 사진은 실제로 불러온 것을 기준으로 고른다: 고른 보기의 사진을 못 받으면 다른 보기의 사진으로, 둘 다 못 받으면 사진 자리를 지운다.
   const sel = pick(chapterPhotos(chapter), ph);
-  const photo = sel.uri || sel.wait;
   const text = chapter.child_text ?? chapter.plant_text;
   const title = chapter.step === 'extra' ? '번외 · 자유 기록' : (stepTitle(cultivation, chapter.step) ?? chapter.step);
-  const uri = sel.uri;
+  const list = chapterPhotoList(records, chapter, sel.path);
 
   return {
     footerH: PAGER_H,
     footer: <Pager prevLabel={index === 0 ? '표지' : '이전 장'} onPrev={onPrev} nextLabel={nextIsCompare ? '첫날과 수확 날' : '다음 장'} onNext={onNext} />,
-    body: (
-      <View style={styles.stack}>
-        <View style={styles.pageBack} />
-        <View style={[styles.sheet, styles.pageSheet]}>
-          <Text style={styles.pageDate}>{dateText(chapter)}</Text>
-          <Text style={styles.pageTitle}>{title}</Text>
-          {!!photo && (
-            <View>
-              <Photo uri={uri} onBroken={() => sel.path && ph.broken(sel.path)} style={styles.pagePhoto} />
-              <View style={styles.flipZones}>
-                <Pressable style={{ flex: 1 }} onPress={onPrev} accessibilityLabel={index === 0 ? '표지' : '이전 장'} />
-                <Pressable style={{ flex: 1 }} onPress={onNext} accessibilityLabel="다음 장" />
-              </View>
-            </View>
-          )}
-          {!!text && <Text style={styles.pageText}>{text}</Text>}
-          <Text style={styles.pageNumber}>{chapter.step === 'extra' ? '번외' : `${index + 1}`}</Text>
-        </View>
-      </View>
-    ),
+    body: <ChapterBody chapter={chapter} title={title} text={text} index={index} sel={sel} list={list} ph={ph} />,
   };
+}
+
+// 본문 한 장. 사진을 누르면 이 단계의 사진 전체를 전체 화면으로 넘겨 본다. 책장은 아래 [이전 장]·[다음 장]으로만 넘긴다.
+function ChapterBody({ chapter, title, text, index, sel, list, ph }: { chapter: AlbumChapter; title: string; text?: string; index: number; sel: { uri?: string; path?: string; wait: boolean }; list: ViewerPhoto[]; ph: Ph }) {
+  const [open, setOpen] = useState(false);
+  const photo = sel.uri || sel.wait;
+  return (
+    <View style={styles.stack}>
+      <View style={styles.pageBack} />
+      <View style={[styles.sheet, styles.pageSheet]}>
+        <Text style={styles.pageDate}>{dateText(chapter)}</Text>
+        <Text style={styles.pageTitle}>{title}</Text>
+        {!!photo && (
+          <Pressable onPress={() => sel.uri && setOpen(true)} disabled={!sel.uri} accessibilityRole="button" accessibilityLabel={list.length > 1 ? `사진 ${list.length}장 크게 보기` : '사진 크게 보기'}>
+            <Photo uri={sel.uri} onBroken={() => sel.path && ph.broken(sel.path)} style={styles.pagePhoto} />
+            {list.length > 1 && sel.uri ? (
+              <View pointerEvents="none" style={styles.photoCount}>
+                <Text style={styles.photoCountText}>{`사진 ${list.length}장`}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+        )}
+        {!!text && <Text style={styles.pageText}>{text}</Text>}
+        <Text style={styles.pageNumber}>{chapter.step === 'extra' ? '번외' : `${index + 1}`}</Text>
+      </View>
+      {open ? <AlbumPhotoViewer photos={list} startPath={sel.path} knownUrls={sel.path && sel.uri ? { [sel.path]: sel.uri } : undefined} onClose={() => setOpen(false)} /> : null}
+    </View>
+  );
 }
 
 // 마지막 장: 첫날·수확 날 사진을 손잡이로 밀어 비교한다. 본문과 같은 종이 카드·책갈피·하단 이동 줄을 쓴다.
@@ -357,7 +370,8 @@ const styles = StyleSheet.create({
 
   pageSheet: { backgroundColor: PAPER, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 10 },
   pagePhoto: { height: PAGE_PHOTO_H, borderRadius: 4 },
-  flipZones: { position: 'absolute', left: 0, right: 0, top: 0, height: PAGE_PHOTO_H, flexDirection: 'row' },
+  photoCount: { position: 'absolute', right: 10, bottom: 10, height: 28, paddingHorizontal: 12, borderRadius: 14, backgroundColor: 'rgba(20,31,26,0.62)', alignItems: 'center', justifyContent: 'center' },
+  photoCountText: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 18, color: '#ffffff' },
   pageDate: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.textSub },
   pageTitle: { marginTop: 4, marginBottom: 16, fontFamily: fonts.bold, fontSize: 28, lineHeight: 36, color: colors.text },
   pageText: { marginTop: 18, fontFamily: fonts.regular, fontSize: 15, lineHeight: 25, color: colors.text },
