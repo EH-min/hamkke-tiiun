@@ -30,6 +30,8 @@
 
 일정 목록에는 `scheduledDate`(KST)를 활동 날짜로, `title`을 가족 활동 제목으로 사용할 수 있다. 상세에 표시할 내용은 `description`과 `childQuestion`이다. 같은 재배의 같은 회차는 같은 `activityId`를 반환하므로, 목록의 중복은 재배 ID와 `activityId` 조합으로 구분한다. API는 현재 회차만 반환하며, 재배 문서의 `schedule`에는 추천을 추가하지 않는다.
 
+새 추천 생성에는 배포 시 확정한 `GEMINI_LOCATION` 설정이 필요하다. 설정이 비어 있으면 Gemini에 요청을 전송하기 전에 생성이 실패하고 기존 `502 ACTIVITY_RECOMMENDATION_FAILED` 응답을 반환한다.
+
 심은 날짜가 미래일 때의 응답 (`200`):
 
 ```json

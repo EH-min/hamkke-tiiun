@@ -66,7 +66,7 @@ interface CultivationDoc {
 interface ActivityRecommendationDoc {
   status: 'suggested';
   source: 'gemini';
-  cadence_slot: number;             // 첫 추천 시 1, 이후 5일마다 증가. 지난 회차는 보충하지 않음
+  cadence_slot: number;             // 0부터 시작해 5일마다 증가. 지난 회차는 보충하지 않음
   scheduled_date: string;           // 'YYYY-MM-DD' KST
   activity_type: ActivityRecommendationType;
   title: string;

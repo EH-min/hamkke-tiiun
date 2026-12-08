@@ -116,6 +116,7 @@ def load_context(state: ActivityState) -> dict:
 
 
 def generate_activity(state: ActivityState) -> dict:
+    # TODO(docs): Define a shared generation and retry budget before reserving work for this slot.
     prompt_path = Path(__file__).resolve().parent / "prompts" / "activity_recommendation.txt"
     prompt = prompt_path.read_text(encoding="utf-8").format(
         plant_name=state["plant_name"],
