@@ -41,7 +41,7 @@ class PhotoAnalysis(BaseModel):
     relevant_any: bool
     growth_stage: GrowthStage
     stage_confidence: float = Field(ge=0, le=1)
-    stage_reason: str = Field(min_length=1, max_length=80)
+    stage_reason: str = Field(min_length=1, max_length=40)  # 화면의 한 줄 "AI 판단 · …"에 들어가는 문장 (docs/05-agent.md: 15자 안팎)
     change: ChangeAnalysis | None = None
     care_note: CareNoteAnalysis | None = None
     activities: list[Activity]
