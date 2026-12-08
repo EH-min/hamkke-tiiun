@@ -47,9 +47,35 @@ export interface AnalyzeRecordTask {
 export interface BuildAlbumTask {
   uid: string;
   cultivation_id: string;
+  build_id: string;
 }
 
-// Used by /cultivations/{cid}/complete, /tasks/daily-push, and /tasks/cleanup.
+// POST /kit-recommendations (04-api.md, server/app/models.py KitRecommendation*)
+export type RecommendPlantType = 'leafy' | 'herb' | 'flower' | 'fruiting' | 'any';
+export type RecommendActivity = 'taste' | 'smell' | 'photograph';
+export type RecommendSupport = 'simple' | 'flexible';
+
+export interface KitRecommendationRequest {
+  plant_type: RecommendPlantType;
+  activity: RecommendActivity;
+  support: RecommendSupport;
+}
+
+export interface RecommendedKit {
+  kit_id: string;
+  reason: string;
+}
+
+export interface KitRecommendationResponse {
+  recommendations: RecommendedKit[];
+}
+
+/** POST /kit-recommendations/acknowledgment 본문. 204로 답한다. */
+export interface KitRecommendationAcknowledgment {
+  notice_version: string;
+}
+
+// Used by /cultivations/{cid}/complete, /cultivations/{cid}/end, /tasks/daily-push, and /tasks/cleanup.
 export type EmptyRequest = Record<string, never>;
 
 export interface ApiErrorDetail {

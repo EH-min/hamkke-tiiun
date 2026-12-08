@@ -1,20 +1,33 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "together-tiiun-api"
 version = "0.1.0"
-requires-python = ">=3.12"
+requires-python = ">=3.11"
 dependencies = [
-  "fastapi==0.163.1",
-  "pydantic==2.14.3",
-  "firebase-admin==7.8.0",
-  "google-genai==3.4.0",
-  "langgraph==1.2.22",
-  "uvicorn==0.54.0",
+  "fastapi",
+  "firebase-admin",
+  "google-auth",
+  "google-cloud-vision",
+  "google-cloud-tasks",
+  "google-cloud-firestore",
+  "google-genai",
+  "httpx",
+  "httpx2",
+  "langgraph",
+  "numpy",
+  "Pillow",
+  "pydantic>=2",
+  "tzdata",
+  "uvicorn",
 ]
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["app*", "agent*"]
+include = ["app*", "agent*", "config*"]
+
+[tool.setuptools.package-data]
+agent = ["prompts/*.txt"]
+config = ["*.json"]

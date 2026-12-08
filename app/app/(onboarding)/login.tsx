@@ -1,12 +1,17 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Button } from '@/components/Button';
+import { BottomSheet, SheetTitle } from '@/components/RecordParts';
+import { colors, fonts, type } from '@/config/theme';
+import { setAccountNotice, useAccountNotice } from '@/services/accountNotice';
 import { signInWithGoogle } from '@/services/auth';
 import { isFirebaseConfigured, missingConfigKeys } from '@/services/firebase';
 
 // S1 로그인 (02-ux.md). 성공하면 루트 레이아웃이 로그인 상태를 보고 다음 화면으로 보낸다.
 // TODO(docs): 시연용 이메일 로그인(D10)은 Google 로그인이 막혔을 때만 연다. 지금은 만들지 않는다.
 export default function LoginScreen() {
+  const accountNotice = useAccountNotice();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
 
@@ -27,8 +32,11 @@ export default function LoginScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.hero}>
-        <Text style={styles.title}>함께틔운</Text>
-        <Text style={styles.tagline}>아이와 함께 키운 식물이 하루하루 일기가 돼요</Text>
+        <View style={styles.brand}>
+          <Image source={require('../../assets/images/logo.png')} style={styles.logo} accessibilityIgnoresInvertColors />
+          <Text style={styles.name}>함께틔운</Text>
+        </View>
+        <Text style={styles.slogan}>{'아이와 함께 키운 식물이\n하루하루 일기가 돼요'}</Text>
       </View>
 
       <View style={styles.actions}>
@@ -46,42 +54,54 @@ export default function LoginScreen() {
             {notice.text}
           </Text>
         )}
+        {/* Figma: 흰 알약 버튼 + Google 공식 G. 공통 버튼(주·보조·삭제)에 없는 모양이라 여기서만 그린다. */}
         <Pressable
           onPress={onPress}
           disabled={busy || !isFirebaseConfigured}
           accessibilityRole="button"
           accessibilityLabel="Google로 계속하기"
           accessibilityState={{ disabled: busy || !isFirebaseConfigured, busy }}
-          style={({ pressed }) => [
-            styles.button,
-            (busy || !isFirebaseConfigured) && styles.buttonDisabled,
-            pressed && styles.buttonPressed,
-          ]}
+          style={({ pressed }) => [styles.google, (pressed || busy || !isFirebaseConfigured) && { backgroundColor: colors.surface }]}
         >
-          {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.buttonText}>Google로 계속하기</Text>}
+          {busy ? (
+            <ActivityIndicator size="small" color={colors.text} />
+          ) : (
+            <Image source={require('../../assets/images/google-g.png')} style={styles.g} accessibilityIgnoresInvertColors />
+          )}
+          <Text style={[type.buttonLabel, { color: colors.text }]}>{busy ? '로그인 중…' : 'Google로 계속하기'}</Text>
         </Pressable>
       </View>
+      {/* 계정 삭제를 요청한 직후에는 로그아웃된 이 화면에서 접수 안내를 보여 준다 (S12 계정 삭제 요청 접수) */}
+      <BottomSheet visible={accountNotice === 'deletion-requested'} onClose={() => {}} bottom={24}>
+        <SheetTitle title="삭제 요청을 받았어요" />
+        <Text style={{ fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: colors.textSub }}>계정과 함께 저장된 기록의 삭제를 진행해요.</Text>
+        <Button label="확인" onPress={() => setAccountNotice(null)} />
+      </BottomSheet>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f7faf5', paddingHorizontal: 24 },
-  hero: { flex: 1, justifyContent: 'center', gap: 12 },
-  title: { fontSize: 36, fontWeight: '700', color: '#1f3a28' },
-  tagline: { fontSize: 16, lineHeight: 24, color: '#5f6f63' },
-  actions: { paddingBottom: 24, gap: 12 },
-  notice: { fontSize: 14, lineHeight: 20, padding: 12, borderRadius: 12 },
-  info: { backgroundColor: '#eaf2e6', color: '#1f3a28' },
-  error: { backgroundColor: '#fdecea', color: '#8a1c13' },
-  button: {
-    minHeight: 52,
-    borderRadius: 14,
-    backgroundColor: '#2f7d4f',
+  safe: { flex: 1, backgroundColor: colors.raised, paddingHorizontal: 24 },
+  hero: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
+  brand: { alignItems: 'center', gap: 14 },
+  logo: { width: 76, height: 88 },
+  name: { fontFamily: fonts.bold, fontSize: 32, lineHeight: 40, color: colors.green800 },
+  slogan: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, color: colors.textSub, textAlign: 'center' },
+  actions: { paddingTop: 18, paddingBottom: 16, gap: 12 },
+  google: {
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 1,
+    borderColor: colors.gray300,
+    backgroundColor: colors.raised,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 11,
   },
-  buttonDisabled: { backgroundColor: '#9db8a6' },
-  buttonPressed: { opacity: 0.85 },
-  buttonText: { fontSize: 16, fontWeight: '600', color: '#ffffff' },
+  g: { width: 20, height: 20 },
+  notice: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, padding: 12, borderRadius: 12 },
+  info: { backgroundColor: colors.surface, color: colors.text },
+  error: { backgroundColor: colors.surface, color: colors.tomatoText, borderWidth: 1, borderColor: colors.tomatoDot },
 });

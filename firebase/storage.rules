@@ -1,0 +1,19 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function accountIsActive(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && !firestore.exists(/databases/(default)/documents/account_deletions/$(uid));
+    }
+
+    match /users/{uid}/records/{rid}/{file} {
+      allow read: if accountIsActive(uid);
+      allow create: if accountIsActive(uid)
+        && request.resource.size < 5 * 1024 * 1024
+        && (request.resource.contentType == 'image/jpeg'
+          || request.resource.contentType == 'image/png');
+      allow update, delete: if false;
+    }
+  }
+}

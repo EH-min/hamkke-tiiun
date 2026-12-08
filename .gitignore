@@ -4,6 +4,7 @@
 !.env.example
 *.json.key
 service-account*.json
+google-services.json
 node_modules/
 .expo/
 __pycache__/

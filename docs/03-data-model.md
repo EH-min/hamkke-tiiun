@@ -11,6 +11,8 @@
 | `users/{uid}/cultivations/{cid}/activity_recommendations/{activityId}` | 서버 | 재배별 가족 활동 추천 (회차별 1개) |
 | `users/{uid}/records/{rid}` | 서버 | 기록 1개 (사진 1~5장) |
 | `users/{uid}/albums/{cid}` | 서버 | 재배 1회의 앨범 (문서 id = cultivation id) |
+| `users/{uid}/daily_push_state/current` | 서버 | 최근 가이드 변경 비교 기준 |
+| `users/{uid}/daily_push_deliveries/{YYYY-MM-DD}` | 서버 | 해당 KST 날짜의 가이드 푸시·Expo 영수증·중복 방지 상태 |
 
 ## 공통 값 (enums)
 
@@ -20,14 +22,17 @@ export type Progress = 'checking' | 'reading' | 'writing';
 export type RecordKind = 'roadmap' | 'free';
 export type GrowthStage = 'no_sprout' | 'sprout' | 'leaf_growth' | 'harvest_bloom';  // AI가 보는 모습
 export type RoadmapStep = 'plant' | 'wait' | 'sprout' | 'leaf' | 'harvest';          // 로드맵 ①~⑤
+export type ManagementScheduleType = 'thinning' | 'support';                       // 생육 단계와 별도인 관리 일정
 export type Activity = 'plant' | 'water_nutrient' | 'thinning' | 'observe' | 'harvest_taste' | 'other';
 export type RetakeReason = 'BLURRY' | 'TOO_DARK' | 'TOO_BRIGHT' | 'UNSAFE' | 'IRRELEVANT';
 export type Subject = 'child' | 'plant' | 'both';
 export type ChildEmotion = 'joy' | 'surprise' | 'neutral' | 'unknown';
-export type PlantType = 'leafy' | 'herb' | 'flower';
+export type PlantType = 'leafy' | 'herb' | 'flower' | 'fruiting';
 export type Tone = 'parent' | 'child';
 export type StageSource = 'ai' | 'parent' | 'date';
-export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL';
+export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL' | 'CONSENT_REQUIRED';
+export type ChangeKind = 'sprouted' | 'more_leaves' | 'grew' | 'flowered' | 'similar';  // 지난 기록 대비 변화
+export type CareSign = 'brown_tips' | 'yellowing' | 'drooping' | 'white_spots';  // 관찰 메모 신호
 ```
 
 `GrowthStage` → `RoadmapStep`: `no_sprout`→`wait` (심은 날 기록은 `plant`) · `sprout`→`sprout` · `leaf_growth`→`leaf` · `harvest_bloom`→`harvest`
@@ -39,7 +44,7 @@ export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL';
 interface UserDoc {
   child_name: string;              // 입력한 이름 (애칭 가능). AI로 보내지 않는다
   call_name: string;               // 받침 없는 호칭. 받침 있으면 '이' 추가 (하윤 → 하윤이)
-  child_age: 4 | 5 | 6 | 7;
+  child_age: number;               // 정수 1~13 (01-decisions.md "아이 나이")
   tone: Tone;                      // 기본 'parent'
   push_enabled: boolean;           // 기본 true
   push_token?: string;             // Expo 푸시 토큰
@@ -51,16 +56,38 @@ interface UserDoc {
 // users/{uid}/cultivations/{cid}
 interface CultivationDoc {
   kit_id: string;                  // roadmap_templates.json
+  crop_id: string;                 // 원본 작물 ID. API 호환 kit_id와 별도
   plant_name: string;
   plant_type: PlantType;
   planted_at: string;              // 'YYYY-MM-DD' KST
-  status: 'active' | 'done';
+  status: 'active' | 'done' | 'ended';
   current_step: RoadmapStep;       // 저장된 기록에서 다시 계산
   step_done_at: Partial<Record<RoadmapStep, string>>;  // 달성일 = 그 단계 기록 중 가장 이른 record_date
   guide_index: number;             // ④ 안 가이드 순번
+  schedule: CultivationScheduleItem[]; // POST /cultivations에서 조립해 저장, 앱이 이 문서에서 읽음
   harvested_at?: string;
+  ended_at?: string; // 수확 없이 종료한 KST 날짜(YYYY-MM-DD)
+  end_cleanup_pending?: boolean; // 서버가 미저장 기록을 정리하는 동안 true
   created_at: Timestamp;
 }
+
+interface GrowthScheduleItem {
+  kind: 'growth';
+  step: RoadmapStep;
+  title: string;
+  guides: string[];
+  questions: string[];
+}
+
+interface ManagementScheduleItem {
+  kind: 'management';
+  management_type: ManagementScheduleType;
+  title: string;
+  guides: string[];
+  questions: string[];
+}
+
+type CultivationScheduleItem = GrowthScheduleItem | ManagementScheduleItem;
 
 // users/{uid}/cultivations/{cid}/activity_recommendations/{activityId}
 interface ActivityRecommendationDoc {
@@ -79,23 +106,34 @@ type ActivityRecommendationType = 'observe' | 'imagine' | 'draw' | 'talk' | 'dec
 
 // users/{uid}/records/{rid}
 interface RecordDoc {
+  record_instance_id?: string; // Stable identity for this record incarnation
   cultivation_id: string;
   kind: RecordKind;                // 기본 'roadmap'
   record_date: string;             // 'YYYY-MM-DD' KST
   status: RecordStatus;
+  analysis_mode?: "full" | "free" | "redraft";
+  delete_pending?: boolean; // Blocks saves, retries, and worker writes during deletion
+  delete_claim?: string; // Internal token serializing deletion attempts
+  delete_claim_until?: Timestamp; // Expiring claim lease; an expired operation can be resumed
   progress?: Progress;             // analyzing일 때만
-  photos: Photo[];                 // 1~5장, 올린 순서
+  photos: Photo[]; // 1-5 photos in upload order
+  photo_cleanup_pending?: { path: string; generation: string }[]; // Exact Storage object versions scheduled for deletion
+  photo_cleanup_claim?: string; // Internal cleanup claim; blocks retries, saves, and deletion while paths are removed
+  photo_cleanup_claim_until?: Timestamp; // Expiring claim lease; stale cleanup can be resumed
   cover_index?: number;
   draft_text?: string;             // 호칭이 들어간 초안
   final_text?: string;
   stage?: GrowthStage;
   stage_confidence?: number;       // 0~1
+  stage_reason?: string;           // AI가 단계를 그렇게 본 이유 한 줄 (05-agent.md). stage_gate가 보류하면 없음
   stage_source?: StageSource;
   step?: RoadmapStep;              // free면 없음
   activities?: Activity[];
   mood?: string;
   retake_reason?: RetakeReason;
   retake_tip?: string;
+  change?: RecordChange;           // 지난 기록과 비교. kind=roadmap이고 비교할 지난 사진이 있을 때만 (05-agent.md)
+  care_note?: CareNote;            // 관찰 메모. kind=roadmap이고 확신도가 CARE_NOTE_CONF_MIN 이상일 때만 (05-agent.md)
   redraft_count: number;           // 0~3
   analysis_run: number;            // 분석 회차. 새 분석을 시작할 때마다 +1 (처음 1). 작업 이름·워커 저장 확인에 씀 (04-api.md)
   error?: ErrorCode;
@@ -103,8 +141,25 @@ interface RecordDoc {
   created_at: Timestamp; updated_at: Timestamp; saved_at?: Timestamp;
 }
 
+interface RecordChange {
+  prev_record_id: string;          // 비교한 지난 기록
+  prev_record_date: string;        // 'YYYY-MM-DD' KST
+  prev_photo_path: string;         // 비교에 쓴 지난 사진 Storage 경로
+  photo_index: number;             // 이번 기록에서 비교에 쓴 사진
+  kind?: ChangeKind;               // kind·text·confidence는 셋 다 있거나 셋 다 없다
+  text?: string;                   // 한 줄, {아이} 없이. 확신도가 CHANGE_CONF_MIN 이상일 때만
+  confidence?: number;             // 0~1
+}
+
+interface CareNote {
+  sign: CareSign;                  // 보인 신호
+  text: string;                    // 한 줄, 보이는 모습만. 원인·처방·숫자·{아이} 없음
+  confidence: number;              // 0~1
+}
+
 interface Photo {
   index: number;
+  generation?: string; // Storage object generation captured before analysis; cleanup must match it
   photo_id: string;
   path: string;                    // Storage 경로
   usable?: boolean;
@@ -120,19 +175,37 @@ interface Photo {
 
 // users/{uid}/albums/{cid}
 interface AlbumDoc {
-  status: 'building' | 'done' | 'failed';   // 처음 생성은 { status: 'building', chapters: [], created_at }
+  status: 'building' | 'done' | 'failed';   // 처음 생성은 building + build_id + dispatch 상태 + 빈 chapters + created_at
+  build_id: string;                         // 앨범 생성 세대; 오래된 작업의 저장을 차단
+  dispatch_status?: 'pending' | 'dispatched';
+  dispatch_lease_until?: Timestamp;         // 5분 만료. 만료 후 complete 재호출로 작업 복구
   cover_child?: { first: string; last: string };   // 사진 path
   cover_plant?: { first: string; last: string };
   plant_sequence?: string[];       // 식물 클로즈업을 날짜순으로 (표지 효과·식물 보기용)
   chapters: {
     step: RoadmapStep | 'extra';   // extra = 수확 이후 자유 기록 번외 페이지
     record_ids: string[];
+    first_date: string;            // 'YYYY-MM-DD' KST. 이 챕터 기록 중 가장 이른 record_date (앨범 만들 때 저장, 이후 기록을 지워도 그대로)
+    last_date: string;             // 가장 늦은 record_date. 하루뿐이면 first_date와 같다
     child_photo?: string; child_text?: string;
     plant_photo?: string; plant_text?: string;
   }[];
   created_at: Timestamp; done_at?: Timestamp;
 }
 ```
+
+`account_deletions/{uid}`는 서버 전용 삭제 tombstone이며 필드는 다음과 같다.
+
+```ts
+interface AccountDeletionDoc {
+  deletion_id: string; // 예약 작업 세대
+  created_at: Timestamp;
+  cleanup_after: Timestamp; // 삭제 요청 8일 후
+  auth_deleted_at?: Timestamp; // Auth 삭제 후 발급 ID 토큰의 만료 대기 시작
+}
+```
+
+`DELETE /me`는 tombstone을 먼저 기록해 Firestore·Storage 규칙에서 해당 UID의 앱 읽기와 새 업로드를 차단한 뒤, `cleanup_after` 시각의 named Cloud Task를 등록하고 Firebase Auth 계정을 삭제한다. 이미 시작된 Cloud Storage resumable upload는 최대 1주일 뒤 만료되므로 첫 Storage pass는 8일 뒤 실행한다. 워커는 Storage와 `users/{uid}` 문서 트리를 재귀 정리하고 Auth 삭제를 재확인한 다음 `auth_deleted_at`과 새 `cleanup_after`를 기록한다. Firebase ID 토큰은 Auth 삭제 후에도 최대 1시간 유효하므로 2시간 대기한 뒤 두 번째 Storage·Firestore pass를 수행하고 tombstone을 지운다. [Firebase ID 토큰은 1시간 유효](https://firebase.google.com/docs/auth/admin/manage-sessions?hl=en). BulkWriter의 일시 오류는 재시도하고 최종 삭제 오류는 작업 실패로 처리한다. Cloud Tasks가 재시도 한도를 소진한 경우를 위해 매일 실행되는 `POST /tasks/cleanup`도 만료 tombstone을 재처리한다. 정리가 끝날 때까지 tombstone을 유지해 앱 접근과 UID 재생성을 차단한다.
 
 ## 문서 예시 (첫 흐름: 로그인 → 재배 시작 → 사진 1장 → 분석 중 → 초안 → 저장)
 
@@ -158,11 +231,22 @@ interface AlbumDoc {
 ```
 `active_cultivation_id`는 `POST /cultivations` 뒤 서버가 `"cul_7Hq2LmZ9"`로 넣는다. `push_token`은 알림 권한을 받은 뒤 앱이 넣는다.
 
+수확 없이 종료하면 재배는 `active → ended`로 전이한다. 최초 `ended_at`을 유지하고, 해당 재배가 여전히 활성 포인터일 때만 같은 트랜잭션에서 포인터를 지운다. `done`과 `ended` 사이의 전이는 없다. `ended`는 지난 재배이며 저장된 기록을 유지하고 앨범을 만들지 않는다. 미저장 기록은 저장·재분석을 차단한 상태에서 기존 기록 삭제 절차로 정리한다. 정리가 끝나면 `end_cleanup_pending`을 지운다.
+
+서버 전용 `maintenance/ended_cultivation_cleanup`의 `last_path`는 정리를 시도할 재배의 전체 Firestore 경로다. 스케줄러는 대기 재배를 고르고 이 위치를 같은 트랜잭션에서 저장한 뒤 정리를 시작한다. 끝까지 조회하면 위치를 지워 다음 실행에서 처음부터 다시 확인한다. 실패한 재배는 기존 `end_cleanup_pending`으로 남는다.
+
+다음 키트 추천은 기존 사용자·재배·기록 문서를 읽어 계산한다. 설문 답변과 추천 결과는 Firestore에 저장하지 않는다.
+
+`users/{uid}/kit_recommendation_settings/current`에는 `notice_version`(문자열), `acknowledged_at`(서버 timestamp), `budget_date`(KST `YYYY-MM-DD`, 최초 요청 전 생략), `request_count`(정수, 최초 요청 전 생략)를 저장한다. 서버만 쓸 수 있고 계정 삭제 시 사용자 문서 트리와 함께 삭제한다. 현재 날짜의 요청 수만 보관한다.
+
+일일 푸시 상태 문서는 서버 전용이다. `daily_push_state/current`에는 `observed_date`, `cultivation_id`, `display_step`, `guide_index`, `guide_hash`, `guide_changed`, `observed_at`을 기록하고, 전날 관측값과 비교해 오늘 가이드가 바뀌었는지 판단한다. `daily_push_deliveries/{YYYY-MM-DD}`에는 `delivery_date`, `status`(`sending`, `sent`, `skipped`, `rejected`), 발송 중 `claim_id`·`lease_until`, Expo가 접수한 경우 `ticket_id`·`attempted_token`·`receipt_status`(`pending`, `ok`, `error`, `expired`) 및 처리 결과 `step`·시각을 기록한다. 전송 직전 사용자 문서의 `push_enabled`와 현재 `push_token`을 다시 확인한다. Expo가 티켓이나 영수증에서 `DeviceNotRegistered`를 반환하면 `reason=device_not_registered`와 함께 해당 `push_token`을 지운다. 삭제 전 현재 토큰과 발송 당시 토큰이 같은지 확인한다. 같은 날짜에 티켓 성공이 기록된 후 재호출하면 발송하지 않는다. Expo 접수 후 응답을 잃으면 성공 기록 전 재시도에서 중복 접수될 수 있다. 영수증은 15분 후 조회하고, 24시간이 지난 미확인 건은 `expired`로 처리한다. 확인 대기 중인 영수증은 날짜만으로 지우지 않는다. 처리된 결과와 티켓 없이 임대가 만료되거나 해제된 발송 문서는 발송일 이틀 뒤부터 영수증 조회 과정에서 제거한다.
+
 ### ② `users/uid_demo01/cultivations/cul_7Hq2LmZ9` (`POST /cultivations` 직후)
 
 ```json
 {
   "kit_id": "cheongchima_lettuce",
+  "crop_id": "red_leaf_lettuce",
   "plant_name": "청치마상추",
   "plant_type": "leafy",
   "planted_at": "2026-12-01",
@@ -170,9 +254,21 @@ interface AlbumDoc {
   "current_step": "plant",
   "step_done_at": { "plant": "2026-12-01" },
   "guide_index": 0,
+  "schedule": [
+    { "kind": "growth", "step": "plant", "title": "씨앗 심기", "guides": ["청치마상추 키트를 심고 물과 영양제를 넣어 보세요."], "questions": ["씨앗은 어떤 모양이야?"] },
+    { "kind": "growth", "step": "wait", "title": "싹 기다리기", "guides": ["싹이 나오는지 살펴봐요."], "questions": ["싹이 나오면 무슨 색일까?"] },
+    { "kind": "growth", "step": "sprout", "title": "새싹 만나기", "guides": ["새싹의 모양과 색을 살펴봐요."], "questions": ["처음 나온 잎은 어떤 모양이야?"] },
+    { "kind": "management", "management_type": "thinning", "title": "청치마상추 솎아주기", "guides": ["솎아주기 안내가 필요한 작물이에요."], "questions": ["새싹의 변화를 살펴볼까?"] },
+    { "kind": "growth", "step": "leaf", "title": "잎이 자라요", "guides": ["잎이 몇 장인지 세어 봐요.", "자를 대고 키를 재 봐요."], "questions": ["잎이 몇 장일까?", "어제보다 얼마나 자랐을까?"] },
+    { "kind": "growth", "step": "harvest", "title": "수확", "guides": ["수확 시기를 확인해요."], "questions": ["직접 키운 청치마상추는 어떤 모습이야?"] }
+  ],
   "created_at": "<Timestamp>"
 }
 ```
+
+`schedule`은 템플릿에서 조립한 앱 표시용 일정이다. `kind=growth` 항목만 `RoadmapStep` 진행·달성일 계산에 사용한다. `kind=management` 항목은 생육 단계나 `current_step`으로 취급하지 않는다. 관리 일정은 해당 `*_required` 값이 정확히 `true`인 경우에만 저장하며, `false` 또는 미확인은 제외한다. 공식 날짜 근거가 없어 현재 일정 항목에는 날짜를 저장하지 않는다.
+
+`current_step`과 `step_done_at`은 `status=saved`인 `kind=roadmap` 기록만으로 다시 계산한다. 각 단계의 달성일은 그 단계로 저장된 기록 중 가장 이른 `record_date`이며, 자유 기록은 생육 단계 계산에서 제외한다.
 
 ### ②-1 `users/uid_demo01/cultivations/cul_7Hq2LmZ9/activity_recommendations/slot-0`
 
@@ -201,9 +297,12 @@ interface AlbumDoc {
   "status": "analyzing",
   "progress": "checking",
   "photos": [
-    { "index": 0, "photo_id": "p_7f3a91", "path": "users/uid_demo01/records/Xk3pQ9aB2cD4eF6g/p_7f3a91.jpg" }
+    { "index": 0, "photo_id": "p_7f3a91", "path": "users/uid_demo01/records/Xk3pQ9aB2cD4eF6g/p_7f3a91.jpg", "generation": "<Storage generation>" }
   ],
   "redraft_count": 0,
+  "record_instance_id": "a1b2c3d4e5f6478899aabbccddeeff00",
+  "analysis_mode": "full",
+  "delete_pending": false,
   "analysis_run": 1,
   "created_at": "<Timestamp>",
   "updated_at": "<Timestamp>"
@@ -235,8 +334,14 @@ interface AlbumDoc {
 ```json
 {
   "stage_confidence": 0.82,
+  "stage_reason": "본잎이 늘었어요",
   "activities": ["observe"],
   "mood": "즐거움, 집중",
+  "change": {
+    "prev_record_id": "Pq8rS1tU3vW5xY7z", "prev_record_date": "2026-12-01",
+    "prev_photo_path": "users/uid_demo01/records/Pq8rS1tU3vW5xY7z/p_2b8c40.jpg",
+    "photo_index": 0, "kind": "grew", "text": "지난번보다 잎이 넓어졌어요", "confidence": 0.78
+  },
   "photos": [
     {
       "index": 0, "photo_id": "p_7f3a91",
@@ -281,7 +386,7 @@ analyzing ─(updated_at 5분 넘게 그대로 → 다시 시도: POST /records/
 
 ## Storage
 
-- 경로: `users/{uid}/records/{rid}/{photo_id}.jpg` (`photo_id`는 앱이 만드는 무작위 id, 덮어쓰기 없음)
+- 경로: `users/{uid}/records/{rid}/{photo_id}.jpg` 또는 `.png` (`photo_id`는 앱이 만드는 무작위 id, 덮어쓰기 없음). 경로 확장자와 Storage `contentType`을 일치시킨다.
 - `rid`는 앱이 Firestore 자동 id로 먼저 만든다 → 업로드 → `POST /records`
 - 재촬영으로 교체된 사진, 저장 시 `usable=false` 사진, 삭제된 기록의 사진은 서버가 삭제
 - 앱 안에서는 다운로드 URL로 표시하되 **외부로 내보내지 않는다**
@@ -290,6 +395,7 @@ analyzing ─(updated_at 5분 넘게 그대로 → 다시 시도: POST /records/
 
 - `records`: (`cultivation_id` ASC, `record_date` ASC) — 달력 월 단위
 - `records`: (`cultivation_id` ASC, `status` ASC, `record_date` ASC) — 홈 "초안 도착", 단계 재계산
+- `records`: (`cultivation_id` ASC, `status` ASC, `record_date` DESC, `created_at` DESC) — 홈 "최근 기록"(저장된 기록 최근 3개, 같은 날짜는 나중에 올린 기록이 먼저). 내림차순 정렬 쿼리는 오름차순 인덱스로 처리되지 않는다
 - (여유 되면) 컬렉션 그룹 `records`: (`status` ASC, `created_at` ASC) — 7일 정리
 
 ## 보안 규칙 (앱 개발자 관리, 배포 전 에뮬레이터로 확인)
@@ -299,19 +405,34 @@ analyzing ─(updated_at 5분 넘게 그대로 → 다시 시도: POST /records/
 rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
+    function accountIsActive(uid) {
+      return !exists(/databases/$(db)/documents/account_deletions/$(uid));
+    }
+
+    // 푸시 토큰은 Expo 푸시 토큰 형식만 저장한다. 없으면(삭제하면) 통과한다.
+    function validPushToken(data) {
+      return !('push_token' in data)
+        || (data.push_token is string && data.push_token.size() <= 200
+            && data.push_token.matches('Expo(nent)?PushToken\\[[^\\]]+\\]'));
+    }
+
     match /users/{uid} {
-      allow read: if request.auth.uid == uid;
-      allow create: if request.auth.uid == uid
+      allow read: if request.auth != null && request.auth.uid == uid && accountIsActive(uid);
+      allow create: if request.auth != null && request.auth.uid == uid && accountIsActive(uid)
         && request.resource.data.keys().hasOnly(
-          ['child_name','call_name','child_age','tone','push_enabled','push_token','consent_at','created_at']);
-      allow update: if request.auth.uid == uid
+          ['child_name','call_name','child_age','tone','push_enabled','push_token','consent_at','created_at'])
+        && validPushToken(request.resource.data);
+      allow update: if request.auth != null && request.auth.uid == uid && accountIsActive(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
-          ['child_name','call_name','child_age','tone','push_enabled','push_token']);
-      match /{sub=**} {
-        allow read: if request.auth.uid == uid;
+          ['child_name','call_name','child_age','tone','push_enabled','push_token'])
+        && validPushToken(request.resource.data);
+      match /{collection}/{document}/{sub=**} {
+        allow read: if collection != 'daily_push_state' && collection != 'daily_push_deliveries'
+          && request.auth != null && request.auth.uid == uid && accountIsActive(uid);
         allow write: if false;   // 서버(Admin SDK)만
       }
     }
+    match /account_deletions/{uid} { allow read, write: if false; }
   }
 }
 
@@ -319,13 +440,21 @@ service cloud.firestore {
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
+    function accountIsActive(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && !firestore.exists(/databases/(default)/documents/account_deletions/$(uid));
+    }
     match /users/{uid}/records/{rid}/{file} {
-      allow read: if request.auth.uid == uid;
-      allow create: if request.auth.uid == uid
+      allow read: if accountIsActive(uid);
+      allow create: if accountIsActive(uid)
         && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType == 'image/jpeg';
+        && (request.resource.contentType == 'image/jpeg'
+          || request.resource.contentType == 'image/png');
       allow update, delete: if false;
     }
   }
 }
 ```
+
+Storage Rules가 `firestore.exists()`를 사용하므로 최초 배포는 IAM 권한을 설정한 뒤 Rules를 배포하는 `bash firebase/deploy_rules.sh <GCP_PROJECT_ID>`를 사용한다. 계정 삭제 복구용 Scheduler는 `bash server/deploy_cleanup_scheduler.sh`로 생성·갱신한다.

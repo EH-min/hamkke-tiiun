@@ -29,6 +29,8 @@ def recommend_family_activity(
         raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "재배 기록을 찾을 수 없습니다."})
     if result_status == "cultivation_ended":
         raise HTTPException(status_code=409, detail={"code": "CULTIVATION_ENDED", "message": "종료된 재배에서는 새 활동을 추천하지 않습니다."})
+    if result_status == "consent_required":
+        raise HTTPException(status_code=403, detail={"code": "CONSENT_REQUIRED", "message": "보호자 동의가 필요해요."})
     if result_status == "not_due":
         return {"status": "not_due", "nextSuggestedDate": result.get("scheduled_date")}
     recommendation = result["recommendation"]

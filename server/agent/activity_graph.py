@@ -1,5 +1,4 @@
 import json
-import os
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, TypedDict
@@ -12,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.firestore import get_firestore_client
 from app.models import ActivityRecommendationType
-from app.services.gemini import get_gemini_client
+from app.services.gemini import get_gemini_client, get_gemini_model
 
 
 SEOUL = ZoneInfo("Asia/Seoul")
@@ -60,6 +59,9 @@ def load_context(state: ActivityState) -> dict:
     cultivation = cultivation_snapshot.to_dict() or {}
     if cultivation.get("status") != "active":
         return {"status": "cultivation_ended"}
+    user = user_snapshot.to_dict() or {}
+    if not user.get("consent_at"):
+        return {"status": "consent_required"}
 
     today = datetime.now(SEOUL).date()
     planted_at = date.fromisoformat(str(cultivation["planted_at"])[:10])
@@ -99,7 +101,6 @@ def load_context(state: ActivityState) -> dict:
         if "activity_type" in item
     ))
 
-    user = user_snapshot.to_dict() or {} if user_snapshot.exists else {}
     return {
         "status": "ready",
         "user": user,
@@ -127,8 +128,9 @@ def generate_activity(state: ActivityState) -> dict:
             state["previous_recommendation_types"], ensure_ascii=False
         ),
     )
+    model = get_gemini_model()
     response = get_gemini_client().models.generate_content(
-        model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash"),
+        model=model,
         contents=prompt,
         config=types.GenerateContentConfig(
             temperature=0.5,

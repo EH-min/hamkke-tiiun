@@ -65,11 +65,11 @@ S2 저장 시 `child_name`과 `call_name`을 함께 저장하고, 화면에 "하
 ## 업로드 순서 (`services/upload.ts`)
 
 1. `rid = doc(collection(db, 'users', uid, 'records')).id` (문서는 만들지 않음)
-2. 사진마다 축소·다시 저장 → `photo_id` 무작위 생성 → `users/{uid}/records/{rid}/{photo_id}.jpg` 업로드. **2~3장씩 동시에** 올린다 (한 장씩은 느리고, 5장 한꺼번에는 약한 네트워크에서 실패가 는다)
+2. 사진마다 축소·다시 저장 → `photo_id` 무작위 생성 → JPEG 출력은 `users/{uid}/records/{rid}/{photo_id}.jpg`, PNG 출력은 `.png` 경로로 업로드한다. 파일 확장자와 `contentType`을 일치시킨다. **2~3장씩 동시에** 올린다 (한 장씩은 느리고, 5장 한꺼번에는 약한 네트워크에서 실패가 는다)
 3. `POST /records { record_id: rid, record_date, photos }` (올라간 사진만)
 4. `router.replace('/record/' + rid)` → S7이 `useRecord(rid)`로 구독
 
-S6에서 업로드하는 동안 [다음] 자리에 "사진 올리는 중 2/5"를 보여주고 버튼을 막는다.
+업로드는 S6 사진 확인 화면에서 [N장 올리기]를 누르면 시작한다. 업로드하는 동안 같은 화면의 **[N장 올리기] 자리에** "사진 올리는 중 2/5"를 보여주고, 버튼·사진 빼기·[사진 더 담기]를 막는다 (`02-ux.md` S6).
 
 ### 업로드 실패 처리
 
@@ -121,7 +121,7 @@ switch (record?.status) {
 
 ## 앨범 화면 (A안 "그림책", 상세는 `02-ux.md` S11)
 
-서버 데이터: `chapters`(단계별 아이·식물 사진과 글), `cover_child`·`cover_plant`, `plant_sequence`(식물 클로즈업 날짜순).
+서버 데이터: `chapters`(단계별 아이·식물 사진과 글, `first_date`~`last_date`), `cover_child`·`cover_plant`, `plant_sequence`(식물 클로즈업 날짜순).
 
 | 부분 | 구현 | 대체 규칙 |
 |---|---|---|
