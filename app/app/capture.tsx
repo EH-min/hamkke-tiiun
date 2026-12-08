@@ -512,7 +512,8 @@ const styles = StyleSheet.create({
   confirmDate: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tile: { borderRadius: 12, backgroundColor: colors.surface, overflow: 'hidden', padding: 8, alignItems: 'flex-end' },
-  remove: { width: 44, height: 44, margin: -11, alignItems: 'center', justifyContent: 'center' },
+  // 타일의 안쪽 여백(padding 8)만큼만 당겨서 44×44 영역 전체가 사진 안쪽 오른쪽 위에 놓이게 한다. 더 당기면 부모 밖이라 눌리지 않는다.
+  remove: { width: 44, height: 44, margin: -8, alignItems: 'center', justifyContent: 'center' },
   removeDot: { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(20, 31, 26, 0.5)', alignItems: 'center', justifyContent: 'center' },
   removeBar: { position: 'absolute', width: 12, height: 2, borderRadius: 1, backgroundColor: '#ffffff' },
   more: { height: 48, alignItems: 'center', justifyContent: 'center' },
