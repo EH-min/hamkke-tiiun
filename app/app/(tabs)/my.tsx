@@ -28,6 +28,8 @@ import type { Tone } from '@/types/enums';
 // TODO(docs): 알림 권한을 언제 처음 묻는지(지금은 스위치를 켤 때만)와 알림을 눌렀을 때 이동할 화면은 정해지지 않았다.
 // 계정 삭제 요청이 접수되면 서버가 Auth 계정을 바로 지우므로, 접수 안내("삭제 요청을 받았어요")는 로그아웃한 뒤 로그인 화면에서 보여 준다.
 // TODO(docs): "지난 재배가 아직 없어요" 문구는 시안 확인이 더 필요하다.
+// 지난 재배가 많아져도 마이가 길어지지 않게 최근 PAST_PREVIEW개만 먼저 보여 주고 나머지는 [더 보기]로 펼친다.
+const PAST_PREVIEW = 3;
 type Sheet = 'tone' | 'logout' | 'delete' | null;
 const TONE: Record<Tone, string> = { parent: '부모 시점', child: '아이 시점' };
 
@@ -36,6 +38,7 @@ export default function MyScreen() {
   const { user } = useAuth();
   const { user: profile } = useUser(user?.uid);
   const { past } = usePastCultivations(user?.uid, true);
+  const [pastOpen, setPastOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const who = profile?.call_name ?? '아이';
@@ -197,7 +200,12 @@ export default function MyScreen() {
         <View style={styles.divider} />
 
         <Text style={styles.sub17}>지난 재배</Text>
-        {past.length === 0 ? <Text style={styles.empty}>지난 재배가 아직 없어요.</Text> : past.map((p) => (p.data.status === 'ended' ? <EndedPastCard key={p.id} uid={user?.uid} id={p.id} cultivation={p.data} /> : <PastCard key={p.id} uid={user?.uid} id={p.id} cultivation={p.data} />))}
+        {past.length === 0 ? <Text style={styles.empty}>지난 재배가 아직 없어요.</Text> : (pastOpen ? past : past.slice(0, PAST_PREVIEW)).map((p) => (p.data.status === 'ended' ? <EndedPastCard key={p.id} uid={user?.uid} id={p.id} cultivation={p.data} /> : <PastCard key={p.id} uid={user?.uid} id={p.id} cultivation={p.data} />))}
+        {past.length > PAST_PREVIEW && (
+          <Pressable onPress={() => setPastOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: pastOpen }} accessibilityLabel={pastOpen ? '지난 재배 접기' : `지난 재배 ${past.length - PAST_PREVIEW}개 더 보기`} style={styles.moreBtn}>
+            <Text style={styles.moreText}>{pastOpen ? '접기' : `${past.length - PAST_PREVIEW}개 더 보기`}</Text>
+          </Pressable>
+        )}
 
         <Text style={[styles.section, { marginTop: 8 }]}>기록과 알림</Text>
         <Row label="일기 말투" value={TONE[tone]} onPress={() => setSheet('tone')} />
@@ -315,6 +323,8 @@ const styles = StyleSheet.create({
   section: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 22, color: colors.text },
   sub17: { marginTop: 4, fontFamily: fonts.bold, fontSize: 17, lineHeight: 23, color: colors.text },
   divider: { height: 1, backgroundColor: colors.line, marginVertical: 6 },
+  moreBtn: { height: 44, alignItems: 'center', justifyContent: 'center' },
+  moreText: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   empty: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
   error: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.tomatoText },
 
