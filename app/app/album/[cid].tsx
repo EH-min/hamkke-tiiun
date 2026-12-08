@@ -264,13 +264,19 @@ function ChapterBody({ chapter, title, text, index, sel, list, ph }: { chapter: 
         <Text style={styles.pageDate}>{dateText(chapter)}</Text>
         <Text style={styles.pageTitle}>{title}</Text>
         {!!photo && (
-          <Pressable onPress={() => sel.uri && setOpen(true)} disabled={!sel.uri} accessibilityRole="button" accessibilityLabel={list.length > 1 ? `사진 ${list.length}장 크게 보기` : '사진 크게 보기'}>
+          <Pressable onPress={() => setOpen(true)} disabled={!sel.uri || list.length === 0} accessibilityRole="button" accessibilityLabel={list.length > 1 ? `사진 ${list.length}장 크게 보기` : '사진 크게 보기'}>
             <Photo uri={sel.uri} onBroken={() => sel.path && ph.broken(sel.path)} style={styles.pagePhoto} />
             {list.length > 1 && sel.uri ? (
               <View pointerEvents="none" style={styles.photoCount}>
                 <Text style={styles.photoCountText}>{`사진 ${list.length}장`}</Text>
               </View>
             ) : null}
+          </Pressable>
+        )}
+        {/* 대표 사진을 못 불러왔거나 없어도, 볼 수 있는 저장 사진이 있으면 뷰어로 연다 */}
+        {!photo && list.length > 0 && (
+          <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`사진 ${list.length}장 보기`} style={styles.openPhotos}>
+            <Text style={styles.openPhotosText}>{`사진 ${list.length}장 보기`}</Text>
           </Pressable>
         )}
         {!!text && <Text style={styles.pageText}>{text}</Text>}
@@ -370,6 +376,8 @@ const styles = StyleSheet.create({
 
   pageSheet: { backgroundColor: PAPER, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 10 },
   pagePhoto: { height: PAGE_PHOTO_H, borderRadius: 4 },
+  openPhotos: { height: 44, borderRadius: 22, borderWidth: 1, borderColor: PAPER_LINE, alignItems: 'center', justifyContent: 'center' },
+  openPhotosText: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   photoCount: { position: 'absolute', right: 10, bottom: 10, height: 28, paddingHorizontal: 12, borderRadius: 14, backgroundColor: 'rgba(20,31,26,0.62)', alignItems: 'center', justifyContent: 'center' },
   photoCountText: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 18, color: '#ffffff' },
   pageDate: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.textSub },

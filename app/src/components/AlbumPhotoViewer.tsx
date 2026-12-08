@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts } from '@/config/theme';
@@ -12,12 +12,19 @@ import type { ViewerPhoto } from '@/services/albumPhotos';
 export function AlbumPhotoViewer({ photos, startPath, knownUrls, onClose }: { photos: ViewerPhoto[]; startPath?: string; knownUrls?: Record<string, string>; onClose: () => void }) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const start = Math.max(0, photos.findIndex((p) => p.path === startPath));
-  const [index, setIndex] = useState(start);
+  const [start] = useState(() => Math.max(0, photos.findIndex((p) => p.path === startPath)));
+  // 선택은 배열 번호가 아니라 사진 경로로 둔다. 기록이 나중에 도착해 목록이 바뀌어도 보던 사진이 그대로다.
+  const [currentPath, setCurrentPath] = useState(startPath ?? photos[0]?.path);
+  const index = Math.max(0, photos.findIndex((p) => p.path === currentPath));
+  const listKey = photos.map((p) => p.path).join('|');
   const [broken, setBroken] = useState<Record<string, true>>({});
   const { urls, failed } = usePhotoStatus(photos.map((p) => p.path).filter((path) => !knownUrls?.[path])); // 이미 주소가 있는 사진은 다시 조회하지 않는다
   const listRef = useRef<FlatList<ViewerPhoto>>(null);
   const current = photos[index];
+  // 목록이 바뀌면 보던 사진의 새 위치로 스크롤을 맞춘다
+  useEffect(() => {
+    listRef.current?.scrollToIndex({ index, animated: false });
+  }, [listKey, index]);
 
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
@@ -31,7 +38,10 @@ export function AlbumPhotoViewer({ photos, startPath, knownUrls, onClose }: { ph
           keyExtractor={(p) => p.path}
           initialScrollIndex={start}
           getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
-          onMomentumScrollEnd={(e) => setIndex(Math.min(photos.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.x / width))))}
+          onMomentumScrollEnd={(e) => {
+            const next = photos[Math.min(photos.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.x / width)))];
+            if (next) setCurrentPath(next.path);
+          }}
           renderItem={({ item, index: i }) => {
             const url = knownUrls?.[item.path] ?? urls[item.path];
             const bad = (!knownUrls?.[item.path] && failed[item.path]) || broken[item.path];

@@ -9,7 +9,7 @@ export type ViewerPhoto = { path: string; date?: string };
  * 챕터에 묶인 기록(record_ids)의 사진을 날짜순으로 모두 모은다.
  * 삭제 중인 기록, 쓸 수 없는 사진(usable:false), 안전 검사에 걸린 사진은 뺀다. 같은 경로는 한 번만 넣는다.
  * 기록을 아직 못 읽었으면(records가 null) 대표 사진 하나만 돌려줘서, 이미 보이는 사진은 바로 열 수 있다.
- * 대표 사진이 기록 목록에 없으면(기록이 지워진 경우 등) 맨 앞에 넣는다.
+ * 기록을 읽은 뒤에는 위 조건을 통과한 사진만 쓴다. 대표 사진이 목록에 없으면(삭제 중인 기록 등) 다시 넣지 않는다.
  */
 export function chapterPhotoList(records: { id: string; data: RecordDoc }[] | null, chapter: AlbumChapter, repPath: string | undefined): ViewerPhoto[] {
   const out: ViewerPhoto[] = [];
@@ -30,6 +30,6 @@ export function chapterPhotoList(records: { id: string; data: RecordDoc }[] | nu
       }
     }
   }
-  if (repPath && !seen.has(repPath)) out.unshift({ path: repPath });
+  if (!records && repPath) add(repPath);
   return out;
 }
