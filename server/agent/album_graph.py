@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from collections import Counter
 from datetime import date
@@ -13,6 +14,16 @@ from app.firestore import get_firestore_client
 from app.models import Activity, ChangeKind
 from app.services.account_deletion import account_deletion_pending
 from app.services.gemini import get_gemini_client, get_gemini_model
+
+logger = logging.getLogger(__name__)
+
+
+class AlbumValidationError(ValueError):
+    """앨범 문장 검증 실패. code는 어떤 규칙에 걸렸는지만 알려 주는 고정 값이라 로그에 남겨도 입력(이름·일기·사진)이 섞이지 않는다."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
 
 
 class AlbumSentence(BaseModel):
@@ -249,6 +260,7 @@ SAME_OCCASION = re.compile(
 )
 SAME_DAY_REFERENCE = re.compile(r"그\s*날|이날")
 COOKING_CODES = {"sandwich_making", "salad_making", "harvest_cooking"}
+TASTING_MENTION = re.compile(r"맛봤|맛보았|맛보고|먹었|먹어\s*보")
 
 
 def _event_dates(observations: list[dict[str, Any]]) -> dict[str, set[str]]:
@@ -306,7 +318,7 @@ def _activity_date_group(
     ]
     if overlapping:
         if len(overlapping) > 1:
-            raise ValueError("Album caption did not clearly attribute a date to an activity.")
+            raise AlbumValidationError("DATE_NOT_ATTRIBUTED", "Album caption did not clearly attribute a date to an activity.")
         return overlapping[0]
 
     before = [group for group in groups if group[-1].end() <= mention.start()]
@@ -333,7 +345,7 @@ def _activity_date_group(
         return left
     if re.fullmatch(r"\s*(?:(?:었|았|였|했|하)?(?:고|으며|면서)|준 뒤)\s*[,;]?\s*", right_gap):
         return left
-    raise ValueError("Album caption did not clearly attribute a date to an activity.")
+    raise AlbumValidationError("DATE_NOT_ATTRIBUTED", "Album caption did not clearly attribute a date to an activity.")
 
 
 def _validate_explicit_dates(
@@ -344,7 +356,7 @@ def _validate_explicit_dates(
         return possible_dates
     if not event_dates:
         if any(not any(_date_matches(label[0], day) for day in cited_days) for label in labels):
-            raise ValueError("Album caption attributed a date to an unrelated cited record.")
+            raise AlbumValidationError("DATE_UNRELATED_RECORD", "Album caption attributed a date to an unrelated cited record.")
         return []
 
     groups = _date_groups(sentence, labels)
@@ -357,20 +369,16 @@ def _validate_explicit_dates(
             for label in group:
                 compatible = {day for day in days if _date_matches(label[0], day)}
                 if not compatible:
-                    raise ValueError("Album caption attributed an activity to an unrecorded date.")
+                    raise AlbumValidationError("DATE_UNRECORDED", "Album caption attributed an activity to an unrecorded date.")
                 matching_days.update(compatible)
                 assigned_positions.add(label.start())
             attributed_dates.append(matching_days)
     if len(assigned_positions) != len(labels):
-        raise ValueError("Album caption did not clearly attribute each date to an activity.")
+        raise AlbumValidationError("DATE_EACH_NOT_ATTRIBUTED", "Album caption did not clearly attribute each date to an activity.")
     return attributed_dates
 
 
-def _validate_caption_dates(
-    sentences: list[tuple[str, dict[str, set[str]], set[str]]],
-    closing: str,
-    chapter_dates: dict[str, set[str]],
-) -> None:
+def _render_album_closing(closing: str) -> str:
     closing_mentions_activity = any(
         pattern.search(closing)
         for code, pattern in ALBUM_EVENT_MENTIONS.items()
@@ -382,17 +390,28 @@ def _validate_caption_dates(
         or HARVESTED_INGREDIENT_CLAIM.search(closing)
         or closing_mentions_activity
     ):
-        raise ValueError("Keep the album closing reflective, without stating activities or dates.")
+        raise AlbumValidationError("CLOSING_NOT_REFLECTIVE", "Keep the album closing reflective, without stating activities or dates.")
 
-    caption = " ".join([text for text, _, _ in sentences] + [closing])
-    if re.search(r"맛봤|맛봤어요|맛보았|맛보고|먹었|먹어\s*보", caption):
-        raise ValueError("Album caption inferred tasting from a harvest or cooking record.")
+    if TASTING_MENTION.search(closing):
+        raise AlbumValidationError("TASTING_INFERRED", "Album caption inferred tasting from a harvest or cooking record.")
+    return " ".join(closing.split())
+
+
+def _validate_caption_dates(
+    sentences: list[tuple[str, dict[str, set[str]], set[str]]],
+    closing: str,
+    chapter_dates: dict[str, set[str]],
+) -> None:
+    if closing:
+        _render_album_closing(closing)
+    if TASTING_MENTION.search(" ".join(text for text, _, _ in sentences)):
+        raise AlbumValidationError("TASTING_INFERRED", "Album caption inferred tasting from a harvest or cooking record.")
 
     previous_dates: set[str] | None = None
     for text, cited, cited_days in sentences:
         for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
             if HARVESTED_INGREDIENT_CLAIM.search(sentence) and "harvest_cooking" not in cited:
-                raise ValueError("Album sentence cited no evidence for a harvested ingredient.")
+                raise AlbumValidationError("HARVEST_NO_EVIDENCE", "Album sentence cited no evidence for a harvested ingredient.")
             mentioned = {
                 code: dates & chapter_dates.get(code, dates)
                 for code, dates in cited.items()
@@ -412,26 +431,25 @@ def _validate_caption_dates(
                         if any(_date_matches(label[0], day) for label in labels_before_reference)
                     }
                     if len(anchor_dates) != 1:
-                        raise ValueError("Album caption used an ambiguous same-day reference.")
+                        raise AlbumValidationError("SAME_DAY_AMBIGUOUS", "Album caption used an ambiguous same-day reference.")
                     related &= anchor_dates
                 elif previous_dates:
                     related &= previous_dates
                 elif not labels:
                     related = set()
                 if not related:
-                    raise ValueError("Album caption used a same-day reference without a shared cited date.")
+                    raise AlbumValidationError("SAME_DAY_NO_SHARED_DATE", "Album caption used a same-day reference without a shared cited date.")
                 previous_dates = related
             elif SAME_OCCASION.search(sentence) and len(attributed) > 1 and not related:
-                raise ValueError("Album caption combined activities recorded on different dates.")
+                raise AlbumValidationError("DIFFERENT_DATES_COMBINED", "Album caption combined activities recorded on different dates.")
             elif any(not days for days in attributed):
                 previous_dates = set()
             else:
                 previous_dates = related or (set.union(*attributed) if attributed else matched_days if labels else cited_days)
 
 
-def _render_album_view(
+def _render_album_body(
     sentences: list[AlbumSentence],
-    closing: str,
     evidence: dict[str, dict[str, Any]],
     chapter_dates: dict[str, set[str]],
 ) -> str:
@@ -440,7 +458,7 @@ def _render_album_view(
         if len(set(sentence.evidence_ids)) != len(sentence.evidence_ids) or any(
             evidence_id not in evidence for evidence_id in sentence.evidence_ids
         ):
-            raise ValueError("Album sentence cited invalid evidence.")
+            raise AlbumValidationError("INVALID_EVIDENCE_ID", "Album sentence cited invalid evidence.")
         observations = [
             evidence[evidence_id] for evidence_id in sentence.evidence_ids
             if "record_date" in evidence[evidence_id]
@@ -448,15 +466,46 @@ def _render_album_view(
         cited = _event_dates(observations)
         for code, pattern in ALBUM_EVENT_MENTIONS.items():
             if pattern.search(sentence.text) and code not in cited:
-                raise ValueError("Album sentence mentioned an activity absent from its cited evidence.")
+                raise AlbumValidationError(
+                    "ACTIVITY_NOT_IN_EVIDENCE",
+                    f"The cited records do not support {code}. If a supporting observation exists, cite it. "
+                    "Otherwise remove the claim. The step label is not evidence.",
+                )
         cited_sentences.append((sentence.text, cited, {item["record_date"] for item in observations}))
 
     body = " ".join(sentence.text for sentence in sentences)
     if len(body) > 400:
-        raise ValueError("Album chapter body exceeds its length limit.")
-    _validate_caption_dates(cited_sentences, closing, chapter_dates)
-    return body + "\n\n" + " ".join(closing.split())
+        raise AlbumValidationError("BODY_TOO_LONG", "Album chapter body exceeds its length limit.")
+    _validate_caption_dates(cited_sentences, "", chapter_dates)
+    return body
 
+
+
+# 두 번째 응답에서도 문구 검증에 실패한 필드만 이 서버 기본 문구로 채운다. 기록을 돌아본다는 말뿐이라 발아·수확·시식·날짜를 말하지 않고,
+# 쓰기 전에 모델 응답과 같은 검증을 거친다. 본문에는 챕터의 overview 근거를 붙인다.
+FALLBACK_BODY = {"child": "함께 남긴 기록을 다시 살펴봐요.", "plant": "식물과 함께한 시간을 돌아봐요."}
+FALLBACK_CLOSING = {"child": "이 장은 오래 펼쳐 두고 싶어요.", "plant": "이 페이지에는 한참 더 머물고 싶어요."}
+
+
+def _fallback_part(
+    step: str,
+    field: str,
+    evidence: dict[str, dict[str, Any]],
+    dates_by_code: dict[str, set[str]],
+    original: AlbumValidationError,
+) -> str:
+    view = field.split("_", 1)[0]
+    try:
+        if field.endswith("_sentences"):
+            sentence = AlbumSentence(text=FALLBACK_BODY[view], evidence_ids=[f"{step}-overview"])
+            text = _render_album_body([sentence], evidence, dates_by_code)
+        else:
+            text = _render_album_closing(FALLBACK_CLOSING[view])
+    except AlbumValidationError:
+        raise original
+    # 교체했다는 사실과 원래 걸린 규칙만 고정 코드로 남긴다(문장은 남기지 않는다).
+    logger.warning("Album caption fallback used (%s/%s): FALLBACK_USED, original=%s", step, field, original.code)
+    return text
 
 
 def write_chapters(state: AlbumState) -> dict[str, Any]:
@@ -545,6 +594,12 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
         "마지막 한 줄에도 확인되지 않은 동시 발생이나 활동 사이의 인과관계를 넣지 마세요. "
         "변화 유형 sprouted, more_leaves, grew, flowered, similar는 각각 싹, 잎 증가, 성장, 개화, 뚜렷한 변화 없음입니다. "
         "이 앨범은 흙을 쓰지 않는 틔운 미니 수경재배 기록입니다. 흙, 배양토, 화분을 묘사하지 마세요. "
+        "step은 기록을 묶는 제목이에요. 활동이나 성장 변화의 근거가 아니에요. "
+        "예를 들어 sprout으로 묶였어도 인용한 관찰에 sprouted가 없으면 ‘싹이 났어요’, ‘싹이 튼 날’처럼 쓰지 마세요. "
+        "plant, leaf, harvest처럼 다른 단계 이름도 같은 규칙을 따라요. "
+        "more_leaves가 없으면 잎이 늘었다고 하지 말고, harvest_taste가 없으면 수확했다고 하지 마세요. "
+        "observe만 있다면 함께 살펴본 일이나 사진첩을 돌아보는 이야기로 쓰세요. "
+        "각 활동과 변화는 해당 문장에서 인용한 recorded_observations의 코드가 뒷받침해야 해요. "
         "날짜별 활동과 변화 유형에 나온 사실을 우선 쓰세요. 활동 코드에 없는 행동이나 도구, 장소, "
         "색, 날씨, 신체 반응은 덧붙이지 마세요. 사진 집계는 장면의 세부를 추론할 근거가 아닙니다. "
         "가족이 함께 돌본 분위기는 ‘아이와 함께’처럼 자연스럽게 표현해도 좋아요. 아이 혼자 특정 행동을 했다고 단정하지 마세요. "
@@ -555,7 +610,8 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
         "여러 활동이 한 문장에 있으면 각 활동에 해당하는 근거를 모두 참조하세요. "
         "개별 활동 없이 챕터 전체를 돌아보는 문장에는 overview_evidence_id를 사용할 수 있어요. "
         "‘수확을 마친 기록을 보니’ 같은 문장도 실제 활동을 말하므로 overview가 아니라 수확 기록의 ID를 쓰세요. "
-        "마지막 한 줄에는 활동이나 날짜 등 새로운 사실을 넣지 마세요. "
+        "마지막 한 줄에는 본문에 이미 나온 내용이라도 활동, 성장 변화, 당시 감정이나 날짜를 다시 적지 마세요. "
+        "‘함께 관찰한 잎이 자랐네요’처럼 사건을 되풀이하지 말고, ‘이 페이지는 오래 펼쳐 두고 싶어요’처럼 지금 사진첩을 돌아보는 느낌만 써요. "
         "예를 들어 잎 증가, 물·영양제 관리, 솎아주기가 기록되었다면, "
         "‘잎을 관찰했어요. 다음 날 물을 줬어요. 며칠 뒤 솎아주기를 했어요’처럼 나열하지 마세요. "
         "‘한 장씩 넘기다 보니, 잎이 전보다 늘어난 사진에서 자꾸 눈이 멈춰요. "
@@ -568,14 +624,14 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
         "예시 톤은 '작은 변화도 오래 기억해 두고 싶어요.', '사소한 순간들이 모여 우리의 계절이 돼요.'예요. "
         "예시 문장을 그대로 복제하거나 본문을 반복하지 마세요. 두 시점의 마지막 줄을 다르게 쓰세요. "
         "기록에 없는 웃음, 날씨, 나들이 같은 이야기를 마지막 줄에서도 덧붙이지 마세요. "
-        "입력의 step마다 한 챕터를 만들고 step 값은 그대로 유지하세요.\n"
-        + json.dumps(context, ensure_ascii=False)
+        "이번 요청에 포함된 step마다 한 챕터를 만들고 step 값은 그대로 유지하세요.\n"
     )
     config = types.GenerateContentConfig(
         temperature=0.2,
         response_mime_type="application/json",
         response_schema=AlbumText,
     )
+    accepted_parts: dict[str, dict[str, str]] = {step: {} for step in grouped}
     feedback = ""
     for attempt in range(2):
         if attempt:
@@ -586,35 +642,76 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
                 or account_deletion_pending(state["uid"])
             ):
                 return {"active": False}
+
+        pending = [entry for entry in context if len(accepted_parts[entry["step"]]) < 4]
         response = get_gemini_client().models.generate_content(
             model=get_gemini_model(),
-            contents=prompt + feedback,
+            contents=prompt + json.dumps(pending, ensure_ascii=False) + feedback,
             config=config,
         )
         try:
             if response.parsed is None:
-                raise ValueError("Return the required structured chapters.")
-            by_step = {item.step: item for item in response.parsed.chapters}
-            if by_step.keys() != grouped.keys() or len(response.parsed.chapters) != len(grouped):
-                raise ValueError("Return every input step once, without missing, unexpected, or duplicate chapters.")
-            captions = {}
-            for step, text in by_step.items():
-                evidence = evidence_by_step[step]
-                dates_by_code = dates_by_step[step]
-                captions[step] = {
-                    "child_text": _render_album_view(text.child_sentences, text.child_closing, evidence, dates_by_code),
-                    "plant_text": _render_album_view(text.plant_sentences, text.plant_closing, evidence, dates_by_code),
-                }
-        except ValueError as exc:
-            if attempt == 1:
+                raise AlbumValidationError("STRUCTURED_RESPONSE_MISSING", "Return the required structured chapters.")
+            requested = {entry["step"] for entry in pending}
+            returned = [item.step for item in response.parsed.chapters]
+            # 이미 통과한 챕터가 같이 와도 무시한다. 다시 요청한 챕터가 빠지거나 중복되거나, 앨범에 없는 단계가 오면 오류다.
+            requested_returned = [step for step in returned if step in requested]
+            if (
+                any(step not in grouped for step in returned)
+                or set(requested_returned) != requested
+                or len(requested_returned) != len(requested)
+            ):
+                raise AlbumValidationError("CHAPTER_SET_MISMATCH", "Return every input step once, without missing, unexpected, or duplicate chapters.")
+            by_step = {item.step: item for item in response.parsed.chapters if item.step in requested}
+        except AlbumValidationError as exc:
+            logger.warning("Album caption validation failed (attempt %s): %s", attempt + 1, exc.code)
+            if attempt:
                 raise
-            feedback = (
-                f"\n이전 응답은 검증에 실패했어요: {exc} "
-                "모든 챕터를 다시 써요. 정확히 인용하기 어렵다면 기록에 있는 한 활동만 짧게 쓰고, "
-                "수확과 요리는 각각 독립적인 활동으로 적으세요. 이름, 재료, 시식 사실을 덧붙이지 마세요."
+            feedback = f"\n이전 응답은 검증에 실패했어요: {exc}"
+            continue
+
+        failures: list[tuple[str, str, AlbumValidationError]] = []
+        for step, chapter in by_step.items():
+            accepted = accepted_parts[step]
+            views = (
+                ("child", chapter.child_sentences, chapter.child_closing),
+                ("plant", chapter.plant_sentences, chapter.plant_closing),
             )
-        else:
+            for view, sentences, closing in views:
+                body_field, closing_field = f"{view}_sentences", f"{view}_closing"
+                if body_field not in accepted:
+                    try:
+                        accepted[body_field] = _render_album_body(sentences, evidence_by_step[step], dates_by_step[step])
+                    except AlbumValidationError as exc:
+                        failures.append((step, body_field, exc))
+                if closing_field not in accepted:
+                    try:
+                        accepted[closing_field] = _render_album_closing(closing)
+                    except AlbumValidationError as exc:
+                        failures.append((step, closing_field, exc))
+
+        for step, field, exc in failures:
+            logger.warning(
+                "Album caption validation failed (attempt %s, %s/%s): %s",
+                attempt + 1, step, field, exc.code,
+            )
+        if not failures:
             break
+        if attempt:
+            # 구조는 정상인데 문구 검증이 또 실패한 필드만 서버 기본 문구로 채운다. 통과한 본문·여운 문장은 그대로 둔다.
+            for step, field, exc in failures:
+                accepted_parts[step][field] = _fallback_part(step, field, evidence_by_step[step], dates_by_step[step], exc)
+            break
+        feedback = (
+            "\n아래 보기에서 실패한 내용만 다음 규칙대로 바로잡으세요. "
+            "이번 입력에 들어 있는 챕터만 반환하고 각 챕터의 본문과 여운 문장 필드는 유지하세요. "
+            "본문이나 여운 문장 중 한쪽만 실패하면 실패한 필드만 고쳐요. "
+            "여운 문장은 단계나 관찰을 다시 적지 말고 사진첩을 현재 다시 보는 말로 끝내세요. "
+            "정확히 인용하기 어렵다면 근거가 있는 사실 하나만 쓰거나, 관찰 근거가 없으면 "
+            "overview_evidence_id를 인용해 구체적인 활동이나 변화 없이 앨범을 돌아보세요. "
+            "수확과 요리는 각각 근거가 있을 때만 쓰고 이름, 재료, 시식을 추정하지 마세요.\n"
+            + "\n".join(f"- {step}/{field}: {exc}" for step, field, exc in failures)
+        )
 
     chapters = []
     for step in sorted(grouped, key=STEP_ORDER.__getitem__):
@@ -626,12 +723,14 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
             if photo.get("usable") is not False and photo.get("path")
         ]
         record_dates = [str(record.get("record_date", "")) for record in records]
+        accepted = accepted_parts[step]
         chapter = {
             "step": step,
             "record_ids": [record["record_id"] for record in records],
             "first_date": min(record_dates),
             "last_date": max(record_dates),
-            **captions[step],
+            "child_text": accepted["child_sentences"] + "\n\n" + accepted["child_closing"],
+            "plant_text": accepted["plant_sentences"] + "\n\n" + accepted["plant_closing"],
         }
         child_photo = _best_photo(photos, child=True)
         plant_photo = _best_photo(photos, plant=True)
