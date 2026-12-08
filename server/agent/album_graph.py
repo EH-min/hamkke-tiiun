@@ -402,9 +402,20 @@ def _validate_caption_dates(
             attributed = _validate_explicit_dates(sentence, labels, mentioned, cited_days)
             matched_days = {day for day in cited_days if any(_date_matches(label[0], day) for label in labels)}
             related = set.intersection(*attributed) if attributed else matched_days if labels else cited_days
-            if SAME_DAY_REFERENCE.search(sentence):
-                if previous_dates:
-                    related = related & previous_dates
+            if reference := SAME_DAY_REFERENCE.search(sentence):
+                # "그날" 앞에 같은 문장의 날짜가 있으면 그 날짜가 기준이다(예: "6월 2일에 관찰했고, 그날 …").
+                # 없을 때만 앞 문장의 날짜를 쓴다.
+                labels_before_reference = [label for label in labels if label.end() <= reference.start()]
+                if labels_before_reference:
+                    anchor_dates = {
+                        day for day in matched_days
+                        if any(_date_matches(label[0], day) for label in labels_before_reference)
+                    }
+                    if len(anchor_dates) != 1:
+                        raise ValueError("Album caption used an ambiguous same-day reference.")
+                    related &= anchor_dates
+                elif previous_dates:
+                    related &= previous_dates
                 elif not labels:
                     related = set()
                 if not related:
