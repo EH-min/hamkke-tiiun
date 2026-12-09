@@ -5,7 +5,8 @@ import { coverPath } from '@/services/records';
 import type { AlbumDoc } from '@/types/album';
 import type { RecordDoc } from '@/types/record';
 
-type Edge = { first?: string; last?: string };
+// pending: 대체 사진을 아직 찾는 중(기록을 읽는 중). 끝나기 전에는 사진이 없다고 단정할 수 없다.
+type Edge = { first?: string; last?: string; pending?: boolean };
 
 // 앨범에 표지·챕터 사진이 하나도 없을 때(클로즈업·아이 사진이 없어 서버가 비워 둔 경우)를 위한 대체:
 // 앨범에 담긴 기록 중 가장 이른 기록과 가장 늦은 기록의 대표 사진 경로. enabled가 false면 읽지 않는다.
@@ -30,5 +31,5 @@ export function useAlbumEdgePhotos(uid: string | undefined, album: AlbumDoc | nu
     };
   }, [uid, album, key]);
 
-  return state?.key === key ? state.edge : {};
+  return state?.key === key ? { ...state.edge, pending: false } : { pending: !!key };
 }
