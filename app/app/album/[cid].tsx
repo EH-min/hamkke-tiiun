@@ -257,6 +257,8 @@ function chapterParts({ cultivation, chapter, records, ph, index, nextIsCompare,
 function ChapterBody({ chapter, title, text, index, sel, list, ph }: { chapter: AlbumChapter; title: string; text?: string; index: number; sel: { uri?: string; path?: string; wait: boolean }; list: ViewerPhoto[]; ph: Ph }) {
   const [open, setOpen] = useState(false);
   const photo = sel.uri || sel.wait;
+  // 뷰어 시작 위치: 대표 사진이 정해졌으면 그것, 아직 받는 중이면 조회에 실패하지 않았고 뷰어 목록에도 있는 첫 대표 후보. 둘 다 없으면 뷰어가 목록의 첫 사진에서 시작한다.
+  const startPath = sel.path ?? chapterPhotos(chapter).find((p) => !!p && !ph.failed[p] && list.some((x) => x.path === p));
   return (
     <View style={styles.stack}>
       <View style={styles.pageBack} />
@@ -264,9 +266,10 @@ function ChapterBody({ chapter, title, text, index, sel, list, ph }: { chapter: 
         <Text style={styles.pageDate}>{dateText(chapter)}</Text>
         <Text style={styles.pageTitle}>{title}</Text>
         {!!photo && (
-          <Pressable onPress={() => setOpen(true)} disabled={!sel.uri || list.length === 0} accessibilityRole="button" accessibilityLabel={list.length > 1 ? `사진 ${list.length}장 크게 보기` : '사진 크게 보기'}>
+          // 대표 사진 주소를 아직 받는 중이어도, 볼 사진 목록이 준비됐으면 뷰어를 열 수 있다(뷰어가 주소를 직접 불러온다)
+          <Pressable onPress={() => setOpen(true)} disabled={list.length === 0} accessibilityRole="button" accessibilityLabel={list.length > 1 ? `사진 ${list.length}장 크게 보기` : '사진 크게 보기'}>
             <Photo uri={sel.uri} onBroken={() => sel.path && ph.broken(sel.path)} style={styles.pagePhoto} />
-            {list.length > 1 && sel.uri ? (
+            {list.length > 1 ? (
               <View pointerEvents="none" style={styles.photoCount}>
                 <Text style={styles.photoCountText}>{`사진 ${list.length}장`}</Text>
               </View>
@@ -282,7 +285,7 @@ function ChapterBody({ chapter, title, text, index, sel, list, ph }: { chapter: 
         {!!text && <Text style={styles.pageText}>{text}</Text>}
         <Text style={styles.pageNumber}>{chapter.step === 'extra' ? '번외' : `${index + 1}`}</Text>
       </View>
-      {open ? <AlbumPhotoViewer photos={list} startPath={sel.path} knownUrls={sel.path && sel.uri ? { [sel.path]: sel.uri } : undefined} onClose={() => setOpen(false)} /> : null}
+      {open ? <AlbumPhotoViewer photos={list} startPath={startPath} knownUrls={sel.path && sel.uri ? { [sel.path]: sel.uri } : undefined} onClose={() => setOpen(false)} /> : null}
     </View>
   );
 }
