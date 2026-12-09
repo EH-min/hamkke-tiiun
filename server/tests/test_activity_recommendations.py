@@ -51,6 +51,34 @@ class RepeatedTypeRetryTests(unittest.TestCase):
         retry_prompt = self.generate.call_args_list[1].kwargs["contents"]
         self.assertIn('["imagine", "talk", "decorate"]', retry_prompt)
 
+    def test_keeps_first_idea_when_retry_returns_nothing(self):
+        # 두 번째 응답에 parsed가 없으면(_request_idea가 ValueError) 첫 추천을 버리지 않는다
+        self.generate.side_effect = [response("observe"), SimpleNamespace(parsed=None)]
+
+        with self.assertLogs(graph.__name__, "WARNING") as logs:
+            result = graph.generate_activity(self.state)
+
+        self.assertEqual(self.generate.call_count, 2)
+        self.assertEqual(result["idea"]["activity_type"], "observe")
+        self.assertTrue(any("retry failed" in line for line in logs.output))
+
+    def test_keeps_first_idea_when_retry_call_fails(self):
+        self.generate.side_effect = [response("draw"), RuntimeError("gemini unavailable")]
+
+        with self.assertLogs(graph.__name__, "WARNING") as logs:
+            result = graph.generate_activity(self.state)
+
+        self.assertEqual(result["idea"]["activity_type"], "draw")
+        self.assertTrue(any("RuntimeError" in line for line in logs.output))
+        self.assertFalse(any("gemini unavailable" in line for line in logs.output))  # 오류 메시지 본문은 로그에 남기지 않는다
+
+    def test_first_request_failure_still_raises(self):
+        # 첫 요청이 실패한 경우는 저장할 추천이 없으니 기존처럼 오류로 올린다
+        self.generate.side_effect = [SimpleNamespace(parsed=None)]
+
+        with self.assertRaises(ValueError):
+            graph.generate_activity(self.state)
+
     def test_keeps_first_idea_when_type_is_new(self):
         self.generate.side_effect = [response("imagine")]
 

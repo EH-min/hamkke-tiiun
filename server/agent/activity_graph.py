@@ -156,9 +156,15 @@ def generate_activity(state: ActivityState) -> dict:
             f"{prompt}\n\nYour previous answer repeated a recent family recommendation type. "
             f"Choose activity_type from: {json.dumps(allowed, ensure_ascii=False)}."
         )
-        idea = _request_idea(retry_prompt)
-        if idea["activity_type"] in recent_types:
-            logger.warning("Family activity still repeats a recent type after one retry; saving it as is.")
+        try:
+            retried = _request_idea(retry_prompt)
+        except Exception as exc:
+            # 재시도 응답이 비었거나 호출이 실패해도 이미 받은 유효한 첫 추천은 버리지 않고 저장한다. 내용은 로그에 남기지 않는다.
+            logger.warning("Family activity retry failed (%s); saving the first idea.", type(exc).__name__)
+        else:
+            idea = retried
+            if idea["activity_type"] in recent_types:
+                logger.warning("Family activity still repeats a recent type after one retry; saving it as is.")
     return {"idea": idea}
 
 
