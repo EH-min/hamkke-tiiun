@@ -2,13 +2,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, fonts } from '@/config/theme';
 import { Chevron } from './Icon';
 
-// Figma S4 "오늘의 가이드": 머리글 + 큰 제목 + 가이드 한 줄 + 아이와 해볼 질문(왼쪽 막대) + 글자 링크 [첫 사진 찍기 / 지금 찍기 ›] (02-ux.md).
+// Figma S4 "오늘의 가이드": 머리글("오늘의 재배 가이드") + 큰 제목 + 가이드 한 줄 + 아이와 해볼 질문(왼쪽 막대) + 글자 링크 [첫 사진 찍기 / 지금 찍기 ›] (02-ux.md).
 type Props = { headline: string; guide: string; question: string; buttonLabel: string; onCapture: () => void };
 
 export function GuideCard({ headline, guide, question, buttonLabel, onCapture }: Props) {
   return (
     <View style={styles.card} accessibilityLabel="오늘의 가이드">
-      <Text style={styles.header}>아이와 오늘 해볼 일</Text>
+      <Text style={styles.header}>오늘의 재배 가이드</Text>
       <Text style={styles.headline}>{headline}</Text>
       <Text style={styles.guide}>{guide}</Text>
       {!!question && (

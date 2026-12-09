@@ -1,3 +1,4 @@
+import type { ActivityRecommendationType } from './activityRecommendation';
 import type { RoadmapStep } from './enums';
 import type { Photo } from './record';
 
@@ -74,6 +75,19 @@ export interface KitRecommendationResponse {
 export interface KitRecommendationAcknowledgment {
   notice_version: string;
 }
+
+/** POST /cultivations/{cid}/activity-recommendations 응답의 활동 (04-api.md). 서버가 회차별로 한 번만 만들어 저장한다. */
+export interface FamilyActivity {
+  activityId: string; // 'slot-0'처럼 회차마다 하나
+  activityType: ActivityRecommendationType;
+  title: string;
+  description: string;
+  childQuestion: string;
+  scheduledDate: string; // 'YYYY-MM-DD' KST
+}
+
+/** 추천이면 suggested와 활동, 심은 날이 아직 오지 않았으면 not_due와 다음 추천일. */
+export type ActivityRecommendationResponse = { status: 'suggested'; activity: FamilyActivity } | { status: 'not_due'; nextSuggestedDate: string };
 
 // Used by /cultivations/{cid}/complete, /cultivations/{cid}/end, /tasks/daily-push, and /tasks/cleanup.
 export type EmptyRequest = Record<string, never>;

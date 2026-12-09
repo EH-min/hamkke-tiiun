@@ -1,4 +1,4 @@
-import type { CreateRecordRequest, CreateRecordResponse, KitRecommendationRequest, KitRecommendationResponse, SaveRecordRequest, UploadedPhoto } from '@/types/api';
+import type { ActivityRecommendationResponse, CreateRecordRequest, CreateRecordResponse, KitRecommendationRequest, KitRecommendationResponse, SaveRecordRequest, UploadedPhoto } from '@/types/api';
 import type { RecordStatus } from '@/types/enums';
 import { getFirebaseAuth } from './firebase';
 
@@ -92,6 +92,12 @@ export const recommendKits = (input: KitRecommendationRequest, expectUid: string
 
 /** 다음 키트 추천 안내를 보호자가 확인했다고 서버에 알린다(204). 같은 버전을 다시 보내도 처음 확인 시각이 유지된다. */
 export const acknowledgeKitRecommendation = (expectUid: string): Promise<unknown> => request('POST', '/kit-recommendations/acknowledgment', { notice_version: KIT_RECOMMENDATION_NOTICE_VERSION }, expectUid);
+
+/**
+ * S4 홈 가족 활동 추천 (04-api.md). 본문 없음. 회차마다 한 번만 만들어 저장하고, 같은 회차에 다시 부르면 저장된 같은 추천을 돌려준다.
+ * 종료된 재배는 409 CULTIVATION_ENDED, 보호자 동의가 없으면 403 CONSENT_REQUIRED, 재배가 없으면 404 NOT_FOUND, 생성에 실패하면 502 ACTIVITY_RECOMMENDATION_FAILED.
+ */
+export const recommendActivity = (cid: string, expectUid: string): Promise<ActivityRecommendationResponse> => request('POST', `/cultivations/${cid}/activity-recommendations`, undefined, expectUid);
 
 /** S4 [재배 끝내기]. 수확 없이 재배를 마친다(202, 본문 없음). 저장한 기록과 사진은 남고, 저장하지 않은 기록은 서버가 정리한다. 서버가 기능을 켜기 전에는 503 CULTIVATION_END_UNAVAILABLE (04-api.md). */
 export const endCultivation = (cid: string): Promise<unknown> => request('POST', `/cultivations/${cid}/end`, {});
