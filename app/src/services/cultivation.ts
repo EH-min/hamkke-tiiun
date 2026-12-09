@@ -1,5 +1,6 @@
-import type { CultivationDoc } from '@/types/cultivation';
-import type { RoadmapStep } from '@/types/enums';
+import type { CultivationDoc, ManagementGuideMethod, ManagementScheduleItem } from '@/types/cultivation';
+import type { ManagementScheduleType, RoadmapStep } from '@/types/enums';
+import templates from '../config/roadmapTemplates.json';
 import { daysBetween } from './kst';
 
 // 재배 문서에서 화면용 값을 계산한다. 저장하지 않고 읽을 때 계산한다 (05-agent.md).
@@ -45,3 +46,16 @@ const HEADLINE: Partial<Record<RoadmapStep, string>> = {
   leaf: '오늘은 잎을 세어 봐요',
 };
 export const stepHeadline = (step: RoadmapStep, title: string) => HEADLINE[step] ?? `오늘은 ${title}`;
+
+// TODO(docs): 관리 안내 줄의 짧은 이름(시안의 "솎아주기"·"지지대 살펴보기")은 문서에 없다. 재배 문서의 title은 식물 이름이 붙은 "{plant_name} 솎아주기"라 시안보다 길어서, 관리 종류별로 짧은 이름을 둔다.
+export const MANAGEMENT_LABEL: Record<ManagementScheduleType, string> = { thinning: '솎아주기', support: '지지대 살펴보기' };
+
+/**
+ * 관리 항목의 작업 방법. 재배 문서에 `method`가 있으면 그것을, 없으면(이 필드가 생기기 전에 만든 재배) 같은 관리 종류의 공통 템플릿 안내를 쓴다 (03-data-model.md).
+ * 둘 다 없으면 undefined라서 호출하는 쪽이 제목만 보여 준다.
+ */
+export function managementMethod(item: Pick<ManagementScheduleItem, 'management_type' | 'method'>): ManagementGuideMethod | undefined {
+  if (item.method?.steps?.length) return item.method;
+  const common = (templates.common_template.management_schedules as Record<string, { method?: ManagementGuideMethod }>)[item.management_type];
+  return common?.method;
+}

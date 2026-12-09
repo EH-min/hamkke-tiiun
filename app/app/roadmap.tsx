@@ -3,6 +3,7 @@ import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Icon } from '@/components/Icon';
+import { ManagementGuide } from '@/components/ManagementGuide';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useCultivation, usePastCultivations } from '@/hooks/useCultivation';
@@ -14,7 +15,7 @@ import { displayStep, plantedDay, STEP_ORDER, stepGuide, stepNumber, stepTitle }
 import { formatMonthDay } from '@/services/kst';
 import { recordStep, thumbPath } from '@/services/records';
 import { stepImage } from '@/services/stepImages';
-import type { CultivationDoc } from '@/types/cultivation';
+import type { CultivationDoc, ManagementScheduleItem } from '@/types/cultivation';
 import type { PlantType, RoadmapStep } from '@/types/enums';
 import type { RecordDoc } from '@/types/record';
 
@@ -25,14 +26,14 @@ import type { RecordDoc } from '@/types/record';
 // TODO(docs): 예상 시기는 키트의 expected_days가 모두 null이라 ⑤는 "예상 시기 미정", 나머지는 "예정"으로 둔다.
 type State = 'achieved' | 'period' | 'skipped' | 'current' | 'future';
 
-// 현재 단계 앞에 놓인 관리 일정(솎아주기 등)의 제목. 같은 단계의 가이드 목록 위에 함께 보여 준다.
-function managementBefore(c: CultivationDoc, step: RoadmapStep): string[] {
-  const out: string[] = [];
+// 현재 단계 앞에 놓인 관리 일정(솎아주기 등). 같은 단계의 가이드 목록 위에 접이식 안내(ManagementGuide)로 함께 보여 준다.
+function managementBefore(c: CultivationDoc, step: RoadmapStep): ManagementScheduleItem[] {
+  const out: ManagementScheduleItem[] = [];
   for (const item of c.schedule) {
     if (item.kind === 'growth') {
       if (item.step === step) return out;
       out.length = 0;
-    } else out.push(item.title);
+    } else out.push(item);
   }
   return [];
 }
@@ -177,8 +178,10 @@ function CurrentGuide({ c, step, guideIndex, fallback }: { c: CultivationDoc; st
   return (
     <>
       <View style={{ gap: 4 }}>
-        {before.map((t) => (
-          <Dot key={t} text={t} />
+        {before.map((m) => (
+          <View key={m.management_type} style={{ marginBottom: 4 }}>
+            <ManagementGuide item={m} />
+          </View>
         ))}
         {guides.map((g, i) =>
           i === guideIndex ? (
