@@ -9,12 +9,20 @@ export interface GrowthScheduleItem {
   questions: string[];
 }
 
+export interface ManagementGuideMethod {
+  steps: string[];
+  image_url?: string;
+  image_alt?: string;
+  source_url: string;
+}
+
 export interface ManagementScheduleItem {
   kind: 'management';
   management_type: ManagementScheduleType;
   title: string;
   guides: string[];
   questions: string[];
+  method?: ManagementGuideMethod;
 }
 
 export type CultivationScheduleItem = GrowthScheduleItem | ManagementScheduleItem;

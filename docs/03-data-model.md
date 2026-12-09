@@ -84,6 +84,14 @@ interface ManagementScheduleItem {
   title: string;
   guides: string[];
   questions: string[];
+  method?: ManagementGuideMethod;
+}
+
+interface ManagementGuideMethod {
+  steps: string[];        // 순서대로 보여 줄 작업 방법
+  image_url?: string;     // 방법을 보여 주는 공개 HTTPS 사진이 있을 때
+  image_alt?: string;     // 사진이 있을 때 함께 제공하는 대체 텍스트
+  source_url: string;     // 안내를 확인할 수 있는 공개 HTTPS 원문
 }
 
 type CultivationScheduleItem = GrowthScheduleItem | ManagementScheduleItem;
@@ -253,6 +261,8 @@ interface AccountDeletionDoc {
 `schedule`은 템플릿에서 조립한 앱 표시용 일정이다. `kind=growth` 항목만 `RoadmapStep` 진행·달성일 계산에 사용한다. `kind=management` 항목은 생육 단계나 `current_step`으로 취급하지 않는다. 관리 일정은 해당 `*_required` 값이 정확히 `true`인 경우에만 저장하며, `false` 또는 미확인은 제외한다. 공식 날짜 근거가 없어 현재 일정 항목에는 날짜를 저장하지 않는다.
 
 `current_step`과 `step_done_at`은 `status=saved`인 `kind=roadmap` 기록만으로 다시 계산한다. 각 단계의 달성일은 그 단계로 저장된 기록 중 가장 이른 `record_date`이며, 자유 기록은 생육 단계 계산에서 제외한다.
+
+솎아주기와 지지대 항목은 `method`에 단계별 안내와 출처를 담는다. 솎아주기는 사진을 함께 제공하고, 지지대는 글로 안내한다. 이 필드는 새 재배를 만들 때 템플릿에서 복사한다. 기존 재배의 관리 항목에 `method`가 없으면 같은 `management_type`의 공통 템플릿 안내를 사용할 수 있다.
 
 ### ③ `users/uid_demo01/records/Xk3pQ9aB2cD4eF6g` — `analyzing` (`POST /records` 직후)
 

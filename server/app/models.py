@@ -100,12 +100,20 @@ class GrowthScheduleItem(_Model):
     questions: list[str]
 
 
+class ManagementGuideMethod(_Model):
+    steps: list[str] = Field(min_length=1)
+    image_url: Omittable[str] = None
+    image_alt: Omittable[str] = None
+    source_url: str
+
+
 class ManagementScheduleItem(_Model):
     kind: Literal["management"]
     management_type: ManagementScheduleType
     title: str
     guides: list[str]
     questions: list[str]
+    method: Omittable[ManagementGuideMethod] = None
 
 
 CultivationScheduleItem = Annotated[
