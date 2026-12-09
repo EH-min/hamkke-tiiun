@@ -20,6 +20,44 @@
 | `POST /records/{rid}/redraft` | `{ expected_run }` | `202` | roadmap/free `draft`이고 `redraft_count<3`일 때만. `mode=redraft`; 기록 종류에 맞춰 필드를 저장 |
 | `DELETE /records/{rid}` | query(선택): `expected_status`, `expected_run`, `expected_instance`, `confirmed_diary` | `204` | Claims deletion in Firestore first, which blocks saves, retries, and worker writes; `delete_claim` serializes concurrent DELETE calls and the final transaction verifies the same record incarnation. It deletes only the exact photo generations referenced by the record, then deletes the record and recalculates cultivation progress in one transaction. Claims expire after five minutes, so a later DELETE can recover an interrupted or unfinalized operation. 앨범이 `building`이면 무효화(`failed`)하고, `done`이면 지운 기록 ID와 그 사진 참조만 빼고 날짜·글은 유지한다. 표지 사진이 한 장만 지워지면 남은 사진을 단일 표지로 쓴다. 선택 query `expected_status`(허용하는 기록 상태. `analyzing`·`needs_retake`·`draft`·`saved`·`failed` 중에서 여러 번 줄 수 있고, 지금 상태가 이 안에 없으면 거절), `expected_run`(분석 회차), `expected_instance`(확인한 기록의 `record_instance_id`, 인스턴스 값이 없던 옛 기록은 빈 문자열. 같은 ID로 지우고 다시 만든 기록을 지우지 않기 위해서다), `confirmed_diary`(기본 `true`, `false`면 일기 글이 있는 기록은 거절)를 주면 삭제를 선점하는 같은 트랜잭션에서 현재 기록과 비교해 다르면 `409 RECORD_CHANGED`로 거절한다(앱이 확인을 받은 뒤 다른 기기에서 저장하거나 사진을 다시 올린 기록을 안내와 다르게 지우지 않기 위해서다). 삭제를 마치지 못해 다시 지우는 기록(`delete_pending`)은 `expected_instance`만 비교하고 나머지는 비교하지 않으며, 모두 생략하면 기존 동작과 같다. |
 | `DELETE /me` | — | `202` (본문 없음) | 새 요청은 Firebase ID 토큰 폐기 검사를 통과해야 한다. 서버 전용 `account_deletions/{uid}` tombstone을 먼저 기록해 앱 읽기와 새 업로드를 차단한다. 8일 뒤 첫 정리 후 Auth 삭제 시각을 기록하고, 발급된 ID 토큰이 만료되도록 2시간 더 기다린 뒤 두 번째 정리를 마치고 tombstone을 제거한다. Auth 계정이 이미 없어졌다면 기존 tombstone을 확인한 재시도만 허용한다. 접수 전에 실패하면 `503 ACCOUNT_DELETION_STATE_UNKNOWN`; 이 응답은 삭제가 이미 접수됐을 수도 있다는 뜻이며 같은 요청으로 재확인한다. tombstone 기록 후 Cloud Tasks 제출이나 Auth 삭제의 일시 실패는 `202`로 접수하고 Cloud Scheduler 복구 작업이 이어받는다. |
+| `POST /cultivations/{cultivationId}/activity-recommendations` | 본문 없음 | `200` | Firebase ID 토큰 필수. 재배가 없으면 `404 NOT_FOUND`, 종료됐으면 `409 CULTIVATION_ENDED`, 보호자 동의가 없으면 `403 CONSENT_REQUIRED`. 추천 시 `suggested`와 활동을 반환하고, 아직 일정 전이면 `not_due`와 다음 추천일을 반환 |
+
+### 가족 활동 추천
+
+`POST /cultivations/{cultivationId}/activity-recommendations`는 부모와 아이가 집에서 함께할 선택형 활동을 추천한다. 인증 헤더 외 요청 본문은 없다. 현재 KST 날짜, 재배 단계, 아이 연령, 해당 재배의 저장된 기록에 포함된 활동과 이전 추천을 참고한다. Gemini는 식물 관리법을 만들지 않는다. 추천은 `docs/03-data-model.md`의 `activity_recommendations/{activityId}`에 회차별 한 번 저장한다.
+
+심은 날부터 4일째까지 첫 회차(`slot-0`)를 요청할 수 있다. 5일째부터는 5일마다 새 회차가 시작된다. 첫 화면에서 자동으로 추천을 표시하려면 앱이 화면 진입 시 추천 API를 호출한다.
+
+일정 목록에는 `scheduledDate`(KST)를 활동 날짜로, `title`을 가족 활동 제목으로 사용할 수 있다. 상세에 표시할 내용은 `description`과 `childQuestion`이다. 같은 재배의 같은 회차는 같은 `activityId`를 반환하므로, 목록의 중복은 재배 ID와 `activityId` 조합으로 구분한다. API는 현재 회차만 반환하며, 재배 문서의 `schedule`에는 추천을 추가하지 않는다.
+
+새 추천 생성에는 배포 시 확정한 `GEMINI_LOCATION`과 `GEMINI_MODEL` 설정이 필요하다. 설정이 비어 있으면 Gemini에 요청을 전송하기 전에 생성이 실패하고 `502 ACTIVITY_RECOMMENDATION_FAILED`를 반환한다.
+
+심은 날짜가 미래일 때의 응답 (`200`):
+
+```json
+{
+  "status": "not_due",
+  "nextSuggestedDate": "2026-12-01"
+}
+```
+
+추천 응답 (`200`):
+
+```json
+{
+  "status": "suggested",
+  "activity": {
+    "activityId": "slot-0",
+    "activityType": "observe",
+    "title": "잎 모양 탐험",
+    "description": "함께 잎의 모양을 살펴보고 무엇을 닮았는지 이야기해 보세요.",
+    "childQuestion": "이 잎은 무엇을 닮았어?",
+    "scheduledDate": "2026-12-01"
+  }
+}
+```
+
+재배를 찾을 수 없으면 `404 { "error": { "code": "NOT_FOUND", "message": "재배 기록을 찾을 수 없습니다." } }`, 종료된 재배면 `409`와 `CULTIVATION_ENDED`, 생성 실패면 `502`와 `ACTIVITY_RECOMMENDATION_FAILED`를 반환한다. 오류 본문은 공통 오류 형식에 따른다.
 
 ## 요청 예시 (첫 흐름)
 

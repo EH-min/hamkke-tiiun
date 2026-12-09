@@ -7,7 +7,7 @@ from google import genai
 @lru_cache(maxsize=1)
 def get_gemini_client() -> genai.Client:
     project = os.getenv("GCP_PROJECT") or os.getenv("GOOGLE_CLOUD_PROJECT")
-    location = os.getenv("GEMINI_LOCATION")
+    location = os.getenv("GEMINI_LOCATION", "").strip()
     if not project:
         raise RuntimeError("GCP_PROJECT is not configured")
     if not location:

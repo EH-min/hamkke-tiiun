@@ -27,6 +27,7 @@ ChildEmotion = Literal["joy", "surprise", "neutral", "unknown"]
 PlantType = Literal["leafy", "herb", "flower", "fruiting"]
 Tone = Literal["parent", "child"]
 StageSource = Literal["ai", "parent", "date"]
+ActivityRecommendationType = Literal["observe", "imagine", "draw", "talk", "decorate"]
 ErrorCode = Literal["AI_BLOCKED", "AI_ERROR", "TIMEOUT", "INTERNAL", "CONSENT_REQUIRED"]
 ChangeKind = Literal["sprouted", "more_leaves", "grew", "flowered", "similar"]
 CareSign = Literal["brown_tips", "yellowing", "drooping", "white_spots"]
@@ -136,6 +137,18 @@ class CultivationDoc(_Model):
     harvested_at: Omittable[KstDate] = None
     ended_at: Omittable[KstDate] = None
     end_cleanup_pending: Omittable[bool] = None
+    created_at: AwareDatetime
+
+
+class ActivityRecommendationDoc(_Model):
+    status: Literal["suggested"]
+    source: Literal["gemini"]
+    cadence_slot: int = Field(ge=0)
+    scheduled_date: KstDate
+    activity_type: ActivityRecommendationType
+    title: str = Field(min_length=2, max_length=60)
+    description: str = Field(min_length=5, max_length=300)
+    child_question: str = Field(min_length=2, max_length=120)
     created_at: AwareDatetime
 
 

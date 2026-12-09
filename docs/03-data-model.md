@@ -8,6 +8,7 @@
 |---|---|---|
 | `users/{uid}` | 앱(허용 필드) + 서버 | 아이 프로필, 설정, 진행 중인 재배 |
 | `users/{uid}/cultivations/{cid}` | 서버 | 재배 1회 |
+| `users/{uid}/cultivations/{cid}/activity_recommendations/{activityId}` | 서버 | 재배별 가족 활동 추천 (회차별 1개) |
 | `users/{uid}/records/{rid}` | 서버 | 기록 1개 (사진 1~5장) |
 | `users/{uid}/albums/{cid}` | 서버 | 재배 1회의 앨범 (문서 id = cultivation id) |
 | `users/{uid}/daily_push_state/current` | 서버 | 최근 가이드 변경 비교 기준 |
@@ -95,6 +96,21 @@ interface ManagementGuideMethod {
 }
 
 type CultivationScheduleItem = GrowthScheduleItem | ManagementScheduleItem;
+
+// users/{uid}/cultivations/{cid}/activity_recommendations/{activityId}
+interface ActivityRecommendationDoc {
+  status: 'suggested';
+  source: 'gemini';
+  cadence_slot: number;             // 0부터 시작해 5일마다 증가. 지난 회차는 보충하지 않음
+  scheduled_date: string;           // 'YYYY-MM-DD' KST
+  activity_type: ActivityRecommendationType;
+  title: string;
+  description: string;
+  child_question: string;
+  created_at: Timestamp;
+}
+
+type ActivityRecommendationType = 'observe' | 'imagine' | 'draw' | 'talk' | 'decorate';
 
 // users/{uid}/records/{rid}
 interface RecordDoc {
@@ -263,6 +279,23 @@ interface AccountDeletionDoc {
 `current_step`과 `step_done_at`은 `status=saved`인 `kind=roadmap` 기록만으로 다시 계산한다. 각 단계의 달성일은 그 단계로 저장된 기록 중 가장 이른 `record_date`이며, 자유 기록은 생육 단계 계산에서 제외한다.
 
 솎아주기와 지지대 항목은 `method`에 단계별 안내와 출처를 담는다. 솎아주기는 사진을 함께 제공하고, 지지대는 글로 안내한다. 이 필드는 새 재배를 만들 때 템플릿에서 복사한다. 기존 재배의 관리 항목에 `method`가 없으면 같은 `management_type`의 공통 템플릿 안내를 사용할 수 있다.
+
+### ②-1 `users/uid_demo01/cultivations/cul_7Hq2LmZ9/activity_recommendations/slot-0`
+
+```json
+{
+  "status": "suggested",
+  "source": "gemini",
+  "cadence_slot": 0,
+  "scheduled_date": "2026-12-01",
+  "activity_type": "observe",
+  "title": "잎 모양 탐험",
+  "description": "함께 잎의 모양을 살펴보고 무엇을 닮았는지 이야기해 보세요.",
+  "child_question": "이 잎은 무엇을 닮았어?",
+  "created_at": "<Timestamp>"
+}
+```
+활동 추천은 심은 날부터 4일째까지 첫 회차를 제공하고, 5일째부터 5일마다 새 회차로 넘어간다. 현재 회차는 `(오늘 - planted_at) 일수 // 5`이며, 날짜는 KST 기준이다. 지난 회차를 놓쳤더라도 밀린 추천을 만들지 않고 현재 회차 하나만 제안한다. 문서 id는 `slot-{cadence_slot}`이며 트랜잭션으로 한 번만 생성한다. 저장 기록의 `activities`는 추천을 만드는 맥락으로만 사용한다. 반복 방지는 해당 재배의 최근 가족 활동 추천 최대 4건의 `activity_type`을 기준으로 하며, 기록 활동 종류와 추천 유형을 직접 비교하지 않는다. 삭제 중인(`delete_pending`) 일기의 활동은 추천 맥락에서 제외한다. 생성된 유형이 최근 4건과 같으면 저장 전에 한 번만 다시 생성하고, 다시 겹쳐도 그대로 저장한다. 다시 생성하는 요청이 실패하거나 응답이 비면 이미 받은 첫 추천을 저장한다. 추천 생성은 식물 관리 지시를 만들지 않는다.
 
 ### ③ `users/uid_demo01/records/Xk3pQ9aB2cD4eF6g` — `analyzing` (`POST /records` 직후)
 
