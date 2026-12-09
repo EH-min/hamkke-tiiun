@@ -359,9 +359,9 @@ function CompareBody({ cultivation, album, ph }: { cultivation: CultivationDoc; 
             accessibilityLabel="첫날과 수확 날 사진 비교 슬라이더"
           >
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-              {first ? <Image source={{ uri: first }} onLoad={() => onLoaded(first)} onError={() => firstPick.path && ph.broken(firstPick.path)} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
+              {first ? <Image source={{ uri: first }} fadeDuration={0} onLoad={() => onLoaded(first)} onError={() => firstPick.path && ph.broken(firstPick.path)} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
               <View style={{ position: 'absolute', top: 0, bottom: 0, left: width * pos, right: 0, overflow: 'hidden' }}>
-                {last ? <Image source={{ uri: last }} onLoad={() => onLoaded(last)} onError={() => lastPick.path && ph.broken(lastPick.path)} style={{ position: 'absolute', top: 0, bottom: 0, left: -width * pos, width }} accessibilityIgnoresInvertColors /> : null}
+                {last ? <Image source={{ uri: last }} fadeDuration={0} onLoad={() => onLoaded(last)} onError={() => lastPick.path && ph.broken(lastPick.path)} style={{ position: 'absolute', top: 0, bottom: 0, left: -width * pos, width }} accessibilityIgnoresInvertColors /> : null}
               </View>
               <View style={[styles.handleLine, { left: width * pos - 1 }]} />
               <View style={[styles.handle, { left: width * pos - 16 }]}>

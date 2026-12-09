@@ -67,8 +67,11 @@ export default function ThenNowScreen() {
   const latestPick = latest ? pickPhoto(latest.paths, ph) : undefined;
   // 공유는 화면에 놓일 사진(첫 사진 화면은 한 장, 비교 화면은 두 장)이 모두 뜬 뒤에만 연다.
   // 주소를 받는 중이거나 끝내 못 불러온 사진이 하나라도 있으면(빈칸이 생긴다) 막는다.
+  const showingPhotos = !failed && !cultivationFailed && !!cultivation && !!first;
+  // 화면에서 사진이 내려가면 이전 Image의 로딩 완료 기록도 비운다.
+  if (!showingPhotos && Object.keys(loaded).length > 0) setLoaded({});
   const loadedPick = (p?: { uri?: string }) => !!p?.uri && !!loaded[p.uri];
-  const shotReady = !!first && loadedPick(firstPick) && (!latest || loadedPick(latestPick));
+  const shotReady = showingPhotos && loadedPick(firstPick) && (!latest || loadedPick(latestPick));
   const { ref: shotRef, share, busy } = useShareImage('그때와 지금 공유', shotReady);
   const onLoaded = (uri?: string) => uri && setLoaded((l) => (l[uri] ? l : { ...l, [uri]: true }));
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -197,7 +200,7 @@ function Column({ label, uri, date, onBroken, onLoaded }: { label: string; uri?:
   return (
     <View style={{ flex: 1, gap: 8 }}>
       <Text style={styles.colLabel}>{label}</Text>
-      <View style={[styles.photo, { backgroundColor: colors.surface, overflow: 'hidden' }]}>{uri ? <Image source={{ uri }} onLoad={onLoaded} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}</View>
+      <View style={[styles.photo, { backgroundColor: colors.surface, overflow: 'hidden' }]}>{uri ? <Image source={{ uri }} fadeDuration={0} onLoad={onLoaded} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}</View>
       <Text style={styles.date}>{date}</Text>
     </View>
   );
