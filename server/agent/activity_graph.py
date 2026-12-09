@@ -1,7 +1,8 @@
 import json
+import logging
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, TypedDict, get_args
 from zoneinfo import ZoneInfo
 
 from google.cloud import firestore
@@ -14,6 +15,7 @@ from app.models import ActivityRecommendationType
 from app.services.gemini import get_gemini_client, get_gemini_model
 
 
+logger = logging.getLogger(__name__)
 SEOUL = ZoneInfo("Asia/Seoul")
 DEFAULT_ACTIVITY_CADENCE_DAYS = 5
 RECENT_RECOMMENDATION_LIMIT = 4
@@ -88,6 +90,8 @@ def load_context(state: ActivityState) -> dict:
     record_activities = []
     for snapshot in saved_records:
         values = snapshot.to_dict() or {}
+        if values.get("delete_pending"):
+            continue  # 삭제 중인 일기의 활동은 Gemini 요청에 넣지 않는다
         record_activities.extend(str(item) for item in values.get("activities", []))
     record_activities = list(dict.fromkeys(record_activities))[:12]
     previous_suggestions = [
@@ -116,18 +120,7 @@ def load_context(state: ActivityState) -> dict:
     }
 
 
-def generate_activity(state: ActivityState) -> dict:
-    # TODO(docs): Define a shared generation and retry budget before reserving work for this slot.
-    prompt_path = Path(__file__).resolve().parent / "prompts" / "activity_recommendation.txt"
-    prompt = prompt_path.read_text(encoding="utf-8").format(
-        plant_name=state["plant_name"],
-        stage=state["stage"],
-        child_age=state["child_age"],
-        record_activities=json.dumps(state["record_activities"], ensure_ascii=False),
-        previous_recommendation_types=json.dumps(
-            state["previous_recommendation_types"], ensure_ascii=False
-        ),
-    )
+def _request_idea(prompt: str) -> dict:
     model = get_gemini_model()
     response = get_gemini_client().models.generate_content(
         model=model,
@@ -140,7 +133,33 @@ def generate_activity(state: ActivityState) -> dict:
     )
     if response.parsed is None:
         raise ValueError("Gemini returned no structured family activity.")
-    return {"idea": response.parsed.model_dump(mode="json")}
+    return response.parsed.model_dump(mode="json")
+
+
+def generate_activity(state: ActivityState) -> dict:
+    # TODO(docs): Define a shared generation and retry budget before reserving work for this slot.
+    prompt_path = Path(__file__).resolve().parent / "prompts" / "activity_recommendation.txt"
+    recent_types = state["previous_recommendation_types"]
+    prompt = prompt_path.read_text(encoding="utf-8").format(
+        plant_name=state["plant_name"],
+        stage=state["stage"],
+        child_age=state["child_age"],
+        record_activities=json.dumps(state["record_activities"], ensure_ascii=False),
+        previous_recommendation_types=json.dumps(recent_types, ensure_ascii=False),
+    )
+    idea = _request_idea(prompt)
+    if idea["activity_type"] in recent_types:
+        # 최근 추천과 같은 유형이면 저장하기 전에 한 번만 다시 만든다. 다시 겹쳐도 더 재시도하지 않고 그대로 쓴다.
+        allowed = [kind for kind in get_args(ActivityRecommendationType) if kind not in recent_types]
+        logger.warning("Family activity repeated a recent type; regenerating once.")
+        retry_prompt = (
+            f"{prompt}\n\nYour previous answer repeated a recent family recommendation type. "
+            f"Choose activity_type from: {json.dumps(allowed, ensure_ascii=False)}."
+        )
+        idea = _request_idea(retry_prompt)
+        if idea["activity_type"] in recent_types:
+            logger.warning("Family activity still repeats a recent type after one retry; saving it as is.")
+    return {"idea": idea}
 
 
 def save_activity(state: ActivityState) -> dict:
