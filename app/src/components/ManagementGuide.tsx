@@ -40,6 +40,12 @@ export function ManagementGuide({ item }: { item: ManagementScheduleItem }) {
     );
   }
 
+  // 펼칠 때마다 그림 실패 표시를 지워 다시 시도한다(연결이 돌아온 뒤에도 같은 화면에서 그림이 다시 나오게)
+  const toggle = () => {
+    if (!open) setImageFailed(false);
+    setOpen((v) => !v);
+  };
+
   const openSource = async () => {
     if (!sourceUrl) return;
     try {
@@ -51,7 +57,7 @@ export function ManagementGuide({ item }: { item: ManagementScheduleItem }) {
 
   return (
     <View style={[styles.box, { backgroundColor: open ? colors.raised : colors.surface }]}>
-      <Pressable onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} style={styles.header}>
+      <Pressable onPress={toggle} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} style={styles.header}>
         <Text style={[styles.title, { color: open ? colors.green800 : colors.text }]}>{label}</Text>
         <SvgXml xml={iconXml[open ? 'fold' : 'unfold']} width={13.65} height={7.65} />
       </Pressable>
