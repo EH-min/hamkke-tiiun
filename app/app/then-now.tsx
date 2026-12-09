@@ -68,12 +68,17 @@ export default function ThenNowScreen() {
   // 공유는 화면에 놓일 사진(첫 사진 화면은 한 장, 비교 화면은 두 장)이 모두 뜬 뒤에만 연다.
   // 주소를 받는 중이거나 끝내 못 불러온 사진이 하나라도 있으면(빈칸이 생긴다) 막는다.
   const showingPhotos = !failed && !cultivationFailed && !!cultivation && !!first;
-  // 화면에서 사진이 내려가면 이전 Image의 로딩 완료 기록도 비운다.
-  if (!showingPhotos && Object.keys(loaded).length > 0) setLoaded({});
-  const loadedPick = (p?: { uri?: string }) => !!p?.uri && !!loaded[p.uri];
-  const shotReady = showingPhotos && loadedPick(firstPick) && (!latest || loadedPick(latestPick));
+  // 사진이 내려가거나(오류 화면) 사진 칸 수가 바뀌면(한 장 ↔ 두 장) 이전 Image의 로딩 완료 기록을 비운다. 키는 "자리|주소"다.
+  const photoSlots = showingPhotos ? (latest ? 2 : 1) : 0;
+  const [loadedSlots, setLoadedSlots] = useState(photoSlots);
+  if (loadedSlots !== photoSlots) {
+    setLoadedSlots(photoSlots);
+    setLoaded({});
+  }
+  const loadedPick = (slot: string, p?: { uri?: string }) => !!p?.uri && !!loaded[`${slot}|${p.uri}`];
+  const shotReady = showingPhotos && loadedPick('first', firstPick) && (!latest || loadedPick('latest', latestPick));
   const { ref: shotRef, share, busy } = useShareImage('그때와 지금 공유', shotReady);
-  const onLoaded = (uri?: string) => uri && setLoaded((l) => (l[uri] ? l : { ...l, [uri]: true }));
+  const onLoaded = (slot: string, uri?: string) => uri && setLoaded((l) => (l[`${slot}|${uri}`] ? l : { ...l, [`${slot}|${uri}`]: true }));
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const home = () => router.replace('/');
 
@@ -150,7 +155,7 @@ export default function ThenNowScreen() {
           <Text style={styles.headline}>첫 사진을 남겼어요!</Text>
           <Text style={styles.sub}>다음에 찍은 사진과 이 사진을 함께 볼 수 있어요.</Text>
           <View style={styles.row}>
-            <Column label="첫날" uri={firstPick?.uri} onLoaded={() => onLoaded(firstPick?.uri)} onBroken={() => onBroken(firstPick?.path)} date={formatMonthDay(first.date)} />
+            <Column label="첫날" uri={firstPick?.uri} onLoaded={() => onLoaded('first', firstPick?.uri)} onBroken={() => onBroken(firstPick?.path)} date={formatMonthDay(first.date)} />
             <View style={{ flex: 1, gap: 8 }}>
               <Text style={styles.colLabel}>다음 사진</Text>
               <View style={[styles.photo, { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }]}>
@@ -174,8 +179,8 @@ export default function ThenNowScreen() {
         <Text style={styles.name}>{name}</Text>
         <Text style={styles.headline}>{days > 0 ? `${days}일 동안\n이만큼 자랐어요!` : '이만큼 자랐어요!'}</Text>
         <View style={styles.row}>
-          <Column label="첫날" uri={firstPick?.uri} onLoaded={() => onLoaded(firstPick?.uri)} onBroken={() => onBroken(firstPick?.path)} date={formatMonthDay(first.date)} />
-          <Column label={latest.date === today ? '오늘' : '최근'} uri={latestPick?.uri} onLoaded={() => onLoaded(latestPick?.uri)} onBroken={() => onBroken(latestPick?.path)} date={formatMonthDay(latest.date)} />
+          <Column label="첫날" uri={firstPick?.uri} onLoaded={() => onLoaded('first', firstPick?.uri)} onBroken={() => onBroken(firstPick?.path)} date={formatMonthDay(first.date)} />
+          <Column label={latest.date === today ? '오늘' : '최근'} uri={latestPick?.uri} onLoaded={() => onLoaded('latest', latestPick?.uri)} onBroken={() => onBroken(latestPick?.path)} date={formatMonthDay(latest.date)} />
         </View>
         {stickers}
       </View>

@@ -109,7 +109,7 @@ function albumPaths(a: AlbumDoc): string[] {
 }
 
 // urls·failed는 사진 주소 조회 결과, broken은 주소를 받았는데 이미지가 열리지 않을 때 알린다, edge는 사진이 없는 앨범의 대체 경로
-type Ph = { urls: Record<string, string>; failed: Record<string, true>; broken: (path: string) => void; edge: { first?: string; last?: string } };
+type Ph = { urls: Record<string, string>; failed: Record<string, true>; broken: (path: string) => void; edge: { first?: string; last?: string; pending?: boolean } };
 
 const pick = pickPhoto;
 
@@ -136,7 +136,7 @@ function Frame({ title, children, onBack }: { title: string; children: React.Rea
 // shot: 공유 그림에 들어갈 사진. uris는 화면에 놓인 사진, waiting은 아직 주소를 받는 중이라 곧 바뀔 수 있는 사진이 있다는 뜻이다. 사진이 원래 없는 장은 uris가 비어 글만 공유한다.
 type BookParts = { footer: React.ReactNode; footerH: number; body: React.ReactNode; shot: { uris: string[]; waiting: boolean } };
 
-// 종이 안의 사진이 뜰 때마다(onLoad) 알린다.
+// 종이 안의 사진이 뜰 때마다(onLoad) 알린다. 키는 "자리|주소"라서 비교 장에서 양쪽에 같은 사진을 써도 자리마다 따로 센다.
 const LoadedCtx = createContext<(uri: string) => void>(() => {});
 
 function BookFrame({ onBack, footer, footerH, dir, pageKey, shot, children }: { onBack: () => void; footer: React.ReactNode; footerH: number; dir: 1 | -1; pageKey: number; shot: BookParts['shot']; children: React.ReactNode }) {
@@ -219,7 +219,7 @@ function coverParts({ cultivation, album, who, count, ph, onOpen, onCompare, onR
   const shown = last.uri ? last : first;
   const end = cultivation.harvested_at ?? cultivation.planted_at;
   return {
-    shot: { uris: shown.uri ? [shown.uri] : [], waiting: last.wait || (!last.uri && first.wait) },
+    shot: { uris: shown.uri ? [`cover|${shown.uri}`] : [], waiting: !!ph.edge.pending || last.wait || (!last.uri && first.wait) },
     footerH: COVER_FOOTER_H,
     footer: (
         <View style={{ gap: 4 }}>
@@ -237,7 +237,7 @@ function coverParts({ cultivation, album, who, count, ph, onOpen, onCompare, onR
           <View style={styles.binding} />
           <Text style={styles.coverTitle}>{`${who}의\n${cultivation.plant_name} 이야기`}</Text>
           <Text style={styles.coverMeta}>{`${formatMonthDay(cultivation.planted_at)} – ${formatMonthDay(end)}`}</Text>
-          <Photo uri={shown.uri} onBroken={() => shown.path && ph.broken(shown.path)} style={styles.coverPhoto} />
+          <Photo uri={shown.uri} slot="cover" onBroken={() => shown.path && ph.broken(shown.path)} style={styles.coverPhoto} />
           <View style={styles.coverRule} />
           <Text style={styles.coverCount}>{`기록 ${count}개`}</Text>
         </View>
@@ -247,13 +247,13 @@ function coverParts({ cultivation, album, who, count, ph, onOpen, onCompare, onR
 }
 
 // 사진은 불러오는 대로 바로 보인다(페이드 없음). 종이는 첫 프레임부터 보이고, 사진 자리는 연한 바탕이다.
-function BookImage({ uri, onBroken }: { uri: string; onBroken?: () => void }) {
+function BookImage({ uri, slot, onBroken }: { uri: string; slot: string; onBroken?: () => void }) {
   const onLoaded = useContext(LoadedCtx);
-  return <Image source={{ uri }} fadeDuration={0} onLoad={() => onLoaded(uri)} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />;
+  return <Image source={{ uri }} fadeDuration={0} onLoad={() => onLoaded(`${slot}|${uri}`)} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />;
 }
 
-function Photo({ uri, style, onBroken }: { uri?: string; style: object; onBroken?: () => void }) {
-  return <View style={[style, { backgroundColor: colors.surface, overflow: 'hidden' }]}>{uri ? <BookImage key={uri} uri={uri} onBroken={onBroken} /> : null}</View>;
+function Photo({ uri, slot, style, onBroken }: { uri?: string; slot: string; style: object; onBroken?: () => void }) {
+  return <View style={[style, { backgroundColor: colors.surface, overflow: 'hidden' }]}>{uri ? <BookImage key={uri} uri={uri} slot={slot} onBroken={onBroken} /> : null}</View>;
 }
 
 // 본문 사진 후보: 아이 사진 → 식물 사진 순 (탭을 없애고 하나로 합쳤다)
@@ -270,7 +270,7 @@ function chapterParts({ cultivation, chapter, records, ph, index, nextIsCompare,
   const list = chapterPhotoList(records, chapter, sel.path);
 
   return {
-    shot: { uris: sel.uri ? [sel.uri] : [], waiting: sel.wait },
+    shot: { uris: sel.uri ? [`photo|${sel.uri}`] : [], waiting: sel.wait },
     footerH: PAGER_H,
     footer: <Pager prevLabel={index === 0 ? '표지' : '이전 장'} onPrev={onPrev} nextLabel={nextIsCompare ? '첫날과 수확 날' : '다음 장'} onNext={onNext} />,
     body: <ChapterBody chapter={chapter} title={title} text={text} index={index} sel={sel} list={list} ph={ph} />,
@@ -292,7 +292,7 @@ function ChapterBody({ chapter, title, text, index, sel, list, ph }: { chapter: 
         {!!photo && (
           // 대표 사진 주소를 아직 받는 중이어도, 볼 사진 목록이 준비됐으면 뷰어를 열 수 있다(뷰어가 주소를 직접 불러온다)
           <Pressable onPress={() => setOpen(true)} disabled={list.length === 0} accessibilityRole="button" accessibilityLabel={list.length > 1 ? `사진 ${list.length}장 크게 보기` : '사진 크게 보기'}>
-            <Photo uri={sel.uri} onBroken={() => sel.path && ph.broken(sel.path)} style={styles.pagePhoto} />
+            <Photo uri={sel.uri} slot="photo" onBroken={() => sel.path && ph.broken(sel.path)} style={styles.pagePhoto} />
             {list.length > 1 ? (
               <View pointerEvents="none" style={styles.photoCount}>
                 <Text style={styles.photoCountText}>{`사진 ${list.length}장`}</Text>
@@ -319,7 +319,7 @@ function compareParts({ cultivation, album, ph, onPrev, onHome }: { cultivation:
   const cand = coverCandidates(album, ph.edge);
   const [first, last] = [pick(cand.first, ph), pick(cand.last, ph)];
   return {
-    shot: { uris: [first.uri, last.uri].filter((u): u is string => !!u), waiting: first.wait || last.wait },
+    shot: { uris: [first.uri && `first|${first.uri}`, last.uri && `last|${last.uri}`].filter((k): k is string => !!k), waiting: !!ph.edge.pending || first.wait || last.wait },
     footerH: PAGER_H,
     footer: <Pager prevLabel="이전 장" onPrev={onPrev} nextLabel="홈으로" onNext={onHome} />,
     body: <CompareBody cultivation={cultivation} album={album} ph={ph} />,
@@ -359,9 +359,9 @@ function CompareBody({ cultivation, album, ph }: { cultivation: CultivationDoc; 
             accessibilityLabel="첫날과 수확 날 사진 비교 슬라이더"
           >
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-              {first ? <Image source={{ uri: first }} fadeDuration={0} onLoad={() => onLoaded(first)} onError={() => firstPick.path && ph.broken(firstPick.path)} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
+              {first ? <Image source={{ uri: first }} fadeDuration={0} onLoad={() => onLoaded(`first|${first}`)} onError={() => firstPick.path && ph.broken(firstPick.path)} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
               <View style={{ position: 'absolute', top: 0, bottom: 0, left: width * pos, right: 0, overflow: 'hidden' }}>
-                {last ? <Image source={{ uri: last }} fadeDuration={0} onLoad={() => onLoaded(last)} onError={() => lastPick.path && ph.broken(lastPick.path)} style={{ position: 'absolute', top: 0, bottom: 0, left: -width * pos, width }} accessibilityIgnoresInvertColors /> : null}
+                {last ? <Image source={{ uri: last }} fadeDuration={0} onLoad={() => onLoaded(`last|${last}`)} onError={() => lastPick.path && ph.broken(lastPick.path)} style={{ position: 'absolute', top: 0, bottom: 0, left: -width * pos, width }} accessibilityIgnoresInvertColors /> : null}
               </View>
               <View style={[styles.handleLine, { left: width * pos - 1 }]} />
               <View style={[styles.handle, { left: width * pos - 16 }]}>
