@@ -21,10 +21,17 @@ export function AlbumPhotoViewer({ photos, startPath, knownUrls, onClose }: { ph
   const { urls, failed } = usePhotoStatus(photos.map((p) => p.path).filter((path) => !knownUrls?.[path])); // 이미 주소가 있는 사진은 다시 조회하지 않는다
   const listRef = useRef<FlatList<ViewerPhoto>>(null);
   const current = photos[index];
-  // 목록이 바뀌면 보던 사진의 새 위치로 스크롤을 맞춘다
+  // 목록이 바뀌면 보던 사진의 새 위치로 스크롤을 맞춘다. 빈 목록에서는 스크롤을 부르지 않는다(scrollToIndex가 예외를 던진다).
+  const count = photos.length;
   useEffect(() => {
+    if (count === 0) return;
     listRef.current?.scrollToIndex({ index, animated: false });
-  }, [listKey, index]);
+  }, [listKey, index, count]);
+  // 열어 둔 사이 마지막 사진이 삭제되면(다른 기기 등) 뷰어를 닫고 같은 책장으로 돌아간다
+  useEffect(() => {
+    if (count === 0) onClose();
+  }, [count, onClose]);
+  if (count === 0) return null; // 닫히기 전 한 프레임에 "1 / 0"이 그려지지 않게 한다
 
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
