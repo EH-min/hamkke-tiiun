@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityCard } from '@/components/ActivityCard';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
 import { CultivationCard } from '@/components/CultivationCard';
@@ -13,6 +14,7 @@ import { ListRow } from '@/components/ListRow';
 import { NextKitLink } from '@/components/NextKitLink';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
+import { useActivityRecommendation } from '@/hooks/useActivityRecommendation';
 import { useAlbum, useCultivation, usePastCultivations } from '@/hooks/useCultivation';
 import { useOpenRecord } from '@/hooks/useOpenRecord';
 import { usePhotoUrls } from '@/hooks/usePhotoUrls';
@@ -29,7 +31,8 @@ import type { CultivationDoc } from '@/types/cultivation';
 
 // S4 홈 (02-ux.md). 재배 카드와 오늘의 가이드는 재배 문서에서 만든다.
 // TODO(docs): 가이드가 "조금 더 기다려 봐요"로 바뀌는 기준(예상 시기)은 템플릿에 날짜가 없어 아직 적용하지 않는다.
-// TODO(docs): 백엔드 PR #5(가족 활동 추천)와 가이드의 관계가 정해지면 가이드 출처를 바꾼다. 지금은 템플릿 schedule의 guides/questions다.
+// 가족 활동 추천(PR #5)은 재배 가이드와 문구·데이터를 따로 쓴다. 가이드는 템플릿 schedule의 guides/questions, 활동 카드는 서버가 만든 추천이다.
+// TODO(docs): 활동 카드가 보이는 날에는 홈에서 아이에게 던질 질문을 활동 카드에만 보여 준다(S4 시안). 가이드 질문은 로드맵에서 보고, 활동 카드가 없는 날에는 홈 가이드에도 보인다. 02-ux.md S4에 반영해야 한다.
 // TODO(docs): 초안 외 상태(분석 중·다시 찍기·실패)의 홈 줄 문구는 시안에 없어 "작성 중인 기록"으로 임시로 둔다.
 // TODO(docs): 새 시안의 "첫 일기를 남겼어요"(씨앗 심은 날 첫 기록 뒤)와 "새 재배" 홈 상태는 기록 API·문서가 정해지면 만든다.
 export default function HomeScreen() {
@@ -68,6 +71,7 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
   const urls = usePhotoUrls(photos.filter((p): p is string => !!p));
   const title = stepTitle(cultivation, step) ?? '';
   const [menu, setMenu] = useState(false);
+  const activity = useActivityRecommendation(uid, cid, today); // null이면 카드를 숨긴다(심은 날 전·종료·실패)
 
   return (
     <>
@@ -92,7 +96,7 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
         <GuideCard
           headline={stepHeadline(step, title)}
           guide={guide.guide}
-          question={guide.question}
+          question={activity ? '' : guide.question}
           // 저장한 기록도, 이어 쓸 기록도 없다는 것을 두 조회가 모두 성공해서 알았을 때만 "첫 사진 찍기". 불러오는 중이거나 실패했으면 "지금 찍기"로 둔다.
           buttonLabel={records?.length === 0 && open?.length === 0 ? '첫 사진 찍기' : '지금 찍기'}
           onCapture={() => router.push('/capture')}
@@ -114,8 +118,8 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
       {/* ④ 단계 이후 노출 (02-ux.md) */}
       {stepNumber(step) >= 4 && <Button label="수확했어요" variant="secondary" onPress={() => router.push({ pathname: '/harvest', params: { cid } })} />}
 
-      {/* 재배 중에도 추천만 받아 볼 수 있다(새 재배는 이 재배를 마친 뒤). ⋮ 안에만 두면 아무도 찾지 못해서 눈에 띄는 자리에 둔다. TODO(docs): 시안에 없는 한 줄이다. */}
-      <NextKitLink />
+      {/* 가족 활동 추천 카드(Figma S4 · PR #5): 재배 카드 아래. 추천이 없으면 아무것도 그리지 않는다 */}
+      {activity && <ActivityCard activity={activity} />}
 
       <View style={styles.recent}>
         <Text style={styles.sectionTitle}>최근 기록</Text>
@@ -137,6 +141,10 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
           </View>
         )}
       </View>
+
+      {/* 재배 중에도 추천만 받아 볼 수 있다(새 재배는 이 재배를 마친 뒤). ⋮ 메뉴에서도 열 수 있지만 눈에 띄는 자리에 한 줄을 둔다.
+          첫 화면에 최근 기록(최대 3개)이 먼저 보이도록 최근 기록 바로 아래에 둔다. TODO(docs): 시안에 없는 한 줄이다. */}
+      <NextKitLink />
     </>
   );
 }
