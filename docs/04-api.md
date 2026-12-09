@@ -142,6 +142,8 @@ Firebase 인증과 기본 `consent_at`이 필요하다. 앱에서 아래 안내�
 ```
 요청 형식이나 날짜가 잘못되면 `422 INVALID_REQUEST`, 템플릿에 없는 `kit_id`면 `422 INVALID_KIT`, 로그인한 사용자의 Firestore 문서가 없으면 `404 USER_NOT_FOUND`를 반환한다. 인증 누락은 `401 UNAUTHENTICATED`, 유효하지 않은 ID 토큰은 `401 INVALID_TOKEN`이다.
 
+`schedule`의 관리 항목에 선택 필드 `method`가 있으면 작업 단계와 출처를 보여줄 수 있다. 솎아주기는 사진과 대체 텍스트를 함께 제공한다. 지지대는 작업 단계와 출처를 제공한다. 앱은 재배 문서에서 이 데이터를 읽는다.
+
 ### `POST /records` (S6 [다음], 사진 업로드가 끝난 뒤)
 
 ```json

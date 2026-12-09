@@ -5,7 +5,7 @@ from typing import Any
 from google.cloud import firestore
 
 from app.firestore import get_firestore_client
-from agent.album_graph import album_graph
+from agent.album_graph import AlbumValidationError, album_graph
 
 
 logger = logging.getLogger(__name__)
@@ -55,9 +55,11 @@ def process_album_job(payload: dict[str, Any], task_retry_count: int = 0) -> Non
         })
     except Exception as exc:
         logger.error(
-            "Album generation failed for cultivation %s (%s)",
+            "Album generation failed for cultivation %s (%s%s)",
             cultivation_id,
             type(exc).__name__,
+            # 검증 실패라면 어떤 규칙인지 알려 주는 고정 코드만 덧붙인다(메시지 전체는 남기지 않는다).
+            f", {exc.code}" if isinstance(exc, AlbumValidationError) else "",
         )
         if task_retry_count < 2:
             raise RetryableAlbumError("Album generation failed and should be retried.") from exc

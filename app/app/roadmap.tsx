@@ -44,6 +44,11 @@ function achievedPhoto(records: { id: string; data: RecordDoc }[], step: Roadmap
   return pick ? thumbPath(pick.data) : undefined;
 }
 
+// 단계로 저장된 기록 중 가장 이른 기록 날짜. 달성일이 없는 ② 싹 기다리기에서 사진을 찍은 날로 보여 준다.
+function earliestRecordDate(records: { id: string; data: RecordDoc }[], step: RoadmapStep): string | undefined {
+  return records.filter((r) => recordStep(r.data) === step).map((r) => r.data.record_date).sort()[0];
+}
+
 export default function RoadmapScreen() {
   const router = useRouter();
   const { user } = useAuth();
@@ -101,9 +106,14 @@ function Body({ c, today, records, urls }: { c: CultivationDoc; today: string; r
         <View style={styles.line} />
         {STEP_ORDER.map((step, i) => {
           const doneAt = c.step_done_at?.[step];
-          const state: State = i < currentIndex ? (doneAt ? 'achieved' : step === 'wait' ? 'period' : 'skipped') : i === currentIndex && !ended ? 'current' : doneAt ? 'achieved' : 'future';
+          // 싹이 나기 전에 재배를 끝냈다면(ended) 끝낸 시점의 단계 ②는 "예정"이 아니라 지난 기간이다. 진행 중인 ②는 그대로 "현재"다.
+          // 끝낸 시점의 단계가 ②이거나, 끝낸 시점의 단계 계산이 ②보다 앞이어도(같은 날 심고 끝낸 경우 등) ②로 저장한 기록이 있으면 지난 기간이다.
+          const endedDuringWait = ended && step === 'wait' && !doneAt && (i === currentIndex || (!!records && earliestRecordDate(records, step) !== undefined));
+          const state: State = i < currentIndex ? (doneAt ? 'achieved' : step === 'wait' ? 'period' : 'skipped') : i === currentIndex && !ended ? 'current' : endedDuringWait ? 'period' : doneAt ? 'achieved' : 'future';
           const title = `${stepNumber(step)}. ${stepTitle(c, step) ?? step}`;
-          const photo = state === 'achieved' && records ? achievedPhoto(records, step, doneAt) : undefined;
+          // ② 싹 기다리기는 기간이라 달성일(step_done_at)이 없다. 그 기간에 저장한 기록이 있으면 가장 이른 기록의 사진을 붙인다.
+          const photo = (state === 'achieved' || state === 'period') && records ? achievedPhoto(records, step, doneAt) : undefined;
+          const periodDate = state === 'period' && records ? earliestRecordDate(records, step) : undefined;
           return (
             <View key={step} style={styles.row}>
               <Marker step={step} ring={state === 'achieved' || state === 'current'} faded={state === 'skipped' || (state === 'future' && step === 'harvest')} plantType={c.plant_type} />
@@ -126,7 +136,7 @@ function Body({ c, today, records, urls }: { c: CultivationDoc; today: string; r
                       <Text style={styles.doneText}>{formatMonthDay(doneAt)}</Text>
                     </View>
                   ) : (
-                    <Text style={styles.stepSub}>{state === 'period' ? '지난 기간' : state === 'skipped' ? '지나감 · 기록 없음' : step === 'harvest' ? '예상 시기 미정' : '예정'}</Text>
+                    <Text style={styles.stepSub}>{state === 'period' ? (periodDate ? `${formatMonthDay(periodDate)} · 지난 기간` : '지난 기간') : state === 'skipped' ? '지나감 · 기록 없음' : step === 'harvest' ? '예상 시기 미정' : '예정'}</Text>
                   )}
                 </View>
               )}

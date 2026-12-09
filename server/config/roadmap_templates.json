@@ -17,8 +17,33 @@
       "harvest": { "title": "수확", "guides": ["수확 시기를 확인해요."], "questions": ["직접 키운 {plant_name}은 어떤 모습이야?"] }
     },
     "management_schedules": {
-      "thinning": { "title": "{plant_name} 솎아주기", "guides": ["솎아주기 안내가 필요한 작물이에요."], "questions": ["새싹의 변화를 살펴볼까?"] },
-      "support": { "title": "{plant_name} 지지대 살펴보기", "guides": ["지지대 안내가 필요한 작물이에요."], "questions": ["줄기가 잘 자라고 있는지 살펴볼까?"] }
+      "thinning": {
+        "title": "{plant_name} 솎아주기",
+        "guides": ["솎아주기 안내가 필요한 작물이에요."],
+        "questions": ["새싹의 변화를 살펴볼까?"],
+        "method": {
+          "steps": [
+            "씨앗 키트의 한 구멍에 새싹이 여러 개라면 가장 튼튼해 보이는 하나를 골라요.",
+            "보호자가 남길 새싹을 피해 나머지 새싹 줄기를 가위로 잘라요."
+          ],
+          "image_url": "https://gscs.lge.com/gscs/support/fileupload/downloadFile.do?fileId=ITkOPxUDMy1dtFJytzkPg&portalId=P1",
+          "image_alt": "씨앗 키트에서 새싹 줄기를 가위로 솎아주는 모습",
+          "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+        }
+      },
+      "support": {
+        "title": "{plant_name} 지지대 살펴보기",
+        "guides": ["지지대 안내가 필요한 작물이에요."],
+        "questions": ["줄기가 잘 자라고 있는지 살펴볼까?"],
+        "method": {
+          "steps": [
+            "노란 꽃이 피면 보호자가 줄기 아래쪽의 오래된 잎을 정리해요.",
+            "줄기를 받칠 수 있는 원예용 철사를 약 10cm 길이로 준비해요.",
+            "철사를 줄기 옆 배지에 키트 바닥까지 꽂고, 줄기와 철사를 벨크로 끈 등으로 느슨하게 묶어요."
+          ],
+          "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit"
+        }
+      }
     },
     "conditional_management": { "thinning": "thinning_required", "support": "support_required" }
   },

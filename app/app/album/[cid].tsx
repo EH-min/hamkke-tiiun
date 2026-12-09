@@ -1,29 +1,41 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
+import { AlbumPhotoViewer } from '@/components/AlbumPhotoViewer';
 import { Icon } from '@/components/Icon';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useAlbumState, useCultivation } from '@/hooks/useCultivation';
 import { useAlbumEdgePhotos } from '@/hooks/useAlbumEdgePhotos';
 import { usePhotoStatus } from '@/hooks/usePhotoUrls';
+import { useSavedRecords } from '@/hooks/useSavedRecords';
 import { useUser } from '@/hooks/useUser';
 import { stepTitle } from '@/services/cultivation';
+import { chapterPhotoList, type ViewerPhoto } from '@/services/albumPhotos';
 import { pickPhoto } from '@/services/photoPick';
 import { formatMonthDay } from '@/services/kst';
 import type { AlbumChapter, AlbumDoc } from '@/types/album';
 import type { CultivationDoc } from '@/types/cultivation';
+import type { RecordDoc } from '@/types/record';
 
 // S11 완성 앨범 "그림책" (02-ux.md): 표지 → 챕터(로드맵 단계)마다 한 페이지 → 마지막 장 첫날·수확 날 비교.
 // 챕터 페이지는 책 옆 책갈피 탭으로 아이의 시선 / 식물의 성장 사진·글을 바꿔 본다.
+// 시안(Figma "앨범 · 씨앗을 심던 날부터 수확까지")의 종이 카드·책갈피·하단 이동 링크를 따른다.
+// 세 페이지(표지·본문·비교)는 같은 뼈대(BookFrame)를 쓴다: 위 책갈피 칸 → 종이 카드 → 아래 고정 이동 줄. 장을 넘길 때 요소 위치가 튀지 않는다.
+// 장을 넘기면 종이가 옆에서 짧게 밀려 들어온다(PageMotion). 종이는 첫 프레임부터 보이고, 사진은 불러오는 대로 바로 보인다. 다음 장의 대표 사진은 미리 받아 둔다.
 // TODO(docs): 식물 클로즈업이 4장 이상일 때 표지가 플립북(사진이 빠르게 바뀜)으로 시작하는 연출과 [이미지로 공유]는 다음 PR이다. 지금 표지는 정지 표지다.
 // TODO(docs): 이전·다음 장 버튼 이름(시안의 "수확 장", "성장 비교")과 번외 페이지의 "n / N" 대신 "번외" 표시는 정해진 규칙이 없어 "이전 장"/"다음 장"/"성장 비교"로 단순화했다.
-type Mode = 'child' | 'plant';
-const PAPER = '#fbf9f4'; // 책 표지 종이색
+const PAGE_PHOTO_H = 296; // 본문 사진 높이(탭을 없애고 키움)
+const PAPER = '#fcfbf6'; // 본문 종이색
+const COVER_PAPER = '#f3f5ec'; // 표지 종이색(연한 초록빛)
+const PAPER_BACK = '#f0eee6'; // 뒤에 비치는 종이
 const PAPER_LINE = '#e0dbd1';
+const SPINE = '#d5dec9'; // 표지 제본선
+const COVER_FOOTER_H = 108; // 표지 아래 줄 높이([앨범 펼치기] + 링크 한 줄)
+const PAGER_H = 56; // 본문·비교 아래 이동 줄 높이. 본문과 비교는 같은 위치에 둔다.
 
 export default function AlbumScreen() {
   const router = useRouter();
@@ -32,9 +44,14 @@ export default function AlbumScreen() {
   const { user: profile } = useUser(user?.uid);
   const { loading: cultivationLoading, cultivation } = useCultivation(user?.uid, cid);
   const { loading, album } = useAlbumState(user?.uid, cid);
+  const records = useSavedRecords(user?.uid, cid); // 챕터의 사진 장수와 뷰어 사진 목록에 쓴다 (못 읽는 동안은 대표 사진만)
   const who = profile?.call_name ?? '아이';
-  const [page, setPage] = useState(-1); // -1 표지, 0.. 챕터, 마지막은 비교
-  const [mode, setMode] = useState<Mode>('child');
+  const [page, setPageRaw] = useState(-1); // -1 표지, 0.. 챕터, 마지막은 비교
+  const [dir, setDir] = useState<1 | -1>(1); // 넘기는 방향: 앞으로(1) / 뒤로(-1). 종이가 들어오는 쪽을 정한다
+  const go = (next: number) => {
+    setDir(next >= page ? 1 : -1);
+    setPageRaw(next);
+  };
   const home = () => router.replace('/');
   const back = () => (router.canGoBack() ? router.back() : home());
 
@@ -55,31 +72,29 @@ export default function AlbumScreen() {
   const edgeStatus = usePhotoStatus([edge.first, edge.last].filter((p): p is string => !!p));
   const ph: Ph = { urls: { ...baseStatus.urls, ...edgeStatus.urls }, failed: { ...failedBase, ...edgeStatus.failed }, edge, broken: (p) => setBroken((b) => ({ ...b, [p]: true })) };
 
+  // 다음 장의 대표 사진 한 장만 미리 받아 둔다(실패해도 장은 그대로 넘어간다)
+  const nextChapter = album && page + 1 < album.chapters.length ? album.chapters[page + 1] : undefined;
+  const nextUri = nextChapter ? pick(chapterPhotos(nextChapter), ph).uri : undefined;
+  useEffect(() => {
+    if (nextUri) Image.prefetch(nextUri).catch(() => {});
+  }, [nextUri]);
+
   if (loading || cultivationLoading || unfinished) return <Frame title="앨범" onBack={back}><Text style={styles.sub}>앨범을 불러오는 중이에요.</Text></Frame>;
   if (!album || !cultivation) return <Frame title="앨범" onBack={back}><Text style={styles.sub}>앨범을 찾을 수 없어요.</Text></Frame>;
 
   const chapters = album.chapters;
-  const total = chapters.length + 1; // 챕터 + 마지막 비교
   const count = chapters.reduce((n, c) => n + c.record_ids.length, 0);
 
-  if (page < 0) return <Cover cultivation={cultivation} album={album} who={who} count={count} ph={ph} onBack={back} onOpen={() => setPage(0)} />;
-  if (page >= chapters.length) {
-    return <Compare cultivation={cultivation} album={album} ph={ph} index={page} total={total} canNew={!profile?.active_cultivation_id} onBack={back} onPrev={() => setPage(page - 1)} onNew={() => router.push('/start')} />;
-  }
+  const parts: BookParts =
+    page < 0
+      ? coverParts({ cultivation, album, who, count, ph, onOpen: () => go(0), onCompare: () => go(chapters.length), onRecords: () => router.push({ pathname: '/past/[cid]', params: { cid } }) })
+      : page >= chapters.length
+        ? compareParts({ cultivation, album, ph, onPrev: () => go(page - 1), onHome: home })
+        : chapterParts({ cultivation, chapter: chapters[page], records, ph, index: page, nextIsCompare: page === chapters.length - 1, onPrev: () => go(page - 1), onNext: () => go(page + 1) });
   return (
-    <ChapterPage
-      cultivation={cultivation}
-      chapter={chapters[page]}
-      mode={mode}
-      onMode={setMode}
-      ph={ph}
-      index={page}
-      total={total}
-      nextIsCompare={page === chapters.length - 1}
-      onBack={back}
-      onPrev={() => setPage(page - 1)}
-      onNext={() => setPage(page + 1)}
-    />
+    <BookFrame onBack={back} dir={dir} pageKey={page} footer={parts.footer} footerH={parts.footerH}>
+      {parts.body}
+    </BookFrame>
   );
 }
 
@@ -99,129 +114,197 @@ const pick = pickPhoto;
 // 서버는 클로즈업도 아이도 없으면 cover 필드 없이 done을 저장한다.
 function coverCandidates(a: AlbumDoc, edge: { first?: string; last?: string } = {}): { first: (string | undefined)[]; last: (string | undefined)[] } {
   const shots = a.chapters.map((c) => c.child_photo ?? c.plant_photo).filter((p): p is string => !!p);
-  return { first: [a.cover_plant?.first, a.cover_child?.first, shots[0], edge.first], last: [a.cover_plant?.last, a.cover_child?.last, shots[shots.length - 1], edge.last] };
+  const [a1, a2] = [a.cover_plant, a.cover_child];
+  return { first: [a1?.first, a2?.first, shots[0], edge.first], last: [a1?.last, a2?.last, shots[shots.length - 1], edge.last] };
 }
 
-function Frame({ title, children, onBack, right }: { title: string; children: React.ReactNode; onBack: () => void; right?: React.ReactNode }) {
+// 불러오는 중·찾을 수 없음 같은 단순 화면
+function Frame({ title, children, onBack }: { title: string; children: React.ReactNode; onBack: () => void }) {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <AppBar title={title} variant="detail" onBack={onBack} />
-      {right}
       <View style={styles.frame}>{children}</View>
     </SafeAreaView>
   );
 }
 
-// 표지: 식물 사진(없으면 아이 사진)의 첫날·마지막 날을 나란히 둔 정지 표지. 첫날과 마지막 날이 같으면 한 장짜리다.
-function Cover({ cultivation, album, who, count, ph, onBack, onOpen }: { cultivation: CultivationDoc; album: AlbumDoc; who: string; count: number; ph: Ph; onBack: () => void; onOpen: () => void }) {
-  const cand = coverCandidates(album, ph.edge);
-  const first = pick(cand.first, ph);
-  const last = pick(cand.last, ph);
-  const single = !!first.uri && first.uri === last.uri;
-  const end = cultivation.harvested_at ?? cultivation.planted_at;
+// 표지·본문·비교 세 페이지의 공통 뼈대. 앱바·스크롤·하단 줄은 페이지를 넘겨도 다시 만들지 않고, 종이(PageMotion)만 pageKey가 바뀔 때 새로 들어온다.
+// 책갈피 칸의 높이와 아래 이동 줄의 높이가 고정이라 종이 카드 위치가 페이지마다 같다.
+type BookParts = { footer: React.ReactNode; footerH: number; body: React.ReactNode };
+
+function BookFrame({ onBack, footer, footerH, dir, pageKey, children }: { onBack: () => void; footer: React.ReactNode; footerH: number; dir: 1 | -1; pageKey: number; children: React.ReactNode }) {
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [pageKey]);
   return (
-    <Frame title="앨범" onBack={onBack}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
-      <View style={styles.cover}>
-        <View style={styles.binding} />
-        <View style={styles.fold} />
-        <View style={styles.coverPhotos}>
-          <View style={{ flex: 1, gap: 6 }}>
-            <Photo uri={first.uri} onBroken={() => first.path && ph.broken(first.path)} style={styles.coverPhoto} />
-            <Text style={styles.coverLabel}>{single ? '' : '첫날'}</Text>
-          </View>
-          {!single && (
-            <View style={{ flex: 1, gap: 6 }}>
-              <Photo uri={last.uri} onBroken={() => last.path && ph.broken(last.path)} style={styles.coverPhoto} />
-              <Text style={styles.coverLabel}>수확 날</Text>
-            </View>
-          )}
-        </View>
-        <View style={styles.coverTexts}>
-          <Text style={styles.coverTitle}>{`${who}의\n${cultivation.plant_name} 이야기`}</Text>
-          <Text style={styles.coverMeta}>{`${formatMonthDay(cultivation.planted_at)} – ${formatMonthDay(end)} · 기록 ${count}개`}</Text>
-        </View>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <AppBar title="앨범" variant="detail" onBack={onBack} />
+      <View style={styles.bookBody}>
+        <ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 4 }}>
+          <PageMotion key={pageKey} dir={dir}>
+            {children}
+          </PageMotion>
+        </ScrollView>
+        <View style={[styles.footer, { height: footerH }]}>{footer}</View>
       </View>
-      </ScrollView>
-      <Button label="펼쳐 보기" onPress={onOpen} />
-    </Frame>
+    </SafeAreaView>
   );
 }
 
-function Photo({ uri, style, onBroken }: { uri?: string; style: object; onBroken?: () => void }) {
-  return <View style={[style, { backgroundColor: colors.surface, overflow: 'hidden' }]}>{uri ? <Image source={{ uri }} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}</View>;
+// 장이 넘어올 때 종이가 옆에서 살짝 밀려 들어오며 나타난다(넘기는 방향 쪽에서). 페이지가 새로 만들어질 때 한 번만 움직인다.
+function PageMotion({ dir, children }: { dir: 1 | -1; children: React.ReactNode }) {
+  const [progress] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.timing(progress, { toValue: 1, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [progress]);
+  const translateX = progress.interpolate({ inputRange: [0, 1], outputRange: [dir * 12, 0] });
+  return <Animated.View style={{ transform: [{ translateX }] }}>{children}</Animated.View>;
 }
 
-const dateText = (c: AlbumChapter) => (c.first_date === c.last_date ? formatMonthDay(c.first_date) : `${formatMonthDay(c.first_date)} ~ ${formatMonthDay(c.last_date)}`);
-
-function ChapterPage({ cultivation, chapter, mode, onMode, ph, index, total, nextIsCompare, onBack, onPrev, onNext }: { cultivation: CultivationDoc; chapter: AlbumChapter; mode: Mode; onMode: (m: Mode) => void; ph: Ph; index: number; total: number; nextIsCompare: boolean; onBack: () => void; onPrev: () => void; onNext: () => void }) {
-  // 식물 사진이 없는 챕터는 그 챕터 대표 사진(아이)으로, 둘 다 없으면 사진 자리 없이 글만 보여 준다 (02-ux.md)
-  // 사진은 실제로 불러온 것을 기준으로 고른다: 고른 보기의 사진을 못 받으면 다른 보기의 사진으로, 둘 다 못 받으면 사진 자리를 지운다.
-  const sel = pick(mode === 'plant' ? [chapter.plant_photo, chapter.child_photo] : [chapter.child_photo, chapter.plant_photo], ph);
-  const photo = sel.uri || sel.wait;
-  const text = mode === 'plant' ? (chapter.plant_text ?? chapter.child_text) : (chapter.child_text ?? chapter.plant_text);
-  const title = chapter.step === 'extra' ? '번외 · 자유 기록' : (stepTitle(cultivation, chapter.step) ?? chapter.step);
-  const uri = sel.uri;
-
+// 하단 링크 한 개: 글자 + 꺾쇠. next이면 오른쪽 꺾쇠, 아니면 왼쪽 꺾쇠.
+function FooterLink({ label, onPress, next, strong }: { label: string; onPress: () => void; next?: boolean; strong?: boolean }) {
+  const chevron = next ? (
+    <View style={{ transform: [{ scaleX: -1 }] }}>
+      <Icon name="back" size={18} />
+    </View>
+  ) : (
+    <Icon name="back" size={18} />
+  );
   return (
-    <Frame title="그림책" onBack={onBack}>
-      <View style={styles.tabs}>
-        {(['child', 'plant'] as const).map((m) => (
-          <Pressable key={m} onPress={() => onMode(m)} accessibilityRole="tab" accessibilityState={{ selected: mode === m }} style={[styles.tab, mode === m && styles.tabOn]}>
-            <Text style={[styles.tabText, mode === m && { color: colors.raised }]}>{m === 'child' ? '아이의 시선' : '식물의 성장'}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
-        {!!photo && (
-          <View>
-            <Photo uri={uri} onBroken={() => sel.path && ph.broken(sel.path)} style={styles.pagePhoto} />
-            <View style={styles.flipZones}>
-              <Pressable style={{ flex: 1 }} onPress={onPrev} disabled={index === 0} accessibilityLabel="이전 장" />
-              <Pressable style={{ flex: 1 }} onPress={onNext} accessibilityLabel="다음 장" />
-            </View>
-          </View>
-        )}
-        <Text style={styles.pageDate}>{dateText(chapter)}</Text>
-        <Text style={styles.pageTitle}>{title}</Text>
-        {!!text && <Text style={styles.pageText}>{text}</Text>}
-      </ScrollView>
-      <Pager index={index} total={total} extra={chapter.step === 'extra'} prevOff={index === 0} onPrev={onPrev} nextLabel={nextIsCompare ? '성장 비교' : '다음 장'} onNext={onNext} />
-    </Frame>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={[styles.pageBtn, next && { justifyContent: 'flex-end' }]}>
+      {!next && chevron}
+      <Text style={strong ? styles.nextText : styles.prevText}>{label}</Text>
+      {next && chevron}
+    </Pressable>
   );
 }
 
-function Pager({ index, total, extra, prevOff, onPrev, nextLabel, onNext }: { index: number; total: number; extra?: boolean; prevOff?: boolean; onPrev: () => void; nextLabel?: string; onNext?: () => void }) {
+// 하단 이동: 왼쪽 "‹ 표지/이전 장", 오른쪽 "다음 장 ›" (시안). 쪽 번호는 종이 안에 있다.
+function Pager({ prevLabel, onPrev, nextLabel, onNext }: { prevLabel: string; onPrev: () => void; nextLabel: string; onNext: () => void }) {
   return (
-    <View>
-      <View style={styles.rule} />
-      <View style={styles.pager}>
-        <Pressable onPress={onPrev} disabled={prevOff} accessibilityRole="button" style={[styles.pageBtn, prevOff && { opacity: 0.35 }]}>
-          <Icon name="back" size={20} />
-          <Text style={styles.prevText}>이전 장</Text>
-        </Pressable>
-        <Text style={styles.counter}>{extra ? '번외' : `${index + 1} / ${total}`}</Text>
-        {onNext ? (
-          <Pressable onPress={onNext} accessibilityRole="button" style={[styles.pageBtn, styles.nextBtn]}>
-            <Text style={styles.nextText}>{nextLabel}</Text>
-            <View style={{ transform: [{ scaleX: -1 }] }}>
-              <Icon name="back" size={20} />
-            </View>
-          </Pressable>
-        ) : (
-          <View style={{ width: 96 }} />
-        )}
-      </View>
+    <View style={styles.pager}>
+      <FooterLink label={prevLabel} onPress={onPrev} />
+      <FooterLink label={nextLabel} onPress={onNext} next strong />
     </View>
   );
 }
 
-// 마지막 장: 첫날·수확 날 사진을 손잡이로 밀어 비교한다 (식물 클로즈업 우선, 없으면 아이 사진)
-function Compare({ cultivation, album, ph, index, total, canNew, onBack, onPrev, onNew }: { cultivation: CultivationDoc; album: AlbumDoc; ph: Ph; index: number; total: number; canNew: boolean; onBack: () => void; onPrev: () => void; onNew: () => void }) {
+// 표지: 수확 날 사진(없으면 첫날 사진) 한 장. 아래에 [앨범 펼치기]와 링크 두 개(첫날과 수확 날 보기, 기록 보기).
+function coverParts({ cultivation, album, who, count, ph, onOpen, onCompare, onRecords }: { cultivation: CultivationDoc; album: AlbumDoc; who: string; count: number; ph: Ph; onOpen: () => void; onCompare: () => void; onRecords: () => void }): BookParts {
+  const cand = coverCandidates(album, ph.edge);
+  const last = pick(cand.last, ph);
+  const first = pick(cand.first, ph);
+  const shown = last.uri ? last : first;
+  const end = cultivation.harvested_at ?? cultivation.planted_at;
+  return {
+    footerH: COVER_FOOTER_H,
+    footer: (
+        <View style={{ gap: 4 }}>
+          <Button label="앨범 펼치기" onPress={onOpen} />
+          <View style={styles.coverLinks}>
+            <FooterLink label="첫날과 수확 날 보기" onPress={onCompare} next strong />
+            <FooterLink label="기록 보기" onPress={onRecords} next strong />
+          </View>
+        </View>
+    ),
+    body: (
+      <View style={styles.stack}>
+        <View style={styles.pageBack} />
+        <View style={[styles.sheet, styles.coverSheet]}>
+          <View style={styles.binding} />
+          <Text style={styles.coverTitle}>{`${who}의\n${cultivation.plant_name} 이야기`}</Text>
+          <Text style={styles.coverMeta}>{`${formatMonthDay(cultivation.planted_at)} – ${formatMonthDay(end)}`}</Text>
+          <Photo uri={shown.uri} onBroken={() => shown.path && ph.broken(shown.path)} style={styles.coverPhoto} />
+          <View style={styles.coverRule} />
+          <Text style={styles.coverCount}>{`기록 ${count}개`}</Text>
+        </View>
+      </View>
+    ),
+  };
+}
+
+// 사진은 불러오는 대로 바로 보인다(페이드 없음). 종이는 첫 프레임부터 보이고, 사진 자리는 연한 바탕이다.
+function BookImage({ uri, onBroken }: { uri: string; onBroken?: () => void }) {
+  return <Image source={{ uri }} fadeDuration={0} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />;
+}
+
+function Photo({ uri, style, onBroken }: { uri?: string; style: object; onBroken?: () => void }) {
+  return <View style={[style, { backgroundColor: colors.surface, overflow: 'hidden' }]}>{uri ? <BookImage key={uri} uri={uri} onBroken={onBroken} /> : null}</View>;
+}
+
+// 본문 사진 후보: 아이 사진 → 식물 사진 순 (탭을 없애고 하나로 합쳤다)
+const chapterPhotos = (c: AlbumChapter) => [c.child_photo, c.plant_photo];
+
+const dateText = (c: AlbumChapter) => (c.first_date === c.last_date ? formatMonthDay(c.first_date) : `${formatMonthDay(c.first_date)} ~ ${formatMonthDay(c.last_date)}`);
+
+function chapterParts({ cultivation, chapter, records, ph, index, nextIsCompare, onPrev, onNext }: { cultivation: CultivationDoc; chapter: AlbumChapter; records: { id: string; data: RecordDoc }[] | null; ph: Ph; index: number; nextIsCompare: boolean; onPrev: () => void; onNext: () => void }): BookParts {
+  // 식물 사진이 없는 챕터는 그 챕터 대표 사진(아이)으로, 둘 다 없으면 사진 자리 없이 글만 보여 준다 (02-ux.md)
+  // 사진은 실제로 불러온 것을 기준으로 고른다: 고른 보기의 사진을 못 받으면 다른 보기의 사진으로, 둘 다 못 받으면 사진 자리를 지운다.
+  const sel = pick(chapterPhotos(chapter), ph);
+  const text = chapter.child_text ?? chapter.plant_text;
+  const title = chapter.step === 'extra' ? '번외 · 자유 기록' : (stepTitle(cultivation, chapter.step) ?? chapter.step);
+  const list = chapterPhotoList(records, chapter, sel.path);
+
+  return {
+    footerH: PAGER_H,
+    footer: <Pager prevLabel={index === 0 ? '표지' : '이전 장'} onPrev={onPrev} nextLabel={nextIsCompare ? '첫날과 수확 날' : '다음 장'} onNext={onNext} />,
+    body: <ChapterBody chapter={chapter} title={title} text={text} index={index} sel={sel} list={list} ph={ph} />,
+  };
+}
+
+// 본문 한 장. 사진을 누르면 이 단계의 사진 전체를 전체 화면으로 넘겨 본다. 책장은 아래 [이전 장]·[다음 장]으로만 넘긴다.
+function ChapterBody({ chapter, title, text, index, sel, list, ph }: { chapter: AlbumChapter; title: string; text?: string; index: number; sel: { uri?: string; path?: string; wait: boolean }; list: ViewerPhoto[]; ph: Ph }) {
+  const [open, setOpen] = useState(false);
+  const photo = sel.uri || sel.wait;
+  // 뷰어 시작 위치: 대표 사진이 정해졌으면 그것, 아직 받는 중이면 조회에 실패하지 않았고 뷰어 목록에도 있는 첫 대표 후보. 둘 다 없으면 뷰어가 목록의 첫 사진에서 시작한다.
+  const startPath = sel.path ?? chapterPhotos(chapter).find((p) => !!p && !ph.failed[p] && list.some((x) => x.path === p));
+  return (
+    <View style={styles.stack}>
+      <View style={styles.pageBack} />
+      <View style={[styles.sheet, styles.pageSheet]}>
+        <Text style={styles.pageDate}>{dateText(chapter)}</Text>
+        <Text style={styles.pageTitle}>{title}</Text>
+        {!!photo && (
+          // 대표 사진 주소를 아직 받는 중이어도, 볼 사진 목록이 준비됐으면 뷰어를 열 수 있다(뷰어가 주소를 직접 불러온다)
+          <Pressable onPress={() => setOpen(true)} disabled={list.length === 0} accessibilityRole="button" accessibilityLabel={list.length > 1 ? `사진 ${list.length}장 크게 보기` : '사진 크게 보기'}>
+            <Photo uri={sel.uri} onBroken={() => sel.path && ph.broken(sel.path)} style={styles.pagePhoto} />
+            {list.length > 1 ? (
+              <View pointerEvents="none" style={styles.photoCount}>
+                <Text style={styles.photoCountText}>{`사진 ${list.length}장`}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+        )}
+        {/* 대표 사진을 못 불러왔거나 없어도, 볼 수 있는 저장 사진이 있으면 뷰어로 연다 */}
+        {!photo && list.length > 0 && (
+          <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`사진 ${list.length}장 보기`} style={styles.openPhotos}>
+            <Text style={styles.openPhotosText}>{`사진 ${list.length}장 보기`}</Text>
+          </Pressable>
+        )}
+        {!!text && <Text style={styles.pageText}>{text}</Text>}
+        <Text style={styles.pageNumber}>{chapter.step === 'extra' ? '번외' : `${index + 1}`}</Text>
+      </View>
+      {open ? <AlbumPhotoViewer photos={list} startPath={startPath} knownUrls={sel.path && sel.uri ? { [sel.path]: sel.uri } : undefined} onClose={() => setOpen(false)} /> : null}
+    </View>
+  );
+}
+
+// 마지막 장: 첫날·수확 날 사진을 손잡이로 밀어 비교한다. 본문과 같은 종이 카드·책갈피·하단 이동 줄을 쓴다.
+function compareParts({ cultivation, album, ph, onPrev, onHome }: { cultivation: CultivationDoc; album: AlbumDoc; ph: Ph; onPrev: () => void; onHome: () => void }): BookParts {
+  return {
+    footerH: PAGER_H,
+    footer: <Pager prevLabel="이전 장" onPrev={onPrev} nextLabel="홈으로" onNext={onHome} />,
+    body: <CompareBody cultivation={cultivation} album={album} ph={ph} />,
+  };
+}
+
+function CompareBody({ cultivation, album, ph }: { cultivation: CultivationDoc; album: AlbumDoc; ph: Ph }) {
   const [width, setWidth] = useState(0);
   const [pos, setPos] = useState(0.5);
   const end = cultivation.harvested_at ?? cultivation.planted_at;
   const set = (x: number) => width > 0 && setPos(Math.min(0.95, Math.max(0.05, x / width)));
+  // 아이 / 식물 보기를 고르면 그 보기의 첫날·수확 날 사진을 먼저 쓴다 (없으면 다른 보기로 대신)
   const cand = coverCandidates(album, ph.edge);
   const firstPick = pick(cand.first, ph);
   const lastPick = pick(cand.last, ph);
@@ -229,46 +312,46 @@ function Compare({ cultivation, album, ph, index, total, canNew, onBack, onPrev,
   const last = lastPick.uri;
 
   return (
-    <Frame title="그림책" onBack={onBack}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: 12 }}>
-        <Text style={styles.compareTitle}>이만큼 자랐어요</Text>
-        <Text style={styles.compareSub}>손잡이를 밀거나 아래 버튼으로 비교해요.</Text>
-        <View style={styles.compareLabels}>
-          <Text style={styles.compareLabel}>{`첫날 · ${formatMonthDay(cultivation.planted_at)}`}</Text>
-          <Text style={styles.compareLabel}>{`수확 날 · ${formatMonthDay(end)}`}</Text>
-        </View>
-        <View
-          style={styles.slider}
-          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-          onStartShouldSetResponder={() => true}
-          onMoveShouldSetResponder={() => true}
-          onResponderGrant={(e) => set(e.nativeEvent.locationX)}
-          onResponderMove={(e) => set(e.nativeEvent.locationX)}
-          accessibilityLabel="첫날과 수확 날 사진 비교 슬라이더"
-        >
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            {first ? <Image source={{ uri: first }} onError={() => firstPick.path && ph.broken(firstPick.path)} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
-            <View style={{ position: 'absolute', top: 0, bottom: 0, left: width * pos, right: 0, overflow: 'hidden' }}>
-              {last ? <Image source={{ uri: last }} onError={() => lastPick.path && ph.broken(lastPick.path)} style={{ position: 'absolute', top: 0, bottom: 0, left: -width * pos, width }} accessibilityIgnoresInvertColors /> : null}
-            </View>
-            <View style={[styles.handleLine, { left: width * pos - 1 }]} />
-            <View style={[styles.handle, { left: width * pos - 16 }]}>
-              <Text style={styles.handleText}>‹ ›</Text>
+    <View style={styles.stack}>
+        <View style={styles.pageBack} />
+        <View style={[styles.sheet, styles.pageSheet]}>
+          <Text style={styles.compareHead}>{`${formatMonthDay(cultivation.planted_at)} ~ ${formatMonthDay(end)}`}</Text>
+          <Text style={styles.pageTitle}>첫날과 수확 날</Text>
+          <View style={styles.compareLabels}>
+            <Text style={styles.compareLabel}>{`첫날 · ${formatMonthDay(cultivation.planted_at)}`}</Text>
+            <Text style={styles.compareLabel}>{`수확 날 · ${formatMonthDay(end)}`}</Text>
+          </View>
+          <View
+            style={styles.slider}
+            onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+            onStartShouldSetResponder={() => true}
+            onMoveShouldSetResponder={() => true}
+            onResponderGrant={(e) => set(e.nativeEvent.locationX)}
+            onResponderMove={(e) => set(e.nativeEvent.locationX)}
+            accessibilityLabel="첫날과 수확 날 사진 비교 슬라이더"
+          >
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              {first ? <Image source={{ uri: first }} onError={() => firstPick.path && ph.broken(firstPick.path)} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
+              <View style={{ position: 'absolute', top: 0, bottom: 0, left: width * pos, right: 0, overflow: 'hidden' }}>
+                {last ? <Image source={{ uri: last }} onError={() => lastPick.path && ph.broken(lastPick.path)} style={{ position: 'absolute', top: 0, bottom: 0, left: -width * pos, width }} accessibilityIgnoresInvertColors /> : null}
+              </View>
+              <View style={[styles.handleLine, { left: width * pos - 1 }]} />
+              <View style={[styles.handle, { left: width * pos - 16 }]}>
+                <Text style={styles.handleText}>‹ ›</Text>
+              </View>
             </View>
           </View>
+          <Text style={styles.compareSub}>손잡이를 밀어 비교해요</Text>
+          <View style={styles.compareButtons}>
+            <Pressable onPress={() => setPos(0.95)} accessibilityRole="button" style={styles.compareBtn}>
+              <Text style={styles.compareBtnText}>첫날 더 보기</Text>
+            </Pressable>
+            <Pressable onPress={() => setPos(0.05)} accessibilityRole="button" style={styles.compareBtn}>
+              <Text style={styles.compareBtnText}>수확 날 더 보기</Text>
+            </Pressable>
+          </View>
         </View>
-        <View style={styles.compareButtons}>
-          <Pressable onPress={() => setPos(0.95)} accessibilityRole="button" style={styles.compareBtn}>
-            <Text style={styles.compareBtnText}>첫날 더 보기</Text>
-          </Pressable>
-          <Pressable onPress={() => setPos(0.05)} accessibilityRole="button" style={styles.compareBtn}>
-            <Text style={styles.compareBtnText}>수확 날 더 보기</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-      <Pager index={index} total={total} prevOff={false} onPrev={onPrev} />
-      {canNew && <Button label="새 재배 시작" onPress={onNew} />}
-    </Frame>
+    </View>
   );
 }
 
@@ -277,42 +360,46 @@ const styles = StyleSheet.create({
   frame: { flex: 1, paddingHorizontal: 24, paddingTop: 8, paddingBottom: 12, gap: 12 },
   sub: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
 
-  cover: { minHeight: 475, borderRadius: 8, backgroundColor: PAPER, borderWidth: 1, borderColor: PAPER_LINE, overflow: 'hidden', shadowColor: '#2e2617', shadowOpacity: 0.12, shadowOffset: { width: 0, height: 7 }, shadowRadius: 10, elevation: 4 },
-  binding: { position: 'absolute', left: -1, top: -1, bottom: -1, width: 4, backgroundColor: PAPER_LINE },
-  fold: { position: 'absolute', left: 7, top: -1, bottom: -1, width: 1, backgroundColor: PAPER_LINE },
-  coverPhotos: { flexDirection: 'row', gap: 6, marginTop: 14, marginLeft: 13, marginRight: 13 },
-  coverPhoto: { height: 285, borderRadius: 5 },
-  coverLabel: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 15, color: colors.textSub },
-  // 제목이 길어 줄이 늘어도 기간 줄이 겹치지 않게 위아래로 쌓는다
-  coverTexts: { marginTop: 12, marginHorizontal: 21, marginBottom: 28, gap: 21 },
-  coverTitle: { fontFamily: fonts.bold, fontSize: 27, lineHeight: 37, color: colors.text },
-  coverMeta: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.textSub },
+  // 세 페이지 공통 뼈대: 종이 카드 → 아래 고정 줄(표지 COVER_FOOTER_H, 본문·비교 PAGER_H)
+  bookBody: { flex: 1, paddingHorizontal: 24, paddingTop: 8, paddingBottom: 8 },
+  footer: { paddingTop: 4, justifyContent: 'flex-start' },
+  coverLinks: { flexDirection: 'row', justifyContent: 'space-between' },
 
-  tabs: { flexDirection: 'row', justifyContent: 'flex-end', gap: 5 },
-  tab: { width: 86, height: 44, borderRadius: 6, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
-  tabOn: { backgroundColor: colors.green800, borderColor: colors.green800 },
-  tabText: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18, color: colors.textSub },
-  pagePhoto: { height: 278, borderRadius: 9 },
-  flipZones: { position: 'absolute', left: 0, right: 0, top: 0, height: 278, flexDirection: 'row' },
-  pageDate: { marginTop: 25, fontFamily: fonts.semibold, fontSize: 13, lineHeight: 20, color: colors.green800 },
-  pageTitle: { marginTop: 6, fontFamily: fonts.bold, fontSize: 27, lineHeight: 38, color: colors.text },
-  pageText: { marginTop: 13, fontFamily: fonts.regular, fontSize: 16, lineHeight: 27, color: colors.text },
+  // 종이 한 장(표지·본문 공통): 뒤에 한 장이 살짝 비치는 책 느낌 (Figma "앨범 · 밝은 사진책")
+  stack: { marginRight: 5, marginBottom: 5 },
+  pageBack: { position: 'absolute', left: 5, top: 5, right: -5, bottom: -5, borderRadius: 6, backgroundColor: PAPER_BACK, borderWidth: 1, borderColor: PAPER_LINE },
+  sheet: { borderRadius: 6, borderWidth: 1, borderColor: PAPER_LINE, overflow: 'hidden', shadowColor: '#2e2617', shadowOpacity: 0.1, shadowOffset: { width: 0, height: 4 }, shadowRadius: 8, elevation: 3 },
+  coverSheet: { backgroundColor: COVER_PAPER, paddingTop: 22, paddingBottom: 14, paddingLeft: 26, paddingRight: 20 },
+  binding: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 6, backgroundColor: SPINE },
+  coverTitle: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 36, color: colors.green800 },
+  coverMeta: { marginTop: 12, marginBottom: 16, fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  coverPhoto: { height: 316, borderRadius: 4 },
+  coverRule: { height: 1, marginTop: 14, backgroundColor: PAPER_LINE },
+  coverCount: { marginTop: 10, fontFamily: fonts.medium, fontSize: 12, lineHeight: 18, color: colors.textSub },
 
-  rule: { height: 1, backgroundColor: colors.line },
-  pager: { height: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  pageBtn: { width: 96, height: 44, borderRadius: 7, flexDirection: 'row', alignItems: 'center', gap: 2 },
-  nextBtn: { backgroundColor: colors.surface, justifyContent: 'center', gap: 6 },
-  prevText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19, color: colors.textSub },
-  nextText: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 19, color: colors.green800 },
-  counter: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.textSub },
+  pageSheet: { backgroundColor: PAPER, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 10 },
+  pagePhoto: { height: PAGE_PHOTO_H, borderRadius: 4 },
+  openPhotos: { height: 44, borderRadius: 22, borderWidth: 1, borderColor: PAPER_LINE, alignItems: 'center', justifyContent: 'center' },
+  openPhotosText: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.green800 },
+  photoCount: { position: 'absolute', right: 10, bottom: 10, height: 28, paddingHorizontal: 12, borderRadius: 14, backgroundColor: 'rgba(20,31,26,0.62)', alignItems: 'center', justifyContent: 'center' },
+  photoCountText: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 18, color: '#ffffff' },
+  pageDate: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  pageTitle: { marginTop: 4, marginBottom: 16, fontFamily: fonts.bold, fontSize: 28, lineHeight: 36, color: colors.text },
+  pageText: { marginTop: 18, fontFamily: fonts.regular, fontSize: 15, lineHeight: 25, color: colors.text },
+  pageNumber: { marginTop: 12, textAlign: 'center', fontFamily: fonts.medium, fontSize: 12, lineHeight: 18, color: colors.textSub },
 
-  compareTitle: { marginTop: 12, fontFamily: fonts.bold, fontSize: 27, lineHeight: 38, color: colors.text },
-  compareSub: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
-  compareLabels: { flexDirection: 'row', justifyContent: 'space-between' },
+  pager: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  pageBtn: { minWidth: 96, height: 44, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  prevText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  nextText: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 19, color: colors.green800 },
+
+  compareSub: { marginTop: 8, marginBottom: 10, textAlign: 'center', fontFamily: fonts.regular, fontSize: 12, lineHeight: 18, color: colors.textSub },
+  compareHead: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  compareLabels: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
   compareLabel: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18, color: colors.green800 },
-  slider: { height: 290, borderRadius: 9, backgroundColor: colors.surface, overflow: 'hidden' },
+  slider: { height: 292, borderRadius: 9, backgroundColor: colors.surface, overflow: 'hidden' },
   handleLine: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: colors.raised },
-  handle: { position: 'absolute', top: 129, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
+  handle: { position: 'absolute', top: 112, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
   handleText: { fontFamily: fonts.bold, fontSize: 12, color: colors.text },
   compareButtons: { flexDirection: 'row', gap: 8 },
   compareBtn: { flex: 1, height: 40, borderRadius: 8, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
