@@ -8,6 +8,7 @@ import { Icon } from '@/components/Icon';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useCultivation, usePastCultivations } from '@/hooks/useCultivation';
+import { useShareImage } from '@/hooks/useShareImage';
 import { usePhotoStatus } from '@/hooks/usePhotoUrls';
 import { useSavedRecordsState } from '@/hooks/useSavedRecords';
 import { useToday } from '@/hooks/useToday';
@@ -22,7 +23,8 @@ import type { RecordDoc } from '@/types/record';
 
 // S13 그때와 지금 (02-ux.md, 아이용): 첫 기록과 최신 기록의 식물 사진(클로즈업 우선, 없으면 대표 사진)을 나란히, "N일 동안 이만큼 자랐어요!", 모은 단계 스티커 ①~⑤.
 // 기록이 하나뿐이면 "첫 사진을 남겼어요!", 하나도 없으면 "첫 사진을 남겨 볼까요?"다.
-// TODO(docs): [이미지로 공유]는 화면 캡처·공유창 라이브러리가 필요해서 이미지 공유를 만드는 PR에서 더한다. 그 전까지 아래 버튼은 [홈으로]만 둔다.
+// [이미지로 공유]: 이름·제목·사진·스티커 부분만 그림으로 캡처해 공유창에 넘긴다(버튼은 담지 않는다). 사진 주소는 보내지 않는다. 사진이 있는 두 상태(첫 사진만, 첫날과 최근)에서 보인다.
+// TODO(docs): [이미지로 공유]의 위치([홈으로] 바로 위, 보조 버튼)와 공유 그림의 모양(문구·워터마크 없음)은 시안에 없어 임시로 정했다.
 // TODO(docs): 같은 날 기록만 있어 N이 0일 때의 제목, 가장 최근 기록이 오늘이 아닐 때의 "오늘" 라벨 문구는 시안에 없어 임시로 두었다.
 // TODO(docs): 저장 직후 "첫 새싹이 난 날" S13 미리보기로 보내는 규칙은 아직 정해지지 않아 연결하지 않았다 (02-ux.md F2).
 
@@ -48,6 +50,7 @@ export default function ThenNowScreen() {
   const [broken, setBroken] = useState<Record<string, true>>({});
   const today = useToday();
   const who = profile?.call_name ?? '아이';
+  const [loaded, setLoaded] = useState<Record<string, true>>({}); // 이미지가 실제로 뜬 주소
 
   // 사진이 있는 저장 기록을 오래된 순으로. 첫 기록과 최신 기록을 고른다.
   const shots: Shot[] = (records ?? [])
@@ -62,6 +65,12 @@ export default function ThenNowScreen() {
   const onBroken = (path?: string) => path && setBroken((b) => ({ ...b, [path]: true }));
   const firstPick = first ? pickPhoto(first.paths, ph) : undefined;
   const latestPick = latest ? pickPhoto(latest.paths, ph) : undefined;
+  // 공유는 화면에 놓일 사진(첫 사진 화면은 한 장, 비교 화면은 두 장)이 모두 뜬 뒤에만 연다.
+  // 주소를 받는 중이거나 끝내 못 불러온 사진이 하나라도 있으면(빈칸이 생긴다) 막는다.
+  const loadedPick = (p?: { uri?: string }) => !!p?.uri && !!loaded[p.uri];
+  const shotReady = !!first && loadedPick(firstPick) && (!latest || loadedPick(latestPick));
+  const { ref: shotRef, share, busy } = useShareImage('그때와 지금 공유', shotReady);
+  const onLoaded = (uri?: string) => uri && setLoaded((l) => (l[uri] ? l : { ...l, [uri]: true }));
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const home = () => router.replace('/');
 
@@ -133,19 +142,22 @@ export default function ThenNowScreen() {
   if (!latest) {
     return (
       <Frame onBack={back}>
-        <Text style={styles.name}>{name}</Text>
-        <Text style={styles.headline}>첫 사진을 남겼어요!</Text>
-        <Text style={styles.sub}>다음에 찍은 사진과 이 사진을 함께 볼 수 있어요.</Text>
-        <View style={styles.row}>
-          <Column label="첫날" uri={firstPick?.uri} onBroken={() => onBroken(firstPick?.path)} date={formatMonthDay(first.date)} />
-          <View style={{ flex: 1, gap: 8 }}>
-            <Text style={styles.colLabel}>다음 사진</Text>
-            <View style={[styles.photo, { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }]}>
-              <Text style={styles.waiting}>{'다음 기록에서\n비교할 수 있어요'}</Text>
+        <View ref={shotRef} collapsable={false} style={styles.shot}>
+          <Text style={styles.name}>{name}</Text>
+          <Text style={styles.headline}>첫 사진을 남겼어요!</Text>
+          <Text style={styles.sub}>다음에 찍은 사진과 이 사진을 함께 볼 수 있어요.</Text>
+          <View style={styles.row}>
+            <Column label="첫날" uri={firstPick?.uri} onLoaded={() => onLoaded(firstPick?.uri)} onBroken={() => onBroken(firstPick?.path)} date={formatMonthDay(first.date)} />
+            <View style={{ flex: 1, gap: 8 }}>
+              <Text style={styles.colLabel}>다음 사진</Text>
+              <View style={[styles.photo, { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }]}>
+                <Text style={styles.waiting}>{'다음 기록에서\n비교할 수 있어요'}</Text>
+              </View>
             </View>
           </View>
+          {stickers}
         </View>
-        {stickers}
+        <Button label="이미지로 공유" variant="secondary" loading={busy} disabled={!shotReady} loadingLabel="그림 만드는 중…" onPress={share} />
         <Button label="홈으로" variant="secondary" onPress={home} />
       </Frame>
     );
@@ -155,13 +167,16 @@ export default function ThenNowScreen() {
   const days = daysBetween(first.date, latest.date);
   return (
     <Frame onBack={back}>
-      <Text style={styles.name}>{name}</Text>
-      <Text style={styles.headline}>{days > 0 ? `${days}일 동안\n이만큼 자랐어요!` : '이만큼 자랐어요!'}</Text>
-      <View style={styles.row}>
-        <Column label="첫날" uri={firstPick?.uri} onBroken={() => onBroken(firstPick?.path)} date={formatMonthDay(first.date)} />
-        <Column label={latest.date === today ? '오늘' : '최근'} uri={latestPick?.uri} onBroken={() => onBroken(latestPick?.path)} date={formatMonthDay(latest.date)} />
+      <View ref={shotRef} collapsable={false} style={styles.shot}>
+        <Text style={styles.name}>{name}</Text>
+        <Text style={styles.headline}>{days > 0 ? `${days}일 동안\n이만큼 자랐어요!` : '이만큼 자랐어요!'}</Text>
+        <View style={styles.row}>
+          <Column label="첫날" uri={firstPick?.uri} onLoaded={() => onLoaded(firstPick?.uri)} onBroken={() => onBroken(firstPick?.path)} date={formatMonthDay(first.date)} />
+          <Column label={latest.date === today ? '오늘' : '최근'} uri={latestPick?.uri} onLoaded={() => onLoaded(latestPick?.uri)} onBroken={() => onBroken(latestPick?.path)} date={formatMonthDay(latest.date)} />
+        </View>
+        {stickers}
       </View>
-      {stickers}
+      <Button label="이미지로 공유" variant="secondary" loading={busy} disabled={!shotReady} loadingLabel="그림 만드는 중…" onPress={share} />
       <Button label="홈으로" variant="secondary" onPress={home} />
     </Frame>
   );
@@ -178,11 +193,11 @@ function Frame({ children, onBack }: { children: React.ReactNode; onBack: () => 
   );
 }
 
-function Column({ label, uri, date, onBroken }: { label: string; uri?: string; date: string; onBroken?: () => void }) {
+function Column({ label, uri, date, onBroken, onLoaded }: { label: string; uri?: string; date: string; onBroken?: () => void; onLoaded?: () => void }) {
   return (
     <View style={{ flex: 1, gap: 8 }}>
       <Text style={styles.colLabel}>{label}</Text>
-      <View style={[styles.photo, { backgroundColor: colors.surface, overflow: 'hidden' }]}>{uri ? <Image source={{ uri }} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}</View>
+      <View style={[styles.photo, { backgroundColor: colors.surface, overflow: 'hidden' }]}>{uri ? <Image source={{ uri }} onLoad={onLoaded} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}</View>
       <Text style={styles.date}>{date}</Text>
     </View>
   );
@@ -212,6 +227,8 @@ function Sticker({ step, plantType, title, collected }: { step: RoadmapStep; pla
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.raised },
   body: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 20, paddingBottom: 16, gap: 12 },
+  // 공유 그림에 여백이 생기도록 안쪽 여백을 주고, 같은 만큼 바깥 여백을 빼서 화면 배치는 그대로 둔다
+  shot: { gap: 12, margin: -16, padding: 16, backgroundColor: colors.raised },
   name: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.textSub },
   headline: { fontFamily: fonts.bold, fontSize: 31, lineHeight: 41, color: colors.text },
   sub: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: colors.textSub },

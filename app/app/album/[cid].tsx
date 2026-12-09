@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
@@ -10,6 +10,7 @@ import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { useAlbumState, useCultivation } from '@/hooks/useCultivation';
 import { useAlbumEdgePhotos } from '@/hooks/useAlbumEdgePhotos';
+import { useShareImage } from '@/hooks/useShareImage';
 import { usePhotoStatus } from '@/hooks/usePhotoUrls';
 import { useSavedRecords } from '@/hooks/useSavedRecords';
 import { useUser } from '@/hooks/useUser';
@@ -26,7 +27,9 @@ import type { RecordDoc } from '@/types/record';
 // 시안(Figma "앨범 · 씨앗을 심던 날부터 수확까지")의 종이 카드·책갈피·하단 이동 링크를 따른다.
 // 세 페이지(표지·본문·비교)는 같은 뼈대(BookFrame)를 쓴다: 위 책갈피 칸 → 종이 카드 → 아래 고정 이동 줄. 장을 넘길 때 요소 위치가 튀지 않는다.
 // 장을 넘기면 종이가 옆에서 짧게 밀려 들어온다(PageMotion). 종이는 첫 프레임부터 보이고, 사진은 불러오는 대로 바로 보인다. 다음 장의 대표 사진은 미리 받아 둔다.
-// TODO(docs): 식물 클로즈업이 4장 이상일 때 표지가 플립북(사진이 빠르게 바뀜)으로 시작하는 연출과 [이미지로 공유]는 다음 PR이다. 지금 표지는 정지 표지다.
+// [이미지로 공유]: 앱 바 오른쪽 "공유"로 지금 보는 종이 한 장(표지·챕터·비교)을 그림으로 만들어 공유창에 넘긴다. 사진 주소는 보내지 않는다.
+// TODO(docs): 식물 클로즈업이 4장 이상일 때 표지가 플립북(사진이 빠르게 바뀜)으로 시작하는 연출은 다음 PR이다. 지금 표지는 정지 표지다.
+// TODO(docs): [이미지로 공유] 버튼 위치(앱 바 오른쪽 글자 "공유")와 공유 그림의 모양(종이 한 장만, 문구·워터마크 없음)은 시안에 없어 임시로 정했다.
 // TODO(docs): 이전·다음 장 버튼 이름(시안의 "수확 장", "성장 비교")과 번외 페이지의 "n / N" 대신 "번외" 표시는 정해진 규칙이 없어 "이전 장"/"다음 장"/"성장 비교"로 단순화했다.
 const PAGE_PHOTO_H = 296; // 본문 사진 높이(탭을 없애고 키움)
 const PAPER = '#fcfbf6'; // 본문 종이색
@@ -92,7 +95,7 @@ export default function AlbumScreen() {
         ? compareParts({ cultivation, album, ph, onPrev: () => go(page - 1), onHome: home })
         : chapterParts({ cultivation, chapter: chapters[page], records, ph, index: page, nextIsCompare: page === chapters.length - 1, onPrev: () => go(page - 1), onNext: () => go(page + 1) });
   return (
-    <BookFrame onBack={back} dir={dir} pageKey={page} footer={parts.footer} footerH={parts.footerH}>
+    <BookFrame onBack={back} dir={dir} pageKey={page} footer={parts.footer} footerH={parts.footerH} shot={parts.shot}>
       {parts.body}
     </BookFrame>
   );
@@ -130,20 +133,38 @@ function Frame({ title, children, onBack }: { title: string; children: React.Rea
 
 // 표지·본문·비교 세 페이지의 공통 뼈대. 앱바·스크롤·하단 줄은 페이지를 넘겨도 다시 만들지 않고, 종이(PageMotion)만 pageKey가 바뀔 때 새로 들어온다.
 // 책갈피 칸의 높이와 아래 이동 줄의 높이가 고정이라 종이 카드 위치가 페이지마다 같다.
-type BookParts = { footer: React.ReactNode; footerH: number; body: React.ReactNode };
+// shot: 공유 그림에 들어갈 사진. uris는 화면에 놓인 사진, waiting은 아직 주소를 받는 중이라 곧 바뀔 수 있는 사진이 있다는 뜻이다. 사진이 원래 없는 장은 uris가 비어 글만 공유한다.
+type BookParts = { footer: React.ReactNode; footerH: number; body: React.ReactNode; shot: { uris: string[]; waiting: boolean } };
 
-function BookFrame({ onBack, footer, footerH, dir, pageKey, children }: { onBack: () => void; footer: React.ReactNode; footerH: number; dir: 1 | -1; pageKey: number; children: React.ReactNode }) {
+// 종이 안의 사진이 뜰 때마다(onLoad) 알린다.
+const LoadedCtx = createContext<(uri: string) => void>(() => {});
+
+function BookFrame({ onBack, footer, footerH, dir, pageKey, shot, children }: { onBack: () => void; footer: React.ReactNode; footerH: number; dir: 1 | -1; pageKey: number; shot: BookParts['shot']; children: React.ReactNode }) {
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  // 지금 열린 장에서 뜬 사진만 센다. 장을 넘기는 순간(렌더 중)에 비워서, 새 장의 onLoad가 오기 전에는 이전 방문의 기록이 남지 않는다.
+  const [loaded, setLoaded] = useState<Record<string, true>>({});
+  const [loadedPage, setLoadedPage] = useState(pageKey);
+  if (loadedPage !== pageKey) {
+    setLoadedPage(pageKey);
+    setLoaded({});
+  }
+  const ready = !shot.waiting && shot.uris.every((u) => loaded[u]);
+  const { ref: shotRef, share, disabled } = useShareImage('앨범 공유', ready);
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [pageKey]);
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <AppBar title="앨범" variant="detail" onBack={onBack} />
+      <AppBar title="앨범" variant="detail" onBack={onBack} rightAction={{ label: '이미지로 공유', icon: <Text style={styles.shareText}>공유</Text>, onPress: share, disabled }} />
       <View style={styles.bookBody}>
         <ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 4 }}>
           <PageMotion key={pageKey} dir={dir}>
-            {children}
+            {/* 공유로 캡처하는 부분: 종이 한 장 */}
+            <LoadedCtx.Provider value={(uri) => setLoaded((l) => (l[uri] ? l : { ...l, [uri]: true }))}>
+              <View ref={shotRef} collapsable={false} style={styles.shot}>
+                {children}
+              </View>
+            </LoadedCtx.Provider>
           </PageMotion>
         </ScrollView>
         <View style={[styles.footer, { height: footerH }]}>{footer}</View>
@@ -198,6 +219,7 @@ function coverParts({ cultivation, album, who, count, ph, onOpen, onCompare, onR
   const shown = last.uri ? last : first;
   const end = cultivation.harvested_at ?? cultivation.planted_at;
   return {
+    shot: { uris: shown.uri ? [shown.uri] : [], waiting: last.wait || (!last.uri && first.wait) },
     footerH: COVER_FOOTER_H,
     footer: (
         <View style={{ gap: 4 }}>
@@ -226,7 +248,8 @@ function coverParts({ cultivation, album, who, count, ph, onOpen, onCompare, onR
 
 // 사진은 불러오는 대로 바로 보인다(페이드 없음). 종이는 첫 프레임부터 보이고, 사진 자리는 연한 바탕이다.
 function BookImage({ uri, onBroken }: { uri: string; onBroken?: () => void }) {
-  return <Image source={{ uri }} fadeDuration={0} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />;
+  const onLoaded = useContext(LoadedCtx);
+  return <Image source={{ uri }} fadeDuration={0} onLoad={() => onLoaded(uri)} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />;
 }
 
 function Photo({ uri, style, onBroken }: { uri?: string; style: object; onBroken?: () => void }) {
@@ -247,6 +270,7 @@ function chapterParts({ cultivation, chapter, records, ph, index, nextIsCompare,
   const list = chapterPhotoList(records, chapter, sel.path);
 
   return {
+    shot: { uris: sel.uri ? [sel.uri] : [], waiting: sel.wait },
     footerH: PAGER_H,
     footer: <Pager prevLabel={index === 0 ? '표지' : '이전 장'} onPrev={onPrev} nextLabel={nextIsCompare ? '첫날과 수확 날' : '다음 장'} onNext={onNext} />,
     body: <ChapterBody chapter={chapter} title={title} text={text} index={index} sel={sel} list={list} ph={ph} />,
@@ -292,7 +316,10 @@ function ChapterBody({ chapter, title, text, index, sel, list, ph }: { chapter: 
 
 // 마지막 장: 첫날·수확 날 사진을 손잡이로 밀어 비교한다. 본문과 같은 종이 카드·책갈피·하단 이동 줄을 쓴다.
 function compareParts({ cultivation, album, ph, onPrev, onHome }: { cultivation: CultivationDoc; album: AlbumDoc; ph: Ph; onPrev: () => void; onHome: () => void }): BookParts {
+  const cand = coverCandidates(album, ph.edge);
+  const [first, last] = [pick(cand.first, ph), pick(cand.last, ph)];
   return {
+    shot: { uris: [first.uri, last.uri].filter((u): u is string => !!u), waiting: first.wait || last.wait },
     footerH: PAGER_H,
     footer: <Pager prevLabel="이전 장" onPrev={onPrev} nextLabel="홈으로" onNext={onHome} />,
     body: <CompareBody cultivation={cultivation} album={album} ph={ph} />,
@@ -300,6 +327,7 @@ function compareParts({ cultivation, album, ph, onPrev, onHome }: { cultivation:
 }
 
 function CompareBody({ cultivation, album, ph }: { cultivation: CultivationDoc; album: AlbumDoc; ph: Ph }) {
+  const onLoaded = useContext(LoadedCtx);
   const [width, setWidth] = useState(0);
   const [pos, setPos] = useState(0.5);
   const end = cultivation.harvested_at ?? cultivation.planted_at;
@@ -331,9 +359,9 @@ function CompareBody({ cultivation, album, ph }: { cultivation: CultivationDoc; 
             accessibilityLabel="첫날과 수확 날 사진 비교 슬라이더"
           >
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-              {first ? <Image source={{ uri: first }} onError={() => firstPick.path && ph.broken(firstPick.path)} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
+              {first ? <Image source={{ uri: first }} onLoad={() => onLoaded(first)} onError={() => firstPick.path && ph.broken(firstPick.path)} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
               <View style={{ position: 'absolute', top: 0, bottom: 0, left: width * pos, right: 0, overflow: 'hidden' }}>
-                {last ? <Image source={{ uri: last }} onError={() => lastPick.path && ph.broken(lastPick.path)} style={{ position: 'absolute', top: 0, bottom: 0, left: -width * pos, width }} accessibilityIgnoresInvertColors /> : null}
+                {last ? <Image source={{ uri: last }} onLoad={() => onLoaded(last)} onError={() => lastPick.path && ph.broken(lastPick.path)} style={{ position: 'absolute', top: 0, bottom: 0, left: -width * pos, width }} accessibilityIgnoresInvertColors /> : null}
               </View>
               <View style={[styles.handleLine, { left: width * pos - 1 }]} />
               <View style={[styles.handle, { left: width * pos - 16 }]}>
@@ -367,6 +395,8 @@ const styles = StyleSheet.create({
 
   // 종이 한 장(표지·본문 공통): 뒤에 한 장이 살짝 비치는 책 느낌 (Figma "앨범 · 밝은 사진책")
   stack: { marginRight: 5, marginBottom: 5 },
+  shot: { backgroundColor: colors.raised },
+  shareText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   pageBack: { position: 'absolute', left: 5, top: 5, right: -5, bottom: -5, borderRadius: 6, backgroundColor: PAPER_BACK, borderWidth: 1, borderColor: PAPER_LINE },
   sheet: { borderRadius: 6, borderWidth: 1, borderColor: PAPER_LINE, overflow: 'hidden', shadowColor: '#2e2617', shadowOpacity: 0.1, shadowOffset: { width: 0, height: 4 }, shadowRadius: 8, elevation: 3 },
   coverSheet: { backgroundColor: COVER_PAPER, paddingTop: 22, paddingBottom: 14, paddingLeft: 26, paddingRight: 20 },
