@@ -21,10 +21,10 @@ sys.path.insert(0, str(SERVER))
 from google.cloud import vision  # noqa: E402
 
 from agent.vision import (  # noqa: E402
+    assess_photo_quality,
     assess_safe_search,
     detect_emotion,
     draft_diary,
-    inspect_image,
     quality_thresholds,
     sanitize_image,
     understand_photos,
@@ -95,25 +95,6 @@ def _activities(value: str) -> list[str] | None:
 
 def _cell(row: dict[str, str], column: str) -> str:
     return (row.get(column) or "").strip()
-
-
-def _quality_reason(
-    image_bytes: bytes,
-    client: vision.ImageAnnotatorClient,
-    thresholds: dict[str, Any],
-) -> tuple[str | None, float, float]:
-    sharpness, brightness = inspect_image(image_bytes)
-    if assess_safe_search(client, image_bytes):
-        reason = "UNSAFE"
-    elif sharpness < thresholds["min_sharpness"]:
-        reason = "BLURRY"
-    elif brightness < thresholds["min_brightness"]:
-        reason = "TOO_DARK"
-    elif brightness > thresholds["max_brightness"]:
-        reason = "TOO_BRIGHT"
-    else:
-        reason = None
-    return reason, sharpness, brightness
 
 
 def _accuracy(rows: list[tuple[Any, Any]]) -> dict[str, Any] | None:
@@ -202,7 +183,7 @@ def _analyze_image(
 ) -> dict[str, Any]:
     started = time.perf_counter()
     image = sanitize_image(image_path.read_bytes(), image_path.name)
-    reason, sharpness, brightness = _quality_reason(image, client, thresholds)
+    reason, sharpness, brightness = assess_photo_quality(client, image, thresholds)
     result: dict[str, Any] = {
         "file": row["file"],
         "source": _cell(row, "source"),
@@ -293,7 +274,7 @@ def _analyze_change_pairs(
         current_path = _image_path(images_dir, row["file"])
         previous = sanitize_image(previous_path.read_bytes(), previous_path.name)
         current = sanitize_image(current_path.read_bytes(), current_path.name)
-        reason, _, _ = _quality_reason(current, client, thresholds)
+        reason, _, _ = assess_photo_quality(client, current, thresholds)
         if reason is None and assess_safe_search(client, previous):
             reason = "PREVIOUS_UNSAFE"
         predicted = None

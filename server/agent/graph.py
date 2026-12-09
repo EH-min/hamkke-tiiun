@@ -16,10 +16,10 @@ from app.services.storage import get_storage_bucket, object_generation
 from agent.privacy import mask_child_name, restore_child_name
 from agent.vision import (
     SafetyBlockedError,
+    assess_photo_quality,
     assess_safe_search,
     detect_emotion,
     draft_diary,
-    inspect_image,
     quality_thresholds,
     sanitize_image,
     understand_photos,
@@ -263,16 +263,7 @@ def check_quality(state: AgentState) -> dict:
             photo["path"], generation=int(generation)
         ).download_as_bytes()
         image_bytes = sanitize_image(downloaded, photo["path"])
-        sharpness, brightness = inspect_image(image_bytes)
-        reason = None
-        if assess_safe_search(client, image_bytes):
-            reason = "UNSAFE"
-        elif sharpness < thresholds["min_sharpness"]:
-            reason = "BLURRY"
-        elif brightness < thresholds["min_brightness"]:
-            reason = "TOO_DARK"
-        elif brightness > thresholds["max_brightness"]:
-            reason = "TOO_BRIGHT"
+        reason, sharpness, brightness = assess_photo_quality(client, image_bytes, thresholds)
         item = {
             **photo,
             "index": index,

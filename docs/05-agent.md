@@ -53,6 +53,8 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 
 **오류 처리**: Gemini 안전 필터가 응답을 막으면 재시도하지 않고 `status=failed`, `error=AI_BLOCKED`. 그 밖의 예외는 `500`을 돌려 Cloud Tasks가 다시 시도하게 하고(최대 3번 시도, 처음 포함), 마지막 시도(요청 헤더 `X-CloudTasks-TaskRetryCount`가 2)에서도 실패하면 `failed`, `error=AI_ERROR`(제한 시간 초과면 `TIMEOUT`).
 
+품질 판정은 `UNSAFE` → `TOO_DARK` → `TOO_BRIGHT` → `BLURRY` 순으로 적용한다. 어두워서 선명도도 낮은 사진에는 먼저 조명 개선을 안내한다. 1차 개발 세트에서 확인한 기준은 밝기 하한 0.23, 상한 0.88, 선명도 하한 0.12다. 실제 분석과 평가 스크립트는 같은 판정 함수를 사용한다.
+
 ## 단계 재계산 함수 (`server/app/services/stages.py`)
 
 저장(`PATCH`), 기록 삭제, 부모의 단계 수정 때마다 호출한다.

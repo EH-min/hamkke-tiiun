@@ -1,7 +1,7 @@
 {
   "min_sharpness": 0.12,
-  "min_brightness": 0.12,
-  "max_brightness": 0.94,
+  "min_brightness": 0.23,
+  "max_brightness": 0.88,
   "CHANGE_CONF_MIN": 0.7,
   "CARE_NOTE_CONF_MIN": 0.85
 }

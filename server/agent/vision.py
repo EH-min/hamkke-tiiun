@@ -121,6 +121,23 @@ def sanitize_image(image_bytes: bytes, path: str) -> bytes:
     return output.getvalue()
 
 
+def assess_photo_quality(
+    client: vision.ImageAnnotatorClient, image_bytes: bytes, thresholds: dict
+) -> tuple[str | None, float, float]:
+    sharpness, brightness = inspect_image(image_bytes)
+    if assess_safe_search(client, image_bytes):
+        reason = "UNSAFE"
+    elif brightness < thresholds["min_brightness"]:
+        reason = "TOO_DARK"
+    elif brightness > thresholds["max_brightness"]:
+        reason = "TOO_BRIGHT"
+    elif sharpness < thresholds["min_sharpness"]:
+        reason = "BLURRY"
+    else:
+        reason = None
+    return reason, sharpness, brightness
+
+
 def assess_safe_search(client: vision.ImageAnnotatorClient, image_bytes: bytes) -> bool:
     response = client.safe_search_detection(image=vision.Image(content=image_bytes))
     if response.error.message:
