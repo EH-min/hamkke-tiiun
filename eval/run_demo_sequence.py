@@ -11,11 +11,21 @@
 - after가 최종 실패(AI_ERROR)하면 빈 일기로 바꾸지 않고 draft_error로 남긴다. 그 장면은 서비스에서 failed라
   저장된 기록(비교 사진·단계 달성일)에 넣지 않는다. 집계할 때 실패 장면은 성공 지표 분모에서 따로 센다.
 
-사용법 (server/.venv 의 파이썬, GCP 인증과 GCP_PROJECT 필요):
-  python eval/run_demo_sequence.py <결과.json> [seq|gap] [사진폴더] [개선전_프롬프트.txt]
+사진 보호 (2026-12-13 PR #68 재리뷰 반영):
+- 이 스크립트는 시연용 **생성 이미지 전용**이다. 실제 가족·아이 사진은 절대 넣지 않는다.
+  서비스와 달리 Cloud Vision SafeSearch 검사를 거치지 않고, 정리한 사진 바이트를 바로 Vertex AI Gemini로 보낸다.
+- 그래서 --confirm-generated-images 를 붙여야만 Gemini를 부른다. 먼저 --dry-run 으로 보낼 폴더·장수·전송 대상을 확인한다.
+- GCP_PROJECT·GEMINI_LOCATION·GEMINI_MODEL 은 기본값 없이 직접 지정해야 한다(서버 공용 클라이언트와 같은 규칙).
+- 결과 파일이 이미 있으면 덮어쓰지 않고 멈춘다. 지난 평가 결과는 새 파일 이름으로 남긴다.
+
+사용법 (server/.venv 의 파이썬, GCP 인증 필요):
+  python eval/run_demo_sequence.py <결과.json> [seq|gap] [사진폴더] [개선전_프롬프트.txt] --dry-run
+  GCP_PROJECT=… GEMINI_LOCATION=… GEMINI_MODEL=… \
+    python eval/run_demo_sequence.py <결과.json> [seq|gap] [사진폴더] [개선전_프롬프트.txt] --confirm-generated-images
 사진폴더 기본값: eval/images/demo (단계별 하위 폴더에 PNG). 사진은 팀 공유 드라이브에서 받아 두고 저장소에 올리지 않는다.
 개선전 프롬프트를 주지 않으면 before 일기는 만들지 않는다.
 """
+import argparse
 import glob
 import json
 import os
@@ -26,21 +36,30 @@ from unittest import mock
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT_DIR / "server"))
-os.environ.setdefault("GEMINI_LOCATION", "global")
-os.environ.setdefault("GEMINI_MODEL", "gemini-3.1-flash-lite")
 
 from agent import graph  # noqa: E402
 from agent.graph import (  # noqa: E402
     STAGE_TO_STEP, STEP_RANK, _comparison_candidate, _max_stage_jump,
-    check_draft, draft_request, quality_thresholds,
+    check_draft, draft_request, quality_thresholds, stage_history,
 )
 from agent.vision import draft_diary, sanitize_image, understand_photos  # noqa: E402
 from app.services.kits import build_cultivation_schedule, get_kit  # noqa: E402
 
-out_path = sys.argv[1]
-scenario = sys.argv[2] if len(sys.argv) > 2 else "seq"
-photo_root = Path(sys.argv[3]) if len(sys.argv) > 3 else ROOT_DIR / "eval" / "images" / "demo"
-before_prompt = Path(sys.argv[4]) if len(sys.argv) > 4 else None
+parser = argparse.ArgumentParser(description="시연용 생성 이미지 연속 평가 (실제 가족 사진 금지)")
+parser.add_argument("out_path", help="새 결과 JSON 경로 (이미 있으면 멈춤)")
+parser.add_argument("scenario", nargs="?", default="seq", choices=["seq", "gap"])
+parser.add_argument("photo_root", nargs="?", type=Path, default=ROOT_DIR / "eval" / "images" / "demo")
+parser.add_argument("before_prompt", nargs="?", type=Path, default=None)
+parser.add_argument("--confirm-generated-images", action="store_true",
+                    help="사진폴더가 시연용 생성 이미지뿐임을 확인했다. 이 옵션이 있어야 Gemini를 부른다")
+parser.add_argument("--dry-run", action="store_true", help="보낼 폴더·장수·전송 대상만 보여 주고 끝낸다")
+args = parser.parse_args()
+out_path = args.out_path
+scenario = args.scenario
+photo_root = args.photo_root
+before_prompt = args.before_prompt
+if Path(out_path).exists():
+    sys.exit(f"결과 파일이 이미 있어요. 지난 평가 결과를 덮어쓰지 않도록 새 이름을 주세요: {out_path}")
 
 KIT_ID = "vitamin_greens"
 KIT = get_kit(KIT_ID)
@@ -58,6 +77,23 @@ else:
     if len(folders) != len(SEQ_DAYS):
         sys.exit(f"시연 장면 폴더가 {len(folders)}개예요. 12개여야 해요: {photo_root}")
     plan = list(zip(folders, SEQ_DAYS, EXPECTED_STEPS))
+
+# 외부 API를 부르기 전에 무엇을 어디로 보내는지 먼저 보여 준다
+photo_count = sum(len(glob.glob(f"{folder}*.png")) for folder, _, _ in plan)
+print(
+    f"사진폴더: {photo_root.resolve()}\n장면 {len(plan)}개 · 사진 {photo_count}장 (비교 사진으로 지난 장면 사진도 다시 보냄)\n"
+    f"전송 대상: Vertex AI Gemini (GCP_PROJECT={os.getenv('GCP_PROJECT') or '(없음)'}, "
+    f"GEMINI_LOCATION={os.getenv('GEMINI_LOCATION') or '(없음)'}, GEMINI_MODEL={os.getenv('GEMINI_MODEL') or '(없음)'})\n"
+    "Cloud Vision SafeSearch 검사는 하지 않아요. 시연용 생성 이미지만 넣어야 해요.",
+    file=sys.stderr,
+)
+if args.dry_run:
+    sys.exit(0)
+if not args.confirm_generated_images:
+    sys.exit("생성 이미지만 들어 있는지 확인한 뒤 --confirm-generated-images 를 붙여 다시 실행하세요. 실제 가족 사진은 넣지 마세요.")
+missing = [name for name in ("GCP_PROJECT", "GEMINI_LOCATION", "GEMINI_MODEL") if not os.getenv(name, "").strip()]
+if missing:
+    sys.exit(f"환경 변수를 직접 지정하세요(기본값 없음): {', '.join(missing)}")
 
 
 def load(path: str) -> bytes:
@@ -124,24 +160,17 @@ for folder, day, expected_step in plan:
     if comparison is None:
         analysis.pop("change", None)
 
-    # graph.stage_gate 와 같은 규칙
-    previous_date = max((r["record_date"] for r in saved), default=None)
+    # graph.stage_gate 와 같은 규칙 (같은 함수 stage_history를 쓴다)
     if day == 0:
         step, trusted, candidate, base = "plant", True, "plant", "plant"
+        previous_date = None
     else:
-        base = max((r["step"] for r in saved), key=lambda s: STEP_RANK[s], default="plant")
-        if base == "plant":
-            base = "wait"
-        # 허용 칸 수는 기준 단계를 정한 마지막 저장 기록일부터 (graph.stage_gate와 같게)
-        last_date = max(
-            (r["record_date"] for r in saved if r["step"] == base or (base == "wait" and r["step"] == "plant")),
-            default=PLANTED.isoformat(),
-        )
+        base, base_date, previous_date = stage_history(saved, record_date, PLANTED.isoformat())
         candidate = STAGE_TO_STEP.get(analysis["growth_stage"], base)
         delta = STEP_RANK[candidate] - STEP_RANK[base]
         trusted = (
             analysis["stage_confidence"] >= float(os.getenv("STAGE_CONF_MIN", "0.7"))
-            and 0 <= delta <= _max_stage_jump(last_date, record_date)
+            and 0 <= delta <= _max_stage_jump(base_date, record_date)
         )
         step = candidate if trusted else base
         if not trusted:

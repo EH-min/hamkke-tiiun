@@ -90,7 +90,7 @@ python eval/run_eval.py --split dev --output eval/results/dev.json
 
 ## 시연 시나리오와 계정 (2026-12-13 확정)
 
-**주인공**: 비타민(LPM12, `leafy`, 성장기간 5주 → `expected_days` 35, 발아율 70%, 솎아주기 있음), 아이 하윤이 6세. 생성 이미지 12장면은 `eval/run_demo_sequence.py`의 연속 이미지를 쓴다(원래 심은 날 2026-11-03 기준으로 만든 것을 9일 뒤로 옮겨 같은 경과일로 쓴다). 생성 이미지임을 발표에서 표시한다.
+**주인공**: 비타민(LPM12, `leafy`, 성장기간 5주 → `expected_days` 35, 발아율 70%, 솎아주기 있음), 아이 하윤이 6세. 생성 이미지 12장면은 `eval/run_demo_sequence.py`의 연속 이미지를 쓴다(원래 심은 날 2026-11-03 기준으로 만든 것을 9일 뒤로 옮겨 같은 경과일로 쓴다). 생성 이미지임을 발표에서 표시한다. 이 스크립트는 Cloud Vision SafeSearch 없이 사진을 Gemini로 보내므로 **생성 이미지 전용**이다. 실제 가족·아이 사진은 넣지 않고, `--dry-run`으로 보낼 폴더·장수·전송 대상을 확인한 뒤 `--confirm-generated-images`를 붙여 실행한다(`GCP_PROJECT`·`GEMINI_LOCATION`·`GEMINI_MODEL` 직접 지정, 기존 결과 파일은 덮어쓰지 않음).
 
 **발표일(12/22) 기준 날짜**: 심은 날 2026-11-12, 예상 수확일 12/17쯤, 장면 12 = 12/22 = 41일째. 장면별 날짜·단계·그날 홈 상황은 `05-agent.md` "시연 시나리오별 기대 결과" 표.
 
