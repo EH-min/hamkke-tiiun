@@ -3,7 +3,7 @@ import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Tex
 import { colors, fonts } from '@/config/theme';
 import type { Progress, RetakeReason } from '@/types/enums';
 import type { Photo } from '@/types/record';
-import { Icon } from './Icon';
+import { Chevron, Icon } from './Icon';
 
 // S7 기록 쓰기 화면의 부품들 (Figma S7). 상태별 화면은 app/record/[id].tsx가 조립한다.
 
@@ -106,9 +106,60 @@ export function ProgressSteps({ progress, free }: { progress: Progress; free: bo
 }
 
 /** 지난번과 비교 카드 (B·C 상태, change가 있을 때만) */
-export function CompareCard({ prevUrl, thisUrl, label, text }: { prevUrl: string; thisUrl?: string; label: string; text: string }) {
+export function CompareCard({
+  prevUrl,
+  thisUrl,
+  label,
+  text,
+  collapsible,
+  prevCaption,
+  thisCaption,
+}: {
+  prevUrl: string;
+  thisUrl?: string;
+  label: string;
+  text: string;
+  /** S7: 접힌 한 줄로 시작하고 누르면 두 사진을 크게 나란히 펼친다 (02-ux.md S7 배치) */
+  collapsible?: boolean;
+  prevCaption?: string;
+  thisCaption?: string;
+}) {
   const [broken, setBroken] = useState(false); // 이전 사진이 지워졌거나 못 불러오면 카드 전체를 숨긴다
+  const [open, setOpen] = useState(false);
   if (broken) return null;
+  if (collapsible) {
+    return (
+      <View style={styles.fold}>
+        <Pressable
+          onPress={() => setOpen((v) => !v)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityLabel={`${label}, ${open ? '접기' : '펼쳐서 사진 나란히 보기'}`}
+          style={styles.foldHead}
+        >
+          <Text style={styles.foldLabel}>{label}</Text>
+          <View style={{ transform: [{ rotate: open ? '-90deg' : '90deg' }] }}>
+            <Chevron size={16} />
+          </View>
+        </Pressable>
+        {open && (
+          <View style={styles.foldBody}>
+            <View style={styles.foldPhotos}>
+              <View style={styles.foldCol}>
+                <Image source={{ uri: prevUrl }} style={styles.foldPhoto} onError={() => setBroken(true)} accessibilityIgnoresInvertColors />
+                {!!prevCaption && <Text style={styles.foldCaption}>{prevCaption}</Text>}
+              </View>
+              <View style={styles.foldCol}>
+                {thisUrl ? <Image source={{ uri: thisUrl }} style={styles.foldPhoto} accessibilityIgnoresInvertColors /> : <View style={styles.foldPhoto} />}
+                {!!thisCaption && <Text style={styles.foldCaption}>{thisCaption}</Text>}
+              </View>
+            </View>
+            <Text style={styles.foldText}>{text}</Text>
+          </View>
+        )}
+      </View>
+    );
+  }
   return (
     <View style={styles.compare}>
       <View style={styles.compareThumbs}>
@@ -205,13 +256,22 @@ const styles = StyleSheet.create({
   stepLabelRun: { fontFamily: fonts.semibold, color: colors.green700 },
   stepState: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, color: colors.textSub },
 
-  compare: { ...row, height: 60, gap: 10, padding: 8, borderRadius: 12, backgroundColor: colors.primarySoft },
+  compare: { ...row, minHeight: 60, gap: 10, padding: 8, borderRadius: 12, backgroundColor: colors.primarySoft },
   compareThumbs: { ...row, gap: 4 },
   thumb: { width: 44, height: 44, borderRadius: 8, backgroundColor: colors.surface },
   arrow: { fontFamily: fonts.regular, fontSize: 12, color: colors.textSub },
   compareTexts: { flex: 1, gap: 2 },
   compareLabel: { fontFamily: fonts.regular, fontSize: 12, color: colors.textSub },
   compareText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text },
+  fold: { borderRadius: 12, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
+  foldHead: { ...row, minHeight: 48, paddingHorizontal: 14, justifyContent: 'space-between' },
+  foldLabel: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.text },
+  foldBody: { paddingHorizontal: 12, paddingBottom: 12, gap: 8 },
+  foldPhotos: { flexDirection: 'row', gap: 8 },
+  foldCol: { flex: 1, gap: 4 },
+  foldPhoto: { width: '100%', aspectRatio: 4 / 3, borderRadius: 8, backgroundColor: colors.surface },
+  foldCaption: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 17, color: colors.textSub, textAlign: 'center' },
+  foldText: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.textSub },
 
   care: { borderRadius: 12, backgroundColor: colors.sunBg, paddingHorizontal: 12, paddingVertical: 8, gap: 2 },
   careLine: { fontFamily: fonts.semibold, fontSize: 13, color: colors.text },

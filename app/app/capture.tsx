@@ -9,11 +9,14 @@ import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
+import { useCultivation } from '@/hooks/useCultivation';
 import { useUser } from '@/hooks/useUser';
+import { displayStep } from '@/services/cultivation';
 import { formatMonthDay, todayKst } from '@/services/kst';
 import { cancelUpload, newRecordId, newUploadControl, postRecord, uploadPhotos, type LocalPhoto, type UploadControl } from '@/services/upload';
 import { ApiError, createRecord, retryRecord } from '@/services/api';
 import type { CreateRecordRequest, UploadedPhoto } from '@/types/api';
+import type { RoadmapStep } from '@/types/enums';
 
 // S6 촬영 (02-ux.md, 06-app.md): 촬영·갤러리로 1~5장 담기 → 담은 사진 확인 → 올리기 → POST /records.
 // TODO(docs): 진행 중인 재배가 없을 때(수확 후 등)의 화면과 업로드 취소 버튼 모양은 시안에 없다. 안내 + [새 재배 시작]으로 두었고, 업로드 중에도 닫기를 눌러 멈출 수 있게 했다.
@@ -58,6 +61,9 @@ export default function CaptureScreen() {
   const [pinned, setPinned] = useState(false);
 
   const hasCultivation = !!profile?.active_cultivation_id;
+  const { cultivation } = useCultivation(user?.uid, profile?.active_cultivation_id ?? undefined);
+  // 첫 사진 안내는 기록 날짜의 단계로 고른다 (02-ux.md S6). 재배를 불러오기 전에는 '그 밖' 문구다.
+  const firstTip = firstPhotoTip(cultivation ? displayStep(cultivation, date) : null);
   const uploading = step === 'upload' && phase === 'uploading';
   // 사진을 올리는 중에 뒤로 가기·닫기를 누르면 전송을 멈추고 확인 화면으로 돌아간다. 등록 요청을 보내는 중에는 결과가 나올 때까지 막고,
   // 이미 등록을 시도한 뒤에는 확인 화면(사진 편집)으로 돌아가지 못하게 화면을 닫는다.
@@ -162,7 +168,7 @@ export default function CaptureScreen() {
   }
 
   if (step === 'camera') {
-    return <CameraStep photos={photos} dateLabel={dateLabel} onAdd={add} onClose={() => router.back()} onNext={() => setStep('confirm')} />;
+    return <CameraStep photos={photos} dateLabel={dateLabel} firstTip={firstTip} onAdd={add} onClose={() => router.back()} onNext={() => setStep('confirm')} />;
   }
 
   if (step === 'confirm') {
@@ -252,7 +258,14 @@ function Header({ title, left, onLeft }: { title: string; left: 'back' | 'close'
   );
 }
 
-function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: LocalPhoto[]; dateLabel: string; onAdd: (p: Omit<LocalPhoto, 'id'>[]) => void; onClose: () => void; onNext: () => void }) {
+// S6 촬영 팁 (02-ux.md): 첫 사진은 식물이 잘 보이게(단계 판단·지난 사진 비교에 쓴다), 두 번째부터 아이와 함께
+function firstPhotoTip(step: RoadmapStep | null): string {
+  if (step === 'sprout') return '새싹과 키트 구멍이 잘 보이도록 찍어 주세요.';
+  if (step === 'leaf' || step === 'harvest') return '잎의 모양과 크기가 잘 보이도록 찍어 주세요.';
+  return '식물 전체가 선명하게 보이도록 찍어 주세요.';
+}
+
+function CameraStep({ photos, dateLabel, firstTip, onAdd, onClose, onNext }: { photos: LocalPhoto[]; dateLabel: string; firstTip: string; onAdd: (p: Omit<LocalPhoto, 'id'>[]) => void; onClose: () => void; onNext: () => void }) {
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const [busy, setBusy] = useState(false);
@@ -337,7 +350,7 @@ function CameraStep({ photos, dateLabel, onAdd, onClose, onNext }: { photos: Loc
     watchReady(CAMERA_READY_TIMEOUT_MS);
   }
   const full = photos.length >= MAX;
-  const tip = full ? `사진 ${MAX}장을 담았어요.` : photos.length === 0 ? '아이가 틔운을 보는 모습을 담아 보세요.' : '성장 비교용으로 식물만 한 장 더 찍어도 좋아요.';
+  const tip = full ? `사진 ${MAX}장을 담았어요.` : photos.length === 0 ? firstTip : '아이와 함께 관찰하는 모습도 남겨 보세요.';
 
   async function shoot() {
     if (busy || full || !ready) return;

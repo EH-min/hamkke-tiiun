@@ -1,14 +1,14 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActivityCard } from '@/components/ActivityCard';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
-import { CultivationCard } from '@/components/CultivationCard';
 import { EndCultivationSheet } from '@/components/EndCultivationSheet';
 import { EndedCultivationCard } from '@/components/EndedCultivationCard';
-import { GuideCard } from '@/components/GuideCard';
+import { MethodSheet } from '@/components/MethodSheet';
+import { TodayCard } from '@/components/TodayCard';
 import { Chevron } from '@/components/Icon';
 import { ListRow } from '@/components/ListRow';
 import { NextKitLink } from '@/components/NextKitLink';
@@ -22,17 +22,19 @@ import { useRecentRecords } from '@/hooks/useRecentRecords';
 import { useSavedRecordsState } from '@/hooks/useSavedRecords';
 import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
-import { displayStep, finishedAt, plantedDay, stepGuide, stepHeadline, stepNumber, stepTitle } from '@/services/cultivation';
+import { displayStep, finishedAt, nextScheduleTitle, plantedDay, stepGuide, stepHeadline, stepNumber, stepTitle } from '@/services/cultivation';
 import { kitImage } from '@/services/kits';
 import { stepImage } from '@/services/stepImages';
 import { formatMonthDay } from '@/services/kst';
 import { coverPath } from '@/services/records';
+import { rememberActivityQuestion } from '@/services/recordQuestion';
+import { growthSituation, situationCopy } from '@/services/situation';
 import type { CultivationDoc } from '@/types/cultivation';
 
 // S4 홈 (02-ux.md). 재배 카드와 오늘의 가이드는 재배 문서에서 만든다.
 // TODO(docs): 가이드가 "조금 더 기다려 봐요"로 바뀌는 기준(예상 시기)은 템플릿에 날짜가 없어 아직 적용하지 않는다.
 // 가족 활동 추천(PR #5)은 재배 가이드와 문구·데이터를 따로 쓴다. 가이드는 템플릿 schedule의 guides/questions, 활동 카드는 서버가 만든 추천이다.
-// TODO(docs): 활동 카드가 보이는 날에는 홈에서 아이에게 던질 질문을 활동 카드에만 보여 준다(S4 시안). 가이드 질문은 로드맵에서 보고, 활동 카드가 없는 날에는 홈 가이드에도 보인다. 02-ux.md S4에 반영해야 한다.
+// 2026-12-13 개편(02-ux.md S4): ① 재배 정보 + 오늘의 재배 가이드(한 카드) → ② 오늘 아이와 함께 → ③ 최근 기록.
 // TODO(docs): 초안 외 상태(분석 중·다시 찍기·실패)의 홈 줄 문구는 시안에 없어 "작성 중인 기록"으로 임시로 둔다.
 // TODO(docs): 새 시안의 "첫 일기를 남겼어요"(씨앗 심은 날 첫 기록 뒤)와 "새 재배" 홈 상태는 기록 API·문서가 정해지면 만든다.
 export default function HomeScreen() {
@@ -71,7 +73,22 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
   const urls = usePhotoUrls(photos.filter((p): p is string => !!p));
   const title = stepTitle(cultivation, step) ?? '';
   const [menu, setMenu] = useState(false);
-  const activity = useActivityRecommendation(uid, cid, today); // null이면 카드를 숨긴다(심은 날 전·종료·실패)
+  const [methodOpen, setMethodOpen] = useState(false);
+  // 지금 상태(05-agent.md): 최근 기록을 불러온 뒤에만 계산한다.
+  const situation = records ? growthSituation(cultivation, today, records[0]?.data.record_date) : null;
+  const copy = situation ? situationCopy(situation, cultivation) : null;
+  // 상태가 바뀌면(단계·상황·마지막 기록일) 같은 날이라도 가족 활동을 다시 묻는다
+  const stateKey = situation ? `${situation.step}.${situation.code ?? 'none'}.${records?.[0]?.data.record_date ?? '-'}` : result === 'failed' ? `${step}.unknown` : '';
+  const activity = useActivityRecommendation(uid, cid, today, stateKey); // null이면 질문만 보여 준다(심은 날 전·종료·실패)
+  const method = copy?.method;
+  const methodTitle = copy?.methodTitle;
+  const question = activity?.childQuestion || copy?.question || guide?.question || '';
+  // S7 "오늘 아이와 나눈 질문"이 같은 재배·날짜·단계일 때만 다시 보여 줄 수 있게 이 기기에 기억해 둔다 (services/recordQuestion.ts)
+  const childQuestion = activity?.childQuestion;
+  const memoStep = situation?.step;
+  useEffect(() => {
+    if (uid && cid && memoStep && childQuestion) rememberActivityQuestion(uid, { cid, date: today, step: memoStep, question: childQuestion });
+  }, [uid, cid, today, memoStep, childQuestion]);
 
   return (
     <>
@@ -92,37 +109,38 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
         </Pressable>
       ))}
 
-      {guide && (
-        <GuideCard
-          headline={stepHeadline(step, title)}
-          guide={guide.guide}
-          question={activity ? '' : guide.question}
-          // 저장한 기록도, 이어 쓸 기록도 없다는 것을 두 조회가 모두 성공해서 알았을 때만 "첫 사진 찍기". 불러오는 중이거나 실패했으면 "지금 찍기"로 둔다.
-          buttonLabel={records?.length === 0 && open?.length === 0 ? '첫 사진 찍기' : '지금 찍기'}
-          onCapture={() => router.push('/capture')}
-        />
-      )}
-
-      <CultivationCard
+      <TodayCard
         image={stepImage(step, cultivation.plant_type)}
         plantName={cultivation.plant_name}
-        subtitle={`${formatMonthDay(cultivation.planted_at)}에 심음 · ${plantedDay(cultivation, today)}일째`}
+        day={plantedDay(cultivation, today)}
         progress={stepNumber(step)}
         stepName={title}
+        headline={copy?.headline ?? stepHeadline(step, title)}
+        guide={copy?.guide ?? guide?.guide ?? ''}
+        // 강조 버튼은 하나만: 방법이 있으면 [방법 보기], 없으면 [오늘의 모습 기록하기](촬영 버튼과 같음)
+        buttonLabel={method && methodTitle ? `${methodTitle} 보기` : '오늘의 모습 기록하기'}
+        onButton={method && methodTitle ? () => setMethodOpen(true) : () => router.push('/capture')}
+        next={copy ? copy.next : nextScheduleTitle(cultivation, step)}
         onRoadmap={() => router.push('/roadmap')}
-        onCompare={() => router.push({ pathname: '/then-now', params: { cid } })}
         onMenu={cid ? () => setMenu(true) : undefined}
       />
       {cid && <EndCultivationSheet visible={menu} cid={cid} onClose={() => setMenu(false)} />}
+      {method && methodTitle && <MethodSheet visible={methodOpen} title={methodTitle} method={method} onClose={() => setMethodOpen(false)} />}
+
+      {/* ② 오늘 아이와 함께: 추천이 있으면 활동, 없으면 지금 상태·단계의 질문만 */}
+      {!!question && <ActivityCard title={activity?.title} description={activity?.description} question={question} />}
 
       {/* ④ 단계 이후 노출 (02-ux.md) */}
       {stepNumber(step) >= 4 && <Button label="수확했어요" variant="secondary" onPress={() => router.push({ pathname: '/harvest', params: { cid } })} />}
 
-      {/* 가족 활동 추천 카드(Figma S4 · PR #5): 재배 카드 아래. 추천이 없으면 아무것도 그리지 않는다 */}
-      {activity && <ActivityCard activity={activity} />}
-
       <View style={styles.recent}>
-        <Text style={styles.sectionTitle}>최근 기록</Text>
+        <View style={styles.recentHead}>
+          <Text style={styles.sectionTitle}>최근 기록</Text>
+          <Pressable onPress={() => router.push({ pathname: '/then-now', params: { cid } })} accessibilityRole="link" accessibilityLabel="그때와 지금" style={styles.recentLink}>
+            <Text style={styles.recentLinkText}>그때와 지금</Text>
+            <Chevron />
+          </Pressable>
+        </View>
         {result === 'failed' ? (
           <Text style={styles.empty}>최근 기록을 불러오지 못했어요.</Text>
         ) : records && records.length === 0 ? (
@@ -233,6 +251,9 @@ const styles = StyleSheet.create({
   draftSub: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 17, color: colors.textSub },
 
   recent: { gap: 8 },
+  recentHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  recentLink: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 2 },
+  recentLinkText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.green800 },
   sectionTitle: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 24, color: colors.text },
   rows: { gap: 5 },
 

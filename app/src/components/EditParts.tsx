@@ -9,13 +9,31 @@ import { BottomSheet, SheetTitle } from './RecordParts';
 // 일기를 쓰는 화면(S7 일기 쓰기)과 고치는 화면(S9 기록 수정)이 같은 틀을 쓰도록 공통으로 둔 부품이다 (Figma S7·S9 수정).
 // 날짜 제목 → 사진(눌러서 대표 변경) → 성장 단계 카드 → 일기 본문 → [저장] 순서와 모양을 한 곳에서 정한다.
 
-/** 큰 날짜 제목과 "사진 N장" */
-export function EditDateHeader({ date, count }: { date: string; count: number }) {
+/** 큰 날짜 제목과 "사진 N장". right를 주면 "사진 N장" 자리에 그것을 둔다(S7의 단계 칩). */
+export function EditDateHeader({ date, count, right }: { date: string; count: number; right?: React.ReactNode }) {
   return (
     <View style={styles.dateRow}>
       <Text style={styles.dateTitle}>{formatDateDay(date)}</Text>
-      <Text style={styles.count}>사진 {count}장</Text>
+      {right ?? <Text style={styles.count}>사진 {count}장</Text>}
     </View>
+  );
+}
+
+/** S7 날짜 줄 오른쪽의 작은 단계 칩. 누르면 단계 시트가 열린다. free면 누를 수 없는 "✿ 자유 기록" (02-ux.md S7 배치) */
+export function StepChip({ value, free, onPress, disabled }: { value?: string; free?: boolean; onPress: () => void; disabled?: boolean }) {
+  if (free) return <Text style={styles.chipFree}>✿ 자유 기록</Text>;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={`성장 단계 고르기, 지금은 ${value ?? '고르지 않음'}`}
+      style={styles.chip}
+    >
+      <Text style={styles.chipText}>{value ?? '단계 고르기'}</Text>
+      <Chevron size={16} />
+    </Pressable>
   );
 }
 
@@ -62,6 +80,7 @@ export function DiaryField({
   onChangeText,
   editable = true,
   helper,
+  top,
 }: {
   label: string;
   right?: React.ReactNode;
@@ -69,6 +88,8 @@ export function DiaryField({
   onChangeText: (text: string) => void;
   editable?: boolean;
   helper?: string;
+  /** 제목 줄과 입력칸 사이에 둘 것(S7의 질문 상자). 주면 helper는 그 안에서 쓰고 입력칸 아래엔 두지 않는다. */
+  top?: React.ReactNode;
 }) {
   const [focused, setFocused] = useState(false);
   return (
@@ -77,6 +98,7 @@ export function DiaryField({
         <Text style={styles.label}>{label}</Text>
         {right}
       </View>
+      {top}
       <TextInput
         value={value}
         onChangeText={onChangeText}
@@ -90,7 +112,7 @@ export function DiaryField({
         accessibilityLabel="일기 본문"
         style={[styles.input, focused && styles.inputFocused]}
       />
-      {!!helper && <Text style={styles.helper}>{helper}</Text>}
+      {!!helper && !top && <Text style={styles.helper}>{helper}</Text>}
     </View>
   );
 }
@@ -130,6 +152,9 @@ const styles = StyleSheet.create({
   dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   dateTitle: { fontFamily: fonts.bold, fontSize: 24, lineHeight: 32, color: colors.text },
   count: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 12, paddingRight: 8, height: 32, borderRadius: 16, borderWidth: 1, borderColor: colors.line },
+  chipText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.text },
+  chipFree: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.textSub },
   helper: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.textSub },
 
   card: { gap: 6, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.line },

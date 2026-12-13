@@ -1,61 +1,49 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SvgXml } from 'react-native-svg';
 import { colors, fonts } from '@/config/theme';
-import type { FamilyActivity } from '@/types/api';
+import { iconXml } from './iconXml';
 
-// Figma S4 홈 · PR #5 "가족 활동 추천 카드": 아이와 해볼 활동(머리글) + 활동 이름 + 활동 방법 + 아이에게 해볼 질문(왼쪽 막대).
-// 선택형 활동이다. 활동 카드가 보이는 날에는 홈에서 아이에게 던질 질문을 이 카드에만 보여 준다(재배 가이드의 질문은 로드맵에서 본다).
-// AI가 쓴 활동 방법이 시안(한 줄)보다 길 수 있어서, 방법은 2줄까지만 보이고 넘치면 머리글 오른쪽의 [더 보기]로 같은 카드 안에서 펼친다.
-const COLLAPSED_LINES = 2;
+// S4 홈 ② 오늘 아이와 함께 (02-ux.md S4, 피그마 11-01 최종 개선안).
+// 활동 제목과 아이에게 물어볼 질문은 접지 않고 보여 주고, 활동 방법만 펼친다.
+// 추천이 없으면(활동 API 실패 등) 지금 상태나 단계의 질문만 보여 준다(title·description 없이).
+type Props = { title?: string; description?: string; question: string };
 
-export function ActivityCard({ activity }: { activity: FamilyActivity }) {
+export function ActivityCard({ title, description, question }: Props) {
   const [open, setOpen] = useState(false);
-  const [lines, setLines] = useState(0); // 접지 않았을 때의 줄 수. 숨은 복사본으로 잰다
-  const long = lines > COLLAPSED_LINES;
+  const canOpen = !!description;
 
-  const top = (
+  const head = (
     <>
       <View style={styles.headerRow}>
-        <Text style={styles.header}>아이와 해볼 활동</Text>
-        {long ? <Text style={styles.more}>{open ? '접기' : '더 보기'}</Text> : null}
+        <Text style={styles.header}>오늘 아이와 함께</Text>
+        {canOpen && <SvgXml xml={iconXml[open ? 'fold' : 'unfold']} width={13.65} height={7.65} />}
       </View>
-      <Text style={styles.title}>{activity.title}</Text>
-      <Text numberOfLines={open ? undefined : COLLAPSED_LINES} style={styles.description}>
-        {activity.description}
-      </Text>
+      {!!title && <Text style={styles.title}>{title}</Text>}
     </>
   );
 
   return (
     <View style={styles.card}>
-      {long ? (
-        <Pressable onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`아이와 해볼 활동, ${activity.title}. ${activity.description}`} accessibilityHint={open ? '접기' : '전체 보기'}>
-          {top}
+      {canOpen ? (
+        <Pressable onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`오늘 아이와 함께, ${title ?? ''}`} accessibilityHint={open ? '방법 접기' : '방법 보기'}>
+          {head}
         </Pressable>
       ) : (
-        <View accessible accessibilityLabel={`아이와 해볼 활동, ${activity.title}. ${activity.description}`}>{top}</View>
+        <View accessible accessibilityLabel={`오늘 아이와 함께${title ? `, ${title}` : ''}`}>{head}</View>
       )}
-      <Text accessibilityLabel={`아이에게 이렇게 물어보세요. ${activity.childQuestion}`} style={styles.question}>{`“${activity.childQuestion}”`}</Text>
-      {/* 줄 수를 재기 위한 보이지 않는 복사본(같은 폭, 접지 않음) */}
-      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.measure}>
-        <Text onTextLayout={(e) => setLines(e.nativeEvent.lines.length)} style={styles.description}>
-          {activity.description}
-        </Text>
-      </View>
+      <Text accessibilityLabel={`아이에게 이렇게 물어보세요. ${question}`} style={styles.question}>{`“${question}”`}</Text>
+      {open && !!description && <Text style={styles.description}>{description}</Text>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  // 시안 카드는 테두리 1이 포함된 크기라 안쪽 여백은 시안 값에서 1씩 뺀다.
-  card: { borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised, paddingTop: 11, paddingHorizontal: 14, paddingBottom: 21 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  header: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.green800 },
-  more: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.green800 },
-  title: { marginTop: 3, fontFamily: fonts.bold, fontSize: 19, lineHeight: 26, color: colors.text },
-  description: { marginTop: 7, fontFamily: fonts.regular, fontSize: 14, lineHeight: 22, color: colors.textSub },
-  // 왼쪽 막대(시안 2×20)는 질문이 여러 줄이어도 글 전체 높이를 따르도록 왼쪽 테두리로 그린다.
-  question: { marginTop: 11, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: colors.green800, fontFamily: fonts.medium, fontSize: 14, lineHeight: 21, color: colors.text },
-  // 터치를 가로채지 않도록 View로 감싸고 pointerEvents none을 준다
-  measure: { position: 'absolute', left: 14, right: 14, top: 0, opacity: 0 },
+  card: { borderRadius: 12, backgroundColor: colors.surface, paddingTop: 12, paddingHorizontal: 14, paddingBottom: 14 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 20 },
+  header: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 18, color: colors.textSub },
+  title: { marginTop: 4, fontFamily: fonts.semibold, fontSize: 16, lineHeight: 23, color: colors.text },
+  // 왼쪽 막대는 질문이 여러 줄이어도 글 전체 높이를 따르도록 왼쪽 테두리로 그린다.
+  question: { marginTop: 6, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: colors.gray300, fontFamily: fonts.medium, fontSize: 14, lineHeight: 21, color: colors.text },
+  description: { marginTop: 10, fontFamily: fonts.regular, fontSize: 14, lineHeight: 22, color: colors.textSub },
 });
