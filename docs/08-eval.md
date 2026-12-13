@@ -105,7 +105,7 @@ python eval/run_eval.py --split dev --output eval/results/dev.json
 
 - 발표일이 12/22이면 A 11/12, B 12/05, C 12/08, D 12/18이다.
 - 계정 A의 홈은 장면 09(30일째)부터 `harvest_check`로 바뀐다.
-- 만드는 스크립트(TODO: `eval/seed_demo_accounts.py`, 개발 예정)는 Firestore·Storage에 쓰므로 **실행 전에 팀에 묻는다**. 같은 데이터로 예비 계정을 하나 더 만든다.
+- 만드는 스크립트(TODO: `eval/seed_demo_accounts.py`, 12/13 기능 동결로 제출 뒤 판단)는 Firestore·Storage에 쓰므로 **실행 전에 팀에 묻는다**. 같은 데이터로 예비 계정을 하나 더 만든다.
 - 개편 전 시연 계정(청치마상추, 기록 10~12개)은 쓰지 않는다.
 
 ## (개편 전) 시연 계정 ("재배 완료 직전")
