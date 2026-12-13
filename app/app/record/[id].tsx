@@ -284,6 +284,8 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
   const edited = !manual && text !== (record.final_text ?? record.draft_text);
   const canSave = text.trim().length > 0;
   const redraftable = !manual && record.status === 'draft';
+  // 다시 쓰기가 실패하면 서버가 이전 초안을 그대로 두고 draft로 돌린다 (03-data-model.md 상태 전이)
+  const redraftFailed = redraftable && !!record.error;
 
   const save = () => {
     onSave();
@@ -365,6 +367,9 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
           ) : undefined
         }
       />
+      {redraftFailed && (
+        <Text style={styles.redraftFailed} accessibilityLiveRegion="polite">다시 쓰기에 실패해서 이전 초안을 그대로 두었어요.</Text>
+      )}
 
       {change && urls[change.prev_photo_path] && (
         <CompareCard
@@ -424,5 +429,6 @@ const styles = StyleSheet.create({
   deleteLinkText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.tomatoText },
 
   redraft: { height: 44, justifyContent: 'center' },
+  redraftFailed: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.textSub, marginTop: -8 },
   redraftText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.green800 },
 });

@@ -77,6 +77,22 @@ class ComparisonPhotoTests(unittest.TestCase):
         self.assertIsNone(graph._comparison_candidate([{**both, "subject": "child"}]))
         self.assertIsNone(graph._comparison_candidate([{**both, "usable": False}]))
 
+    def test_child_only_photo_is_never_compared_even_if_marked_closeup(self):
+        # 분류가 모순된 경우(아이만 나왔는데 plant_closeup=true)에도 비교에 쓰지 않는다.
+        child_closeup = {
+            "path": "child", "usable": True, "relevant": True,
+            "subject": "child", "plant_closeup": True,
+        }
+        self.assertIsNone(graph._comparison_candidate([child_closeup]))
+        unknown_closeup = {**child_closeup, "path": "unknown", "subject": None}
+        self.assertIsNone(graph._comparison_candidate([unknown_closeup]))
+        both = {**child_closeup, "path": "both", "subject": "both", "plant_closeup": False}
+        self.assertEqual(graph._comparison_candidate([child_closeup, both])["path"], "both")
+        both_closeup = {**both, "path": "both_closeup", "plant_closeup": True}
+        self.assertEqual(
+            graph._comparison_candidate([child_closeup, both, both_closeup])["path"], "both_closeup"
+        )
+
     def test_searches_back_past_records_without_plant_photos(self):
         records = [
             snapshot({"record_date": "2026-12-01", "photos": [
@@ -281,6 +297,55 @@ class DraftFactsTests(unittest.TestCase):
         self.assertEqual(len(last["draft_text"].split("\n")), 2)
 
 
+class RedraftFailureTests(unittest.TestCase):
+    """다시 쓰기가 실패해도 이전 초안을 계속 편집·저장할 수 있다 (03-data-model.md 상태 전이)."""
+
+    def test_redraft_failure_returns_to_draft_and_counts_attempt(self):
+        from google.cloud import firestore as gfs
+        from app.services.firestore import failure_updates
+
+        updates = failure_updates("redraft", "AI_ERROR")
+        self.assertEqual(updates["status"], "draft")
+        self.assertEqual(updates["error"], "AI_ERROR")
+        self.assertIsInstance(updates["redraft_count"], gfs.Increment)
+        self.assertNotIn("draft_text", updates)  # 이전 초안을 지우지 않는다
+
+    def test_first_analysis_failure_stays_failed(self):
+        from app.services.firestore import failure_updates
+
+        for mode in ("full", "free"):
+            updates = failure_updates(mode, "AI_ERROR")
+            self.assertEqual(updates["status"], "failed")
+            self.assertNotIn("redraft_count", updates)
+
+    def test_save_failed_after_banned_phrase_redraft_keeps_draft(self):
+        state = {
+            "uid": "u", "record_id": "r", "run": 2, "record_instance_id": "i",
+            "mode": "redraft", "error_code": "AI_ERROR",
+            "photos": [{"path": "p", "usable": True}],
+        }
+        with patch.object(graph, "write_if_current", return_value=True) as write:
+            graph.save_failed(state)
+        updates = write.call_args.args[5]
+        self.assertEqual(updates["status"], "draft")
+        self.assertNotIn("photos", updates)
+        self.assertNotIn("draft_text", updates)
+
+    def test_gemini_exception_during_redraft_keeps_draft(self):
+        from app.services import analysis
+
+        payload = {"uid": "u", "record_id": "r", "record_instance_id": "i", "mode": "redraft", "run": 2}
+        with patch.object(analysis.diary_graph, "invoke", side_effect=RuntimeError("boom")), \
+                patch.object(analysis, "write_if_current", return_value=True) as write:
+            analysis.process_analysis_job(payload, task_retry_count=2)
+        self.assertEqual(write.call_args.args[5]["status"], "draft")
+        payload["mode"] = "full"
+        with patch.object(analysis.diary_graph, "invoke", side_effect=RuntimeError("boom")), \
+                patch.object(analysis, "write_if_current", return_value=True) as write:
+            analysis.process_analysis_job(payload, task_retry_count=2)
+        self.assertEqual(write.call_args.args[5]["status"], "failed")
+
+
 class DraftRequestTests(unittest.TestCase):
     """graph.draft_request: 단계와 충돌하는 수확 활동은 일기에 넘기지 않는다."""
 
@@ -301,3 +366,4 @@ class DraftRequestTests(unittest.TestCase):
     def test_harvest_activity_kept_on_harvest_step_and_free_record(self):
         self.assertIn("harvest_taste", self.request("harvest", ["harvest_taste"])["analysis"]["activities"])
         self.assertIn("harvest_taste", self.request("leaf", ["harvest_taste"], kind="free")["analysis"]["activities"])
+

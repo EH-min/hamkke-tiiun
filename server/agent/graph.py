@@ -13,7 +13,7 @@ from langgraph.graph import END, StateGraph
 
 from app.firestore import get_firestore_client
 from app.services.account_deletion import account_deletion_pending
-from app.services.firestore import write_if_current
+from app.services.firestore import failure_updates, write_if_current
 from app.services.growth_situation import growth_situation, situation_copy
 from app.services.storage import get_storage_bucket, object_generation
 from agent.privacy import mask_child_name, restore_child_name
@@ -127,10 +127,17 @@ def _template_for(kit_id: str) -> dict[str, Any]:
 
 
 def _comparison_candidate(photos: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """비교에 쓸 사진: 식물 클로즈업 → 식물만 찍은 사진 → 식물과 아이가 함께 나온 사진 순서."""
+    """비교에 쓸 사진: 식물 클로즈업 → 식물만 찍은 사진 → 식물과 아이가 함께 나온 사진 순서.
+
+    subject가 plant 또는 both인 사진만 고른다. 분류가 모순돼도(예: subject=child,
+    plant_closeup=true) 아이만 나온 사진은 이전 기록 비교로 외부 분석에 보내지 않는다.
+    """
     usable = [
         photo for photo in photos
-        if photo.get("usable") is True and photo.get("relevant") is not False and photo.get("path")
+        if photo.get("usable") is True
+        and photo.get("relevant") is not False
+        and photo.get("path")
+        and photo.get("subject") in ("plant", "both")
     ]
     for matches in (
         lambda photo: photo.get("plant_closeup") is True and photo.get("subject") == "plant",
@@ -204,7 +211,7 @@ def load_context(state: AgentState) -> dict:
         write_if_current(
             state["uid"], state["record_id"], state["run"],
             state["record_instance_id"], state["mode"],
-            {"status": "failed", "error": "CONSENT_REQUIRED"},
+            failure_updates(state["mode"], "CONSENT_REQUIRED"),
         )
         return {"active": False}
     cultivation_id = record.get("cultivation_id")
@@ -213,7 +220,7 @@ def load_context(state: AgentState) -> dict:
         write_if_current(
             state["uid"], state["record_id"], state["run"],
             state["record_instance_id"], state["mode"],
-            {"status": "failed", "error": "INTERNAL"},
+            failure_updates(state["mode"], "INTERNAL"),
         )
         return {"active": False}
     cultivation = cultivation_snapshot.to_dict() or {}
@@ -224,7 +231,7 @@ def load_context(state: AgentState) -> dict:
         write_if_current(
             state["uid"], state["record_id"], state["run"],
             state["record_instance_id"], state["mode"],
-            {"status": "failed", "error": "INTERNAL"},
+            failure_updates(state["mode"], "INTERNAL"),
         )
         return {"active": False}
 
@@ -788,12 +795,8 @@ def save_failed(state: AgentState) -> dict:
         {key: value for key, value in photo.items() if key != "image_bytes"}
         for photo in state.get("photos", [])
     ]
-    updates: dict[str, Any] = {
-        "status": "failed",
-        "progress": firestore.DELETE_FIELD,
-        "error": state.get("error_code", "AI_ERROR"),
-    }
-    if photos:
+    updates: dict[str, Any] = failure_updates(state["mode"], state.get("error_code", "AI_ERROR"))
+    if photos and state["mode"] != "redraft":
         updates["photos"] = photos
     saved = write_if_current(
         state["uid"], state["record_id"], state["run"],

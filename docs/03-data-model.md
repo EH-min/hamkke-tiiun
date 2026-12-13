@@ -416,10 +416,13 @@ POST /records ─▶ analyzing ─┬▶ draft ──(PATCH 저장)──▶ sav
                             │                └─ [자유 기록으로 저장] (IRRELEVANT만): POST /records/{id}/free ─▶ analyzing (kind=free)
                             └▶ failed ─┬─ 다시 시도: POST /records/{id}/retry ─▶ analyzing
                                        └─ 직접 쓰기: PATCH 저장 (AI 없이) ─▶ saved
-draft ─(다시 쓰기, 최대 3번)─▶ analyzing(progress=writing) ─▶ draft
+draft ─(다시 쓰기, 최대 3번)─▶ analyzing(progress=writing) ─┬▶ draft (새 초안)
+                                                         └▶ draft (실패: 이전 draft_text 그대로, error 기록, redraft_count +1)
 saved ─(S9 수정: PATCH)─▶ saved                (글·대표 사진·단계만, 단계 재계산)
 analyzing ─(updated_at 5분 넘게 그대로 → 다시 시도: POST /records/{id}/retry)─▶ analyzing
 ```
+
+다시 쓰기(`analysis_mode=redraft`)가 실패하면(금지 표현 최종 실패, Gemini 호출 실패·시간 초과, 안전 차단) `failed`로 보내지 않고 `draft`로 되돌린다. 다시 쓰기는 진행 중에도 `draft_text`를 지우지 않으므로 이전 초안을 그대로 편집·저장할 수 있다. `error`에 실패 코드를 남기고(앱은 "다시 쓰기에 실패해서 이전 초안을 그대로 두었어요" 한 줄을 보여 준다), 시도한 횟수는 `redraft_count`에 센다. 저장(PATCH)이나 다음 다시 쓰기 요청이 `error`를 지운다. 처음 분석(`full`·`free`)의 실패는 그대로 `failed`다.
 
 `▶ analyzing`으로 들어가는 모든 전이(처음 생성 제외)는 `analysis_run += 1`을 같은 쓰기에서 한다. 처음 생성은 `analysis_run = 1`.
 
