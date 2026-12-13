@@ -1,6 +1,7 @@
+import hashlib
 import json
 import logging
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, TypedDict, get_args
 from zoneinfo import ZoneInfo
@@ -13,12 +14,23 @@ from pydantic import BaseModel, Field
 from app.firestore import get_firestore_client
 from app.models import ActivityRecommendationType
 from app.services.gemini import get_gemini_client, get_gemini_model
+from app.services.growth_situation import growth_situation, situation_copy
 
 
 logger = logging.getLogger(__name__)
 SEOUL = ZoneInfo("Asia/Seoul")
 DEFAULT_ACTIVITY_CADENCE_DAYS = 5
-RECENT_RECOMMENDATION_LIMIT = 4
+# 최근 추천 3개의 유형·제목을 프롬프트에 넘긴다. 다시 만들기는 바로 앞 추천과 유형·상황이 모두 같을 때 한 번만 (05-agent.md "반복 막기")
+RECENT_RECOMMENDATION_LIMIT = 3
+STEP_TITLES = {"plant": "씨앗 심기", "wait": "싹 기다리기", "sprout": "새싹 만나기", "leaf": "잎이 자라요", "harvest": "수확"}
+# 단계마다 아직 일어나지 않은 일을 활동에 넣지 않게 하는 사실 한 줄 (프롬프트용)
+STEP_FACTS = {
+    "plant": "Seeds were just planted today. Nothing has sprouted.",
+    "wait": "No sprout is visible yet. There are no leaves to look at.",
+    "sprout": "Small first sprouts have appeared. True leaves are only beginning.",
+    "leaf": "Leaves are growing and getting bigger.",
+    "harvest": "The plant has grown enough to harvest.",
+}
 
 
 class ActivityIdea(BaseModel):
@@ -36,9 +48,14 @@ class ActivityState(TypedDict, total=False):
     cultivation: dict[str, Any]
     plant_name: str
     stage: str
+    situation: str
+    situation_note: str
+    latest_change: str
+    days_since_record: int
+    state_key: str
     child_age: str
     record_activities: list[str]
-    previous_recommendation_types: list[str]
+    recent_recommendations: list[dict[str, str]]
     cadence_slot: int
     scheduled_date: str
     activity_ref: Any
@@ -74,48 +91,74 @@ def load_context(state: ActivityState) -> dict:
     cadence_days = DEFAULT_ACTIVITY_CADENCE_DAYS
     cadence_slot = days_grown // cadence_days
 
-    activity_id = f"slot-{cadence_slot}"
-    activity_ref = cultivation_ref.collection("activity_recommendations").document(activity_id)
-    existing = activity_ref.get()
-    if existing.exists:
-        return {"status": "suggested", "recommendation": existing.to_dict() or {}}
-
     saved_records = list(
         user_ref.collection("records")
         .where("cultivation_id", "==", state["cultivation_id"])
         .where("status", "==", "saved")
         .stream()
     )
-    saved_records.sort(key=lambda item: str((item.to_dict() or {}).get("record_date", "")), reverse=True)
+    record_values = [snapshot.to_dict() or {} for snapshot in saved_records]
+    # 삭제 중인(delete_pending) 기록은 상태와 Gemini 요청에 넣지 않는다
+    record_values = [values for values in record_values if not values.get("delete_pending")]
+    record_values.sort(key=lambda values: str(values.get("record_date", "")), reverse=True)
+    last_record_date = str(record_values[0].get("record_date", ""))[:10] if record_values else None
+    situation = growth_situation(cultivation, today, last_record_date)
+    # 같은 회차라도 지금 상태(단계·상황·마지막 기록일)가 바뀌면 새 추천을 만든다 (05-agent.md)
+    state_key = f"{situation['step']}.{situation['code'] or 'none'}.{last_record_date or '-'}"
+    activity_id = f"slot-{cadence_slot}-{hashlib.sha1(state_key.encode()).hexdigest()[:8]}"
+    activity_ref = cultivation_ref.collection("activity_recommendations").document(activity_id)
+    existing = activity_ref.get()
+    if existing.exists:
+        return {"status": "suggested", "recommendation": {**(existing.to_dict() or {}), "activity_id": activity_id}}
+
     record_activities = []
-    for snapshot in saved_records:
-        values = snapshot.to_dict() or {}
-        if values.get("delete_pending"):
-            continue  # 삭제 중인 일기의 활동은 Gemini 요청에 넣지 않는다
+    for values in record_values:
         record_activities.extend(str(item) for item in values.get("activities", []))
     record_activities = list(dict.fromkeys(record_activities))[:12]
+    latest_change = next((
+        str(values["change"]["text"])
+        for values in record_values
+        if values.get("kind", "roadmap") == "roadmap"
+        and isinstance(values.get("change"), dict)
+        and values["change"].get("text")
+    ), "")
+    copy = situation_copy(situation)
     previous_suggestions = [
         item.to_dict() or {}
         for item in cultivation_ref.collection("activity_recommendations").stream()
     ]
-    previous_suggestions.sort(key=lambda item: int(item.get("cadence_slot", 0)), reverse=True)
-    previous_recommendation_types = list(dict.fromkeys(
-        item["activity_type"]
-        for item in previous_suggestions[:RECENT_RECOMMENDATION_LIMIT]
+    previous_suggestions.sort(
+        key=lambda item: (int(item.get("cadence_slot", 0)), str(item.get("created_at", ""))), reverse=True
+    )
+    recent_recommendations = [
+        {
+            "activity_type": str(item["activity_type"]),
+            "title": str(item.get("title", "")),
+            "situation": str(item.get("situation") or "none"),
+        }
+        for item in previous_suggestions
         if "activity_type" in item
-    ))
+    ][:RECENT_RECOMMENDATION_LIMIT]
 
     return {
         "status": "ready",
         "user": user,
         "cultivation": cultivation,
         "plant_name": cultivation.get("plant_name", "식물"),
-        "stage": cultivation.get("current_step", "plant"),
+        "stage": situation["step"],
+        "situation": situation["code"] or "",
+        "situation_note": (
+            f"Today's task: {copy['headline']} - {copy['guide']}"
+            + (f" / Coming next: {copy['next']}" if copy.get("next") else "")
+        ) if copy else "",
+        "latest_change": latest_change,
+        "days_since_record": int(situation["days_since_record"]),
+        "state_key": state_key,
         "child_age": str(user.get("child_age", "알 수 없음")),
         "record_activities": record_activities,
-        "previous_recommendation_types": previous_recommendation_types,
+        "recent_recommendations": recent_recommendations,
         "cadence_slot": cadence_slot,
-        "scheduled_date": max(planted_at + timedelta(days=cadence_slot * cadence_days), today).isoformat(),
+        "scheduled_date": today.isoformat(),
         "activity_ref": activity_ref,
     }
 
@@ -139,21 +182,29 @@ def _request_idea(prompt: str) -> dict:
 def generate_activity(state: ActivityState) -> dict:
     # TODO(docs): Define a shared generation and retry budget before reserving work for this slot.
     prompt_path = Path(__file__).resolve().parent / "prompts" / "activity_recommendation.txt"
-    recent_types = state["previous_recommendation_types"]
+    recent = state.get("recent_recommendations") or []
+    situation = state.get("situation") or "none"
     prompt = prompt_path.read_text(encoding="utf-8").format(
         plant_name=state["plant_name"],
-        stage=state["stage"],
+        stage=f"{STEP_TITLES.get(state['stage'], state['stage'])} ({state['stage']}). {STEP_FACTS.get(state['stage'], '')}",
+        situation_code=situation,
+        situation=state.get("situation_note") or "none",
+        latest_change=state.get("latest_change") or "none",
+        days_since_record=state.get("days_since_record", "unknown"),
         child_age=state["child_age"],
         record_activities=json.dumps(state["record_activities"], ensure_ascii=False),
-        previous_recommendation_types=json.dumps(recent_types, ensure_ascii=False),
+        recent_recommendations=json.dumps(
+            [{"activity_type": item["activity_type"], "title": item["title"]} for item in recent], ensure_ascii=False
+        ),
     )
     idea = _request_idea(prompt)
-    if idea["activity_type"] in recent_types:
-        # 최근 추천과 같은 유형이면 저장하기 전에 한 번만 다시 만든다. 다시 겹쳐도 더 재시도하지 않고 그대로 쓴다.
-        allowed = [kind for kind in get_args(ActivityRecommendationType) if kind not in recent_types]
-        logger.warning("Family activity repeated a recent type; regenerating once.")
+    previous = recent[0] if recent else None
+    if previous and idea["activity_type"] == previous["activity_type"] and previous["situation"] == situation:
+        # 바로 앞 추천과 유형도 상황도 같으면 저장하기 전에 한 번만 다시 만든다. 다시 겹쳐도 더 재시도하지 않고 그대로 쓴다.
+        allowed = [kind for kind in get_args(ActivityRecommendationType) if kind != previous["activity_type"]]
+        logger.warning("Family activity repeated the previous type in the same situation; regenerating once.")
         retry_prompt = (
-            f"{prompt}\n\nYour previous answer repeated a recent family recommendation type. "
+            f"{prompt}\n\nYour previous answer repeated the type of the family's previous recommendation in the same situation. "
             f"Choose activity_type from: {json.dumps(allowed, ensure_ascii=False)}."
         )
         try:
@@ -163,8 +214,8 @@ def generate_activity(state: ActivityState) -> dict:
             logger.warning("Family activity retry failed (%s); saving the first idea.", type(exc).__name__)
         else:
             idea = retried
-            if idea["activity_type"] in recent_types:
-                logger.warning("Family activity still repeats a recent type after one retry; saving it as is.")
+            if idea["activity_type"] == previous["activity_type"]:
+                logger.warning("Family activity still repeats the previous type after one retry; saving it as is.")
     return {"idea": idea}
 
 
@@ -178,6 +229,8 @@ def save_activity(state: ActivityState) -> dict:
         "source": "gemini",
         "cadence_slot": state["cadence_slot"],
         "scheduled_date": state["scheduled_date"],
+        "state_key": state["state_key"],
+        "situation": state["situation"] or None,
         **idea,
         "created_at": now,
     }
@@ -192,9 +245,9 @@ def save_activity(state: ActivityState) -> dict:
 
         snapshot = reference.get(transaction=tx)
         if snapshot.exists:
-            return {"status": "suggested", "recommendation": snapshot.to_dict() or {}}
-        tx.create(reference, recommendation)
-        return {"status": "suggested", "recommendation": recommendation}
+            return {"status": "suggested", "recommendation": {**(snapshot.to_dict() or {}), "activity_id": reference.id}}
+        tx.create(reference, {key: value for key, value in recommendation.items() if value is not None})
+        return {"status": "suggested", "recommendation": {**recommendation, "activity_id": reference.id}}
 
     return create_once(transaction)
 

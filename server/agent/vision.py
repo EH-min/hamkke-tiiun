@@ -41,7 +41,7 @@ class PhotoAnalysis(BaseModel):
     relevant_any: bool
     growth_stage: GrowthStage
     stage_confidence: float = Field(ge=0, le=1)
-    stage_reason: str = Field(min_length=1, max_length=80)  # 스키마는 넉넉하게 둔다. 화면용 길이(15자 안팎, 최대 40)는 분석 뒤에 graph.py가 검사하고, 길면 이 이유만 생략한다
+    stage_reason: str = Field(min_length=1, max_length=80)  # 스키마는 넉넉하게 둔다. 화면용 길이(40자 이내)는 분석 뒤에 graph.py가 검사하고, 길면 이 이유만 생략한다
     change: ChangeAnalysis | None = None
     care_note: CareNoteAnalysis | None = None
     activities: list[Activity]
@@ -211,8 +211,11 @@ def draft_diary(
     parent_context: str,
     recent_diaries: list[str],
     retry_feedback: str = "",
+    facts: dict[str, str] | None = None,
+    prompt_path: Path | None = None,
 ) -> str:
-    prompt_path = Path(__file__).resolve().parent / "prompts" / "write_draft.txt"
+    # prompt_path는 평가 스크립트가 개선 전 프롬프트와 비교할 때만 넘긴다
+    prompt_path = prompt_path or Path(__file__).resolve().parent / "prompts" / "write_draft.txt"
     prompt = prompt_path.read_text(encoding="utf-8").format(
         tone="아이 시점" if tone == "child" else "보호자 시점",
         analysis=json.dumps(analysis, ensure_ascii=False),
@@ -220,6 +223,7 @@ def draft_diary(
         parent_context=parent_context or "없음",
         recent_diaries=json.dumps(recent_diaries, ensure_ascii=False),
         retry_feedback=retry_feedback or "없음",
+        facts=json.dumps(facts or {}, ensure_ascii=False),
     )
     try:
         response = get_gemini_client().models.generate_content(

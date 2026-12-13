@@ -1,6 +1,8 @@
 import json
 import logging
 import os
+from datetime import date
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, TypedDict
 from zoneinfo import ZoneInfo
@@ -12,6 +14,7 @@ from langgraph.graph import END, StateGraph
 from app.firestore import get_firestore_client
 from app.services.account_deletion import account_deletion_pending
 from app.services.firestore import write_if_current
+from app.services.growth_situation import growth_situation, situation_copy
 from app.services.storage import get_storage_bucket, object_generation
 from agent.privacy import mask_child_name, restore_child_name
 from agent.vision import (
@@ -77,6 +80,7 @@ class AgentState(TypedDict, total=False):
     step: str
     stage_source: str
     stage_trusted: bool
+    previous_record_date: str | None
     draft_attempt: int
     draft_candidate: str
     draft_feedback: str
@@ -122,6 +126,24 @@ def _template_for(kit_id: str) -> dict[str, Any]:
     return templates.get(kit_id, {})
 
 
+def _comparison_candidate(photos: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """비교에 쓸 사진: 식물 클로즈업 → 식물만 찍은 사진 → 식물과 아이가 함께 나온 사진 순서."""
+    usable = [
+        photo for photo in photos
+        if photo.get("usable") is True and photo.get("relevant") is not False and photo.get("path")
+    ]
+    for matches in (
+        lambda photo: photo.get("plant_closeup") is True and photo.get("subject") == "plant",
+        lambda photo: photo.get("plant_closeup") is True,
+        lambda photo: photo.get("subject") == "plant",
+        lambda photo: photo.get("subject") == "both",
+    ):
+        selected = next((photo for photo in usable if matches(photo)), None)
+        if selected is not None:
+            return selected
+    return None
+
+
 def _comparison_photo(user_ref: Any, record: dict[str, Any]) -> dict[str, Any] | None:
     if record.get("kind", "roadmap") != "roadmap":
         return None
@@ -139,27 +161,24 @@ def _comparison_photo(user_ref: Any, record: dict[str, Any]) -> dict[str, Any] |
             and previous_date < record_date
         ):
             previous_records.append((previous_date, snapshot.id, previous))
-    if not previous_records:
-        return None
-
-    previous_date, previous_id, previous = max(previous_records, key=lambda item: (item[0], item[1]))
-    photos = [photo for photo in previous.get("photos", []) if photo.get("usable") is True]
-    selected = next((
-        photo for photo in photos
-        if photo.get("plant_closeup") is True and photo.get("subject") == "plant"
-    ), None)
-    if selected is None or not selected.get("path"):
-        return None
-    selected_generation = selected.get("generation")
-    if selected_generation is None:
-        # Do not compare an unversioned path that may now point to different bytes.
-        return None
-    return {
-        "record_id": previous_id,
-        "record_date": previous_date,
-        "path": selected["path"],
-        "generation": str(selected_generation),
-    }
+    # 가장 최근 기록부터 거슬러 올라가며 식물이 보이는 사진이 있는 첫 기록과 비교한다.
+    for previous_date, previous_id, previous in sorted(
+        previous_records, key=lambda item: (item[0], item[1]), reverse=True
+    ):
+        selected = _comparison_candidate(list(previous.get("photos", [])))
+        if selected is None:
+            continue
+        selected_generation = selected.get("generation")
+        if selected_generation is None:
+            # Do not compare an unversioned path that may now point to different bytes.
+            continue
+        return {
+            "record_id": previous_id,
+            "record_date": previous_date,
+            "path": selected["path"],
+            "generation": str(selected_generation),
+        }
+    return None
 
 
 def load_context(state: AgentState) -> dict:
@@ -413,6 +432,18 @@ def understand_photos_node(state: AgentState) -> dict:
     }
 
 
+STAGE_JUMP_DAYS = 7  # 마지막 기록에서 이만큼 지날 때마다 한 칸 더 건너뛰는 것을 허용한다
+
+
+def _max_stage_jump(last_record_date: str, record_date: str) -> int:
+    """한 번에 앞으로 갈 수 있는 칸 수. 기본 1칸, 마지막 기록에서 7일이 지날 때마다 1칸씩 더."""
+    try:
+        gap = (date.fromisoformat(record_date) - date.fromisoformat(last_record_date)).days
+    except ValueError:
+        return 1
+    return 1 + max(gap, 0) // STAGE_JUMP_DAYS
+
+
 def stage_gate(state: AgentState) -> dict:
     record = state["record"]
     record_date = str(record.get("record_date", ""))[:10]
@@ -433,23 +464,30 @@ def stage_gate(state: AgentState) -> dict:
         .stream()
     )
     previous_steps = []
+    last_record_date = planted_at
     for snapshot in snapshots:
         previous = snapshot.to_dict() or {}
-        if str(previous.get("record_date", ""))[:10] > record_date:
+        previous_date = str(previous.get("record_date", ""))[:10]
+        if previous_date > record_date:
             continue
         if previous.get("kind", "roadmap") != "roadmap":
             continue
         step = previous.get("step") or STAGE_TO_STEP.get(previous.get("stage"))
         if step in STEP_RANK:
             previous_steps.append(step)
+            last_record_date = max(last_record_date, previous_date)
+    previous_record_date = last_record_date if previous_steps else None
     base_step = max(previous_steps, key=lambda item: STEP_RANK[item], default="plant")
+    if base_step == "plant":
+        # 심은 날이 아닌 기록은 적어도 '싹 기다리기'다. 판단을 보류해도 '씨앗 심기'로 되돌리지 않는다.
+        base_step = "wait"
     candidate = STAGE_TO_STEP.get(state["analysis"].get("growth_stage"), base_step)
     confidence = float(state["analysis"].get("stage_confidence", 0))
     delta = STEP_RANK[candidate] - STEP_RANK[base_step]
     trusted = (
         confidence >= float(os.getenv("STAGE_CONF_MIN", "0.7"))
         and delta >= 0
-        and delta <= 1
+        and delta <= _max_stage_jump(last_record_date, record_date)
     )
     analysis = dict(state["analysis"])
     if not trusted:
@@ -460,6 +498,7 @@ def stage_gate(state: AgentState) -> dict:
         "base_step": base_step,
         "step": candidate if trusted else base_step,
         "stage_trusted": trusted,
+        "previous_record_date": previous_record_date,
     }
 
 
@@ -473,11 +512,68 @@ def match_roadmap(state: AgentState) -> dict:
     }
 
 
-def write_draft(state: AgentState) -> dict:
-    if not _progress(state, "writing"):
-        return {"active": False}
-    attempt = state.get("draft_attempt", 0) + 1
-    mode = state["mode"]
+def draft_facts(state: AgentState) -> dict[str, str]:
+    """일기 초안에 넘길 사실값 (05-agent.md "일기 초안 구조"). 코드가 계산하므로 AI가 날짜를 지어내지 않는다.
+    자유 기록이나 심은 날이 없으면 빈 값이다."""
+    record = state.get("record", {})
+    if state.get("mode") == "free" or record.get("kind") == "free":
+        return {}
+    record_date = str(record.get("record_date", ""))[:10]
+    cultivation = dict(state.get("cultivation") or {})
+    planted_at = str(cultivation.get("planted_at", ""))[:10]
+    try:
+        day = (date.fromisoformat(record_date) - date.fromisoformat(planted_at)).days + 1
+    except ValueError:
+        return {}
+    step = state.get("step", "plant")
+    facts = {"식물 이름": str(cultivation.get("plant_name", "")), "심은 지 며칠째": "심은 날" if day == 1 else f"{day}일째"}
+    previous = state.get("previous_record_date")
+    if previous and previous < record_date:
+        facts["지난 기록 뒤 일수"] = f"{(date.fromisoformat(record_date) - date.fromisoformat(previous)).days}일 만"
+    base_step = state.get("base_step")
+    newly_reached = (
+        state.get("stage_trusted")
+        and step in {"sprout", "leaf", "harvest"}
+        and base_step in STEP_RANK
+        and STEP_RANK[step] > STEP_RANK[base_step]
+    )
+    if newly_reached:
+        facts["처음 달성한 단계"] = STEP_TITLES[step]
+    # 그날 할 일·다음에 올 일: 기록 날짜와 이 기록의 단계로 지금 상태를 다시 계산한다
+    step_done_at = dict(cultivation.get("step_done_at") or {})
+    if newly_reached or step not in step_done_at:
+        step_done_at[step] = record_date
+    cultivation.update({"current_step": step, "step_done_at": step_done_at})
+    situation = growth_situation(cultivation, date.fromisoformat(record_date), previous)
+    copy = situation_copy(situation)
+    if copy:
+        facts["그날 할 일"] = copy["headline"]
+        # 앱 버튼 안내("[수확했어요]를 눌러…")는 일기 문장이 아니라서 넘기지 않는다
+        if copy.get("next") and "[" not in copy["next"]:
+            facts["다음에 올 일"] = copy["next"]
+    else:
+        next_title = _next_schedule_title(cultivation, step)
+        if next_title:
+            facts["다음에 올 일"] = f"{next_title} 단계"
+    return facts
+
+
+def _next_schedule_title(cultivation: dict[str, Any], step: str) -> str | None:
+    schedule = [item for item in cultivation.get("schedule", []) if isinstance(item, dict) and item.get("kind") == "growth"]
+    steps = [item.get("step") for item in schedule]
+    if step in steps and steps.index(step) + 1 < len(schedule):
+        return schedule[steps.index(step) + 1].get("title")
+    return None
+
+
+@lru_cache(maxsize=1)
+def banned_phrases() -> tuple[str, ...]:
+    path = Path(__file__).resolve().parents[1] / "config" / "draft_banned_phrases.json"
+    return tuple(json.loads(path.read_text(encoding="utf-8"))["phrases"])
+
+
+def draft_request(state: AgentState) -> dict[str, Any]:
+    """write_draft가 draft_diary에 넘기는 값. Firestore를 건드리지 않아서 평가 스크립트(eval/run_demo_sequence.py)도 그대로 쓴다."""
     analysis = state.get("analysis") or state["record"].get("analysis") or {}
     draft_analysis = {key: value for key, value in analysis.items() if key != "care_note"}
     change = draft_analysis.get("change")
@@ -487,25 +583,38 @@ def write_draft(state: AgentState) -> dict:
         < quality_thresholds()["CHANGE_CONF_MIN"]
     ):
         draft_analysis.pop("change", None)
-    is_free_record = mode == "free" or state.get("record", {}).get("kind") == "free"
+    is_free_record = state["mode"] == "free" or state.get("record", {}).get("kind") == "free"
     step = "자유 기록" if is_free_record else STEP_TITLES.get(state.get("step", "plant"), "재배")
-    candidate = draft_diary(
-        analysis=draft_analysis,
-        tone=state.get("user", {}).get("tone", "parent"),
-        step=step,
-        parent_context=mask_child_name(
+    # 이 기록의 단계가 수확이 아닌데 활동이 수확(harvest_taste)이면 분석과 단계가 충돌한다.
+    # 솎아주기 같은 관리를 수확으로 쓰지 않도록 일기에는 그 활동 코드를 넘기지 않는다(저장된 분석 결과는 그대로).
+    activities = draft_analysis.get("activities")
+    if not is_free_record and state.get("step") != "harvest" and isinstance(activities, list) and "harvest_taste" in activities:
+        draft_analysis["activities"] = [code for code in activities if code != "harvest_taste"]
+    return {
+        "analysis": draft_analysis,
+        "tone": state.get("user", {}).get("tone", "parent"),
+        "step": step,
+        "parent_context": mask_child_name(
             state.get("parent_context", ""),
             state.get("user", {}).get("call_name", ""),
             state.get("user", {}).get("child_name", ""),
         ),
-        recent_diaries=state.get("recent_diaries", []),
-        retry_feedback=state.get("draft_feedback", ""),
-    )
+        "recent_diaries": state.get("recent_diaries", []),
+        "retry_feedback": state.get("draft_feedback", ""),
+        "facts": draft_facts(state),
+    }
+
+
+def write_draft(state: AgentState) -> dict:
+    if not _progress(state, "writing"):
+        return {"active": False}
+    attempt = state.get("draft_attempt", 0) + 1
+    candidate = draft_diary(**draft_request(state))
     return {"draft_candidate": candidate, "draft_attempt": attempt}
 
 
 MAX_DRAFT_CHARS = 1200
-STAGE_REASON_MAX_CHARS = 40  # 화면 한 줄("AI 판단 · …")에 들어가는 길이. docs/05-agent.md는 15자 안팎
+STAGE_REASON_MAX_CHARS = 40  # 화면 한 줄("AI 판단 · …")에 들어가는 길이. docs/05-agent.md도 40자 이내
 
 
 def _display_stage_reason(state: AgentState):
@@ -535,7 +644,21 @@ def check_draft(state: AgentState) -> dict:
     if not candidate.strip():
         feedback = "초안이 비어 있습니다. 사진 분석과 보호자 메모에 근거해 내용을 다시 작성하세요."
     elif len(rendered) > MAX_DRAFT_CHARS:
-        feedback = f"초안이 너무 깁니다. 호칭 치환과 줄바꿈을 포함해 {MAX_DRAFT_CHARS}자 이내의 짧은 3~4줄로 다시 작성하세요."
+        feedback = f"초안이 너무 깁니다. 호칭 치환과 줄바꿈을 포함해 {MAX_DRAFT_CHARS}자 이내의 짧은 2~3줄로 다시 작성하세요."
+    else:
+        hits = [phrase for phrase in banned_phrases() if phrase in candidate]
+        if hits:
+            if state.get("draft_attempt", 0) < 3:
+                return {
+                    "draft_valid": False,
+                    "draft_feedback": "다음 표현은 쓰지 말고, 사진에 보이는 구체적인 모습으로 바꿔 다시 작성하세요: "
+                    + ", ".join(hits),
+                }
+            # 세 번째에도 남으면 그 줄만 빼고, 남는 줄이 없으면 실패로 끝낸다
+            kept = [line for line in candidate.split("\n") if not any(phrase in line for phrase in hits)]
+            if not "".join(kept).strip():
+                return {"draft_valid": False, "error_code": "AI_ERROR"}
+            return {"draft_valid": True, "draft_text": "\n".join(kept)}
     if feedback is not None:
         if state.get("draft_attempt", 0) < 3:
             return {
@@ -601,10 +724,7 @@ def save_result(state: AgentState) -> dict:
             updates["stage_reason"] = _display_stage_reason(state)
             comparison = state.get("comparison_photo")
             current_photos = [photo for photo in photos if photo.get("usable")]
-            current_comparison = next(
-                (photo for photo in current_photos if photo.get("plant_closeup") is True),
-                None,
-            )
+            current_comparison = _comparison_candidate(current_photos)
             if current_comparison is None:
                 cover_index = state.get("cover_index", 0)
                 if 0 <= cover_index < len(current_photos):

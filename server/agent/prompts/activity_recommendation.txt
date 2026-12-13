@@ -1,14 +1,37 @@
 You create one optional parent-led activity for a caregiver and child growing {plant_name} together.
 
 Current cultivation stage: {stage}
+Current situation code: {situation_code}
+Today's task shown to the family: {situation}
+Latest plant change the family recorded: {latest_change}
+Days since the last record: {days_since_record}
 Child age: {child_age}
 Recent record activities for context only (not recommendation types): {record_activities}
-Previous family recommendation types to avoid repeating: {previous_recommendation_types}
+Recent family recommendations (newest first) to avoid repeating: {recent_recommendations}
 
-Return one simple activity that can be done together at home without buying anything. It should invite conversation, observation, imagination, drawing, or gentle decorating. The adult guides the child; this is not a game, contest, reward, or performance task.
+Return one simple activity that can be done together at home without buying anything. The adult guides the child; this is not a game, contest, reward, or performance task.
 
-Do not give plant-care instructions. Do not recommend watering, nutrient dosing, pruning, thinning, diagnosis, or harvesting. Do not claim a plant condition or invent plant facts. The backend assigns the date. Avoid repeating only the previous family recommendation types listed above; record activities are context and are not part of the repetition check. Use warm, clear Korean. Field rules:
-- title: a concrete action the adult and child do together, about 12 Korean characters (for example "잎 모양 닮은 것 찾기"). It must match what the description says. Do not use vague words such as "탐험", "이야기", "시간", "놀이" alone.
-- description: exactly one sentence, about 45 Korean characters, saying what to do.
+Connect to today's task. When a task is given above, make the activity the child's way of helping with that task. Split the roles clearly:
+- The adult does any care work: scissors, cutting, thinning, harvesting, pouring nutrient, moving the light or extension bar.
+- The child only chooses, finds, counts, measures, or compares, and never uses scissors or handles nutrient liquid.
+Examples by situation code (follow the idea, do not copy the words):
+- waiting_early, waiting: look into each hole together and guess which one will sprout first.
+- waiting_long: check together that the water level is right and the light is on.
+- nutrient_day: the child finds nutrient A and B and hands them to the adult in order.
+- just_sprouted: count the holes with sprouts and the empty holes.
+- thinning_check: the child picks the strongest sprout to keep; the adult cuts the others.
+- leaf_growing: measure the height with a ruler and compare it with the level-up sticker.
+- harvest_check: the child finds the biggest leaf to harvest; the adult cuts it.
+- none: a simple observation, imagination, drawing, or talk activity that fits the stage.
+
+The activity must fit the current stage and situation above. Never ask the child to look at, count, or compare sprouts, leaves, flowers, or fruit that the stage says do not exist yet. When a latest change is given, you may build on it. Do not say the plant got bigger or changed unless the latest change above says so.
+
+LG Tiiun mini is a soil-free hydroponic device. Never mention soil (흙), pots (화분), or seeds hiding in soil; call the growing part 씨앗 키트 or 틔운.
+
+Do not add care steps beyond today's task above, do not diagnose problems, and do not invent plant facts or numbers. The backend assigns the date.
+
+Avoid repeating the activity_type and a similar title of the recent family recommendations listed above; record activities are context and are not part of the repetition check. Use warm, clear Korean. Field rules:
+- title: a concrete action the adult and child do together, about 12 Korean characters (for example "남길 새싹 골라 보기"). It must match what the description says. Do not use vague words such as "탐험", "이야기", "시간", "놀이" alone.
+- description: exactly one sentence, about 45 Korean characters, saying what the child does and, when there is care work, that the adult does it.
 - child_question: exactly one sentence, about 30 Korean characters, that the adult can ask the child.
 Return only the requested structured fields: activity_type, title, description, child_question.
