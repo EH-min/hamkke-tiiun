@@ -16,7 +16,8 @@
   서비스와 달리 Cloud Vision SafeSearch 검사를 거치지 않고, 정리한 사진 바이트를 바로 Vertex AI Gemini로 보낸다.
 - 그래서 --confirm-generated-images 를 붙여야만 Gemini를 부른다. 먼저 --dry-run 으로 보낼 폴더·장수·전송 대상을 확인한다.
 - GCP_PROJECT·GEMINI_LOCATION·GEMINI_MODEL 은 기본값 없이 직접 지정해야 한다(서버 공용 클라이언트와 같은 규칙).
-- 결과 파일이 이미 있으면 덮어쓰지 않고 멈춘다. 지난 평가 결과는 새 파일 이름으로 남긴다.
+- 결과 파일이 이미 있으면 덮어쓰지 않고 멈춘다. 실행 중에 다른 실행이 같은 이름으로 먼저 썼으면
+  덮어쓰지 않고 KST 시각을 붙인 새 이름으로 남긴다(eval/result_files.py).
 
 사용법 (server/.venv 의 파이썬, GCP 인증 필요):
   python eval/run_demo_sequence.py <결과.json> [seq|gap] [사진폴더] [개선전_프롬프트.txt] --dry-run
@@ -44,6 +45,8 @@ from agent.graph import (  # noqa: E402
 )
 from agent.vision import draft_diary, sanitize_image, understand_photos  # noqa: E402
 from app.services.kits import build_cultivation_schedule, get_kit  # noqa: E402
+sys.path.insert(0, str(ROOT_DIR / "eval"))
+from result_files import write_result_keeping_existing  # noqa: E402
 
 parser = argparse.ArgumentParser(description="시연용 생성 이미지 연속 평가 (실제 가족 사진 금지)")
 parser.add_argument("out_path", help="새 결과 JSON 경로 (이미 있으면 멈춤)")
@@ -227,4 +230,7 @@ for folder, day, expected_step in plan:
     results.append(row)
     print(json.dumps(row, ensure_ascii=False), flush=True)
 
-Path(out_path).write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
+# 시작할 때 검사한 뒤 다른 실행이 같은 이름으로 먼저 썼어도 덮어쓰지 않는다(새 이름으로 남김)
+written = write_result_keeping_existing(Path(out_path), results)
+if written != Path(out_path):
+    print(f"같은 이름의 결과가 그사이 생겨서 덮어쓰지 않고 새 이름으로 남겼어요: {written}", file=sys.stderr)

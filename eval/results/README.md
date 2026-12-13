@@ -42,7 +42,7 @@
 
 - 스크립트는 서버와 같은 함수(`graph.stage_history`)로 기준 단계·허용 칸 수·지난 기록 날짜를 계산한다. 서버에서 고친 세 가지(`plant`·`wait` 동순위, 자유 기록 경과일, 삭제 중 기록 제외)는 평가 장면에 해당하는 경우가 없어 위 수치에는 영향이 없다(당시 스크립트도 `plant`·`wait` 중 늦은 날을 썼다).
 - **생성 이미지 전용이다.** 서비스와 달리 Cloud Vision SafeSearch를 거치지 않고 Gemini로 보내므로 실제 가족·아이 사진은 넣지 않는다. `--dry-run`으로 폴더·장수·전송 대상을 먼저 확인하고, `--confirm-generated-images`를 붙여야 실행된다.
-- `GCP_PROJECT`·`GEMINI_LOCATION`·`GEMINI_MODEL`은 기본값 없이 직접 지정한다. 결과 파일이 이미 있으면 덮어쓰지 않고 멈춘다.
+- `GCP_PROJECT`·`GEMINI_LOCATION`·`GEMINI_MODEL`은 기본값 없이 직접 지정한다. 결과 파일이 이미 있으면 덮어쓰지 않고 멈춘다. 실행 중에 다른 실행이 같은 이름으로 먼저 썼으면 덮어쓰지 않고 KST 시각을 붙인 새 이름으로 남긴다(`eval/result_files.py`, 테스트 `python -m unittest discover -s eval/tests`).
 
 ## 데이터 범위와 한계
 
