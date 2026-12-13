@@ -81,6 +81,83 @@ class StageJumpTests(unittest.TestCase):
         self.assertFalse(result["stage_trusted"])
         self.assertEqual(result["step"], "leaf")
 
+    def test_plant_and_wait_tie_does_not_depend_on_query_order(self):
+        # 11/3 심기, 12/10 싹 기다리기 저장 뒤 12/11 잎 사진. 순위가 같은 두 단계 중 늦은 12/10부터 세어
+        # 허용 1칸 → 잎(2칸)은 보류. 조회 순서가 바뀌어도 결과가 같아야 한다.
+        analysis = {"growth_stage": "leaf_growth", "stage_confidence": 0.95, "stage_reason": "잎이 자랐어요"}
+        plant = {"record_date": "2026-11-03", "step": "plant"}
+        wait = {"record_date": "2026-12-10", "step": "wait"}
+        first = self._gate(dict(analysis), [plant, wait])
+        second = self._gate(dict(analysis), [wait, plant])
+        for result in (first, second):
+            self.assertFalse(result["stage_trusted"])
+            self.assertEqual(result["base_step"], "wait")
+            self.assertEqual(result["step"], "wait")
+            self.assertEqual(result["previous_record_date"], "2026-12-10")
+
+    def test_free_record_counts_for_elapsed_days_but_not_for_stage(self):
+        # 11/21 새싹 기록, 11/24 자유 기록, 11/25 새 성장 기록 → 지난 기록은 11/24(1일 만), 기준 단계는 sprout
+        result = self._gate(
+            {"growth_stage": "sprout", "stage_confidence": 0.95},
+            [
+                {"record_date": "2026-11-21", "step": "sprout"},
+                {"record_date": "2026-11-24", "kind": "free"},
+            ],
+            record_date="2026-11-25",
+        )
+        self.assertEqual(result["base_step"], "sprout")
+        self.assertEqual(result["previous_record_date"], "2026-11-24")
+        facts = graph.draft_facts(DraftFactsTests().state("2026-11-25", "sprout", "sprout", previous="2026-11-24"))
+        self.assertEqual(facts["지난 기록 뒤 일수"], "1일 만")
+
+    def test_only_free_records_keep_planting_clock(self):
+        # 성장 기록 없이 자유 기록만 있으면 기준 단계는 wait, 허용 칸 수는 심은 날(11/3)부터: 1 + 38//7 = 6칸
+        result = self._gate(
+            {"growth_stage": "leaf_growth", "stage_confidence": 0.95},
+            [{"record_date": "2026-12-10", "kind": "free"}],
+        )
+        self.assertTrue(result["stage_trusted"])
+        self.assertEqual(result["step"], "leaf")
+        self.assertEqual(result["previous_record_date"], "2026-12-10")
+
+    def test_first_record_has_no_elapsed_days_and_future_records_are_ignored(self):
+        result = self._gate(
+            {"growth_stage": "sprout", "stage_confidence": 0.95},
+            [
+                {"record_date": "2026-12-20", "step": "harvest"},
+                {"record_date": "2026-12-15", "kind": "free"},
+            ],
+        )
+        self.assertIsNone(result["previous_record_date"])
+        self.assertEqual(result["base_step"], "wait")
+        self.assertEqual(result["step"], "sprout")
+
+    def test_same_day_record_suppresses_elapsed_days(self):
+        # 같은 날 먼저 저장한 기록이 있으면 지난 기록은 그날이고, 일기에는 경과일을 넣지 않는다
+        result = self._gate(
+            {"growth_stage": "sprout", "stage_confidence": 0.95},
+            [{"record_date": "2026-11-21", "step": "sprout"}, {"record_date": "2026-11-25", "kind": "free"}],
+            record_date="2026-11-25",
+        )
+        self.assertEqual(result["previous_record_date"], "2026-11-25")
+        facts = graph.draft_facts(DraftFactsTests().state("2026-11-25", "sprout", "sprout", previous="2026-11-25"))
+        self.assertNotIn("지난 기록 뒤 일수", facts)
+
+    def test_delete_pending_record_is_ignored(self):
+        # 11/21 새싹 저장, 11/24 수확 기록은 삭제 진행 중 → 11/25 잎 사진은 새싹 기준으로 판단한다
+        result = self._gate(
+            {"growth_stage": "leaf_growth", "stage_confidence": 0.95},
+            [
+                {"record_date": "2026-11-21", "step": "sprout"},
+                {"record_date": "2026-11-24", "step": "harvest", "delete_pending": True},
+            ],
+            record_date="2026-11-25",
+        )
+        self.assertEqual(result["base_step"], "sprout")
+        self.assertTrue(result["stage_trusted"])
+        self.assertEqual(result["step"], "leaf")
+        self.assertEqual(result["previous_record_date"], "2026-11-21")
+
 
 class ComparisonPhotoTests(unittest.TestCase):
     def test_prefers_closeup_then_plant_then_both(self):

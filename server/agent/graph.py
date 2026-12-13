@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+from collections.abc import Iterable
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -451,6 +452,40 @@ def _max_stage_jump(last_record_date: str, record_date: str) -> int:
     return 1 + max(gap, 0) // STAGE_JUMP_DAYS
 
 
+def stage_history(records: Iterable[dict], record_date: str, planted_at: str) -> tuple[str, str, str | None]:
+    """저장된 기록으로 (기준 단계, 허용 칸 수를 셀 날짜, 지난 기록 날짜)를 정한다. 평가 스크립트도 같이 쓴다.
+
+    - 삭제 중(`delete_pending`)인 기록과 이 기록보다 뒤 날짜의 기록은 모두 뺀다. 같은 날 기록은 넣는다.
+    - 기준 단계와 허용 칸 수는 성장 기록(`kind` roadmap)만 본다. `plant`·`wait`처럼 순위가 같은 단계는 묶어서
+      그중 가장 늦은 기록일을 쓴다(조회 순서와 상관없이 같은 결과). 순위 0이면 기준 단계는 `wait`다.
+      성장 기록이 없으면 `planted_at`부터 센다.
+    - 지난 기록 날짜는 자유 기록을 포함한 가장 최근 저장 기록일이다(05-agent.md `last_record_date`).
+      첫 기록이면 None이라 일기에 "지난 기록 뒤 일수"를 넣지 않는다.
+    """
+    previous_record_date: str | None = None
+    step_dates: dict[str, str] = {}
+    for record in records:
+        if record.get("delete_pending") is True:
+            continue
+        record_day = str(record.get("record_date", ""))[:10]
+        if not record_day or record_day > record_date:
+            continue
+        previous_record_date = max(previous_record_date or record_day, record_day)
+        if record.get("kind", "roadmap") != "roadmap":
+            continue
+        step = record.get("step") or STAGE_TO_STEP.get(record.get("stage"))
+        if step in STEP_RANK:
+            step_dates[step] = max(step_dates.get(step, record_day), record_day)
+    if not step_dates:
+        return "wait", planted_at, previous_record_date
+    top_rank = max(STEP_RANK[step] for step in step_dates)
+    tied = sorted(step for step in step_dates if STEP_RANK[step] == top_rank)
+    base_date = max(step_dates[step] for step in tied)
+    # 심은 날이 아닌 기록은 적어도 '싹 기다리기'다. 판단을 보류해도 '씨앗 심기'로 되돌리지 않는다.
+    base_step = "wait" if top_rank == 0 else tied[0]
+    return base_step, base_date, previous_record_date
+
+
 def stage_gate(state: AgentState) -> dict:
     record = state["record"]
     record_date = str(record.get("record_date", ""))[:10]
@@ -470,29 +505,9 @@ def stage_gate(state: AgentState) -> dict:
         .where("status", "==", "saved")
         .stream()
     )
-    previous_steps = []
-    last_record_date = planted_at  # 이 기록 전 마지막 저장 기록일 (일기 사실값 "지난 기록 뒤 일수"용)
-    step_dates: dict[str, str] = {}  # 단계별 마지막 저장 기록일 (허용 칸 수용)
-    for snapshot in snapshots:
-        previous = snapshot.to_dict() or {}
-        previous_date = str(previous.get("record_date", ""))[:10]
-        if previous_date > record_date:
-            continue
-        if previous.get("kind", "roadmap") != "roadmap":
-            continue
-        step = previous.get("step") or STAGE_TO_STEP.get(previous.get("stage"))
-        if step in STEP_RANK:
-            previous_steps.append(step)
-            last_record_date = max(last_record_date, previous_date)
-            step_dates[step] = max(step_dates.get(step, previous_date), previous_date)
-    previous_record_date = last_record_date if previous_steps else None
-    base_step = max(previous_steps, key=lambda item: STEP_RANK[item], default="plant")
-    # 허용 칸 수는 "기준 단계를 정한 마지막 저장 기록일"부터 센다(05-agent.md). 나중에 낮은 단계로 저장된
-    # 기록(부모가 고친 기록 등)이 있어도 허용 칸 수가 줄지 않게, 마지막 기록일과 따로 계산한다.
-    base_date = step_dates.get(base_step, planted_at)
-    if base_step == "plant":
-        # 심은 날이 아닌 기록은 적어도 '싹 기다리기'다. 판단을 보류해도 '씨앗 심기'로 되돌리지 않는다.
-        base_step = "wait"
+    base_step, base_date, previous_record_date = stage_history(
+        (snapshot.to_dict() or {} for snapshot in snapshots), record_date, planted_at
+    )
     candidate = STAGE_TO_STEP.get(state["analysis"].get("growth_stage"), base_step)
     confidence = float(state["analysis"].get("stage_confidence", 0))
     delta = STEP_RANK[candidate] - STEP_RANK[base_step]
