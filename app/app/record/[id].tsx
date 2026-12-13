@@ -5,20 +5,23 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
 import { DeleteRecordSheet, deleteTarget } from '@/components/DeleteRecordSheet';
-import { CoverHint, DiaryField, EditDateHeader, FreeRecordCard, StepCard, StepPickerSheet } from '@/components/EditParts';
+import { DiaryField, EditDateHeader, StepChip, StepPickerSheet } from '@/components/EditParts';
 import { KeyboardAvoid } from '@/components/KeyboardAvoid';
 import { BottomSheet, CareCard, CompareCard, ExcludedBanner, PhotoStrip, ProgressSteps } from '@/components/RecordParts';
 import { RETAKE } from '@/config/retake';
 import { colors, fonts } from '@/config/theme';
 import { useAuth } from '@/hooks/useAuth';
+import { useCultivation } from '@/hooks/useCultivation';
 import { usePhotoUrls } from '@/hooks/usePhotoUrls';
 import { hasPendingCleanup } from '@/hooks/useOpenRecord';
 import { useRecord } from '@/hooks/useRecord';
 import { useRun } from '@/hooks/useRun';
 import { TrashIcon } from '@/components/TrashIcon';
+import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
 import { freeRecord, redraftRecord, retryRecord, saveRecord } from '@/services/api';
 import { formatDateDay, formatMonthDay } from '@/services/kst';
+import { pickRecordQuestion, readActivityQuestion, type ActivityQuestionMemo } from '@/services/recordQuestion';
 import type { RecordStatus, RoadmapStep } from '@/types/enums';
 import type { RecordDoc } from '@/types/record';
 
@@ -257,6 +260,21 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
   const [coverChanged, setCoverChanged] = useState(false);
   const [sheet, setSheet] = useState<'step' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // 오늘 아이와 나눈 질문 (02-ux.md S7): 초안(B·C)이고 단계 기록일 때만. 부모가 고른 단계가 바뀌면 질문도 그 단계로 다시 고른다.
+  const { user } = useAuth();
+  const today = useToday();
+  const showQuestion = !manual && !free;
+  const { cultivation } = useCultivation(showQuestion ? user?.uid : undefined, record.cultivation_id);
+  const [memo, setMemo] = useState<ActivityQuestionMemo | null>(null);
+  useEffect(() => {
+    if (!showQuestion || !user?.uid) return;
+    let alive = true;
+    readActivityQuestion(user.uid).then((m) => alive && setMemo(m));
+    return () => {
+      alive = false;
+    };
+  }, [showQuestion, user?.uid]);
+  const question = showQuestion ? pickRecordQuestion({ memo, cid: record.cultivation_id, recordDate: record.record_date, today, step, cultivation }) : '';
 
   const change = !manual && !free ? record.change : undefined;
   const care = !manual && !free ? record.care_note : undefined;
@@ -266,6 +284,8 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
   const edited = !manual && text !== (record.final_text ?? record.draft_text);
   const canSave = text.trim().length > 0;
   const redraftable = !manual && record.status === 'draft';
+  // 다시 쓰기가 실패하면 서버가 이전 초안을 그대로 두고 draft로 돌린다 (03-data-model.md 상태 전이)
+  const redraftFailed = redraftable && !!record.error;
 
   const save = () => {
     onSave();
@@ -287,7 +307,17 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
         </>
       }
     >
-      <EditDateHeader date={record.record_date} count={record.photos.length} />
+      {/* 배치(02-ux.md S7 "배치"): 날짜·단계 칩 → 사진 → 일기 묶음(질문 상자 + 입력칸) → 비교 카드 → 살펴볼 점 */}
+      <View style={styles.headBlock}>
+        <EditDateHeader
+          date={record.record_date}
+          count={record.photos.length}
+          right={<StepChip free={free} value={step ? STEP_LABEL[step] : undefined} onPress={() => setSheet('step')} disabled={busy} />}
+        />
+        {!free && !manual && !stepChanged && record.stage_source === 'ai' && !!record.stage_reason && (
+          <Text style={styles.reason} numberOfLines={1}>{`AI 판단 · ${record.stage_reason}`}</Text>
+        )}
+      </View>
       <PhotoStrip
         photos={record.photos}
         urls={urls}
@@ -303,35 +333,25 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
               }
         }
       />
-      <CoverHint count={usable.length} />
       <ExcludedBanner photos={record.photos} />
-      {change && urls[change.prev_photo_path] && (
-        <CompareCard
-          prevUrl={urls[change.prev_photo_path]}
-          thisUrl={urls[record.photos[change.photo_index]?.path]}
-          label={`지난번(${formatMonthDay(change.prev_record_date)})과 비교`}
-          text={change.text ?? '지난번 모습과 나란히 봐요'}
-        />
-      )}
-      {care && <CareCard text={care.text} />}
-
-      {free ? (
-        <FreeRecordCard />
-      ) : (
-        <StepCard
-          value={step ? STEP_LABEL[step] : undefined}
-          reason={!manual && !stepChanged && record.stage_source === 'ai' && record.stage_reason ? `AI 판단 · ${record.stage_reason}` : undefined}
-          onPress={() => setSheet('step')}
-          disabled={busy}
-        />
-      )}
-
       <DiaryField
-        label={manual ? '일기 본문' : edited ? '수정한 일기' : 'AI가 쓴 초안'}
+        label={manual ? '일기 본문' : edited ? '수정한 일기' : 'AI 초안'}
         value={text}
         onChangeText={setText}
         editable={!busy}
-        helper={manual ? undefined : '아이가 한 말이 있으면 한 줄 더해 보세요.'}
+        helper={manual ? undefined : '아이가 한 말을 일기에 한 줄 더해 보세요.'}
+        top={
+          manual ? undefined : question ? (
+            <View style={styles.questionBox} accessible accessibilityLabel={`${record.record_date === today ? '오늘' : '그날'} 아이와 나눈 질문. ${question}. 아이가 한 말을 일기에 한 줄 더해 보세요.`}>
+              {/* 제목: 오늘 기록은 "오늘", 지난 날짜 기록은 "그날" (02-ux.md S7) */}
+              <Text style={styles.questionLabel}>{record.record_date === today ? '오늘 아이와 나눈 질문' : '그날 아이와 나눈 질문'}</Text>
+              <Text style={styles.questionText}>{`“${question}”`}</Text>
+              <Text style={styles.questionHelper}>아이가 한 말을 일기에 한 줄 더해 보세요.</Text>
+            </View>
+          ) : (
+            <Text style={styles.questionHelper}>아이가 한 말을 일기에 한 줄 더해 보세요.</Text>
+          )
+        }
         right={
           redraftable ? (
             <Pressable
@@ -347,6 +367,22 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
           ) : undefined
         }
       />
+      {redraftFailed && (
+        <Text style={styles.redraftFailed} accessibilityLiveRegion="polite">다시 쓰기에 실패해서 이전 초안을 그대로 두었어요.</Text>
+      )}
+
+      {change && urls[change.prev_photo_path] && (
+        <CompareCard
+          prevUrl={urls[change.prev_photo_path]}
+          thisUrl={urls[record.photos[change.photo_index]?.path]}
+          label={`지난번(${formatMonthDay(change.prev_record_date)})과 비교`}
+          text={change.text ?? '지난번 모습과 나란히 봐요'}
+          collapsible
+          prevCaption={formatMonthDay(change.prev_record_date)}
+          thisCaption={record.record_date === today ? '오늘' : formatMonthDay(record.record_date)}
+        />
+      )}
+      {care && <CareCard text={care.text} />}
 
       <StepPickerSheet
         visible={sheet === 'step'}
@@ -376,6 +412,12 @@ const styles = StyleSheet.create({
   count: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
   title: { fontFamily: fonts.bold, fontSize: 27, lineHeight: 34, color: colors.text },
   sub: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
+  headBlock: { gap: 2 },
+  reason: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, color: colors.textSub },
+  questionBox: { gap: 4, padding: 12, borderRadius: 12, backgroundColor: colors.primarySoft },
+  questionLabel: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 17, color: colors.green800 },
+  questionText: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22, color: colors.text },
+  questionHelper: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.textSub },
 
   retakeBack: { padding: 24, gap: 8 },
   sheetHeading: { fontFamily: fonts.bold, fontSize: 23, lineHeight: 33, color: colors.text },
@@ -387,5 +429,6 @@ const styles = StyleSheet.create({
   deleteLinkText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.tomatoText },
 
   redraft: { height: 44, justifyContent: 'center' },
+  redraftFailed: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.textSub, marginTop: -8 },
   redraftText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.green800 },
 });

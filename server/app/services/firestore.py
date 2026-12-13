@@ -6,6 +6,26 @@ from google.cloud import firestore
 from app.firestore import get_firestore_client
 
 
+def failure_updates(mode: str, code: str) -> dict[str, Any]:
+    """분석 실패를 기록할 값. 다시 쓰기(redraft)가 실패하면 이전 초안을 그대로 두고 draft로 돌린다.
+
+    redraft는 draft 상태에서만 시작하고(04-api.md) 진행 중에도 draft_text를 지우지 않으므로,
+    status만 draft로 되돌리면 앱이 이전 초안을 다시 편집·저장할 수 있다. 시도는 다시 쓰기 횟수에 센다.
+    """
+    if mode == "redraft":
+        return {
+            "status": "draft",
+            "progress": firestore.DELETE_FIELD,
+            "error": code,
+            "redraft_count": firestore.Increment(1),
+        }
+    return {
+        "status": "failed",
+        "progress": firestore.DELETE_FIELD,
+        "error": code,
+    }
+
+
 def write_if_current(
     uid: str,
     record_id: str,

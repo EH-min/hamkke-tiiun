@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, type ImageLoadEvent, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
@@ -51,6 +51,10 @@ export default function ThenNowScreen() {
   const today = useToday();
   const who = profile?.call_name ?? '아이';
   const [loaded, setLoaded] = useState<Record<string, true>>({}); // 이미지가 실제로 뜬 주소
+  // 사진 칸 높이 (02-ux.md S13 사진 비율): 사진마다 원본 비율(가로/세로)을 읽어 잘리지 않게 보여 주고,
+  // 두 칸 높이는 더 긴 쪽에 맞춘다(칸 폭 × 1.5까지). 비율을 읽기 전에는 이전 높이(195)를 쓴다.
+  const [ratios, setRatios] = useState<Record<string, number>>({}); // 주소 → 가로/세로
+  const [colWidth, setColWidth] = useState(0);
 
   // 사진이 있는 저장 기록을 오래된 순으로. 첫 기록과 최신 기록을 고른다.
   const shots: Shot[] = (records ?? [])
@@ -78,7 +82,15 @@ export default function ThenNowScreen() {
   const loadedPick = (slot: string, p?: { uri?: string }) => !!p?.uri && !!loaded[`${slot}|${p.uri}`];
   const shotReady = showingPhotos && loadedPick('first', firstPick) && (!latest || loadedPick('latest', latestPick));
   const { ref: shotRef, share, busy } = useShareImage('그때와 지금 공유', shotReady);
-  const onLoaded = (slot: string, uri?: string) => uri && setLoaded((l) => (l[`${slot}|${uri}`] ? l : { ...l, [`${slot}|${uri}`]: true }));
+  const onLoaded = (slot: string, uri?: string, e?: ImageLoadEvent) => {
+    if (!uri) return;
+    const { width, height } = e?.nativeEvent.source ?? { width: 0, height: 0 };
+    if (width > 0 && height > 0) setRatios((r) => (r[uri] === width / height ? r : { ...r, [uri]: width / height }));
+    setLoaded((l) => (l[`${slot}|${uri}`] ? l : { ...l, [`${slot}|${uri}`]: true }));
+  };
+  const shownRatios = [firstPick?.uri, latest ? latestPick?.uri : undefined].map((u) => (u ? ratios[u] : undefined)).filter((r): r is number => !!r);
+  const photoHeight = colWidth > 0 && shownRatios.length > 0 ? Math.min(colWidth * 1.5, Math.max(...shownRatios.map((r) => colWidth / r))) : PHOTO_FALLBACK_HEIGHT;
+  const onColLayout = (w: number) => setColWidth((c) => (Math.abs(c - w) < 1 ? c : w));
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   const home = () => router.replace('/');
 
@@ -155,10 +167,10 @@ export default function ThenNowScreen() {
           <Text style={styles.headline}>첫 사진을 남겼어요!</Text>
           <Text style={styles.sub}>다음에 찍은 사진과 이 사진을 함께 볼 수 있어요.</Text>
           <View style={styles.row}>
-            <Column label="첫날" uri={firstPick?.uri} onLoaded={() => onLoaded('first', firstPick?.uri)} onBroken={() => onBroken(firstPick?.path)} date={formatMonthDay(first.date)} />
+            <Column label="첫날" uri={firstPick?.uri} height={photoHeight} onWidth={onColLayout} onLoaded={(e) => onLoaded('first', firstPick?.uri, e)} onBroken={() => onBroken(firstPick?.path)} date={formatMonthDay(first.date)} />
             <View style={{ flex: 1, gap: 8 }}>
               <Text style={styles.colLabel}>다음 사진</Text>
-              <View style={[styles.photo, { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }]}>
+              <View style={[styles.photo, { height: photoHeight, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }]}>
                 <Text style={styles.waiting}>{'다음 기록에서\n비교할 수 있어요'}</Text>
               </View>
             </View>
@@ -179,8 +191,8 @@ export default function ThenNowScreen() {
         <Text style={styles.name}>{name}</Text>
         <Text style={styles.headline}>{days > 0 ? `${days}일 동안\n이만큼 자랐어요!` : '이만큼 자랐어요!'}</Text>
         <View style={styles.row}>
-          <Column label="첫날" uri={firstPick?.uri} onLoaded={() => onLoaded('first', firstPick?.uri)} onBroken={() => onBroken(firstPick?.path)} date={formatMonthDay(first.date)} />
-          <Column label={latest.date === today ? '오늘' : '최근'} uri={latestPick?.uri} onLoaded={() => onLoaded('latest', latestPick?.uri)} onBroken={() => onBroken(latestPick?.path)} date={formatMonthDay(latest.date)} />
+          <Column label="첫날" uri={firstPick?.uri} height={photoHeight} onWidth={onColLayout} onLoaded={(e) => onLoaded('first', firstPick?.uri, e)} onBroken={() => onBroken(firstPick?.path)} date={formatMonthDay(first.date)} />
+          <Column label={latest.date === today ? '오늘' : '최근'} uri={latestPick?.uri} height={photoHeight} onLoaded={(e) => onLoaded('latest', latestPick?.uri, e)} onBroken={() => onBroken(latestPick?.path)} date={formatMonthDay(latest.date)} />
         </View>
         {stickers}
       </View>
@@ -201,11 +213,14 @@ function Frame({ children, onBack }: { children: React.ReactNode; onBack: () => 
   );
 }
 
-function Column({ label, uri, date, onBroken, onLoaded }: { label: string; uri?: string; date: string; onBroken?: () => void; onLoaded?: () => void }) {
+const PHOTO_FALLBACK_HEIGHT = 195;
+
+function Column({ label, uri, date, height, onWidth, onBroken, onLoaded }: { label: string; uri?: string; date: string; height: number; onWidth?: (w: number) => void; onBroken?: () => void; onLoaded?: (e: ImageLoadEvent) => void }) {
   return (
     <View style={{ flex: 1, gap: 8 }}>
       <Text style={styles.colLabel}>{label}</Text>
-      <View style={[styles.photo, { backgroundColor: colors.surface, overflow: 'hidden' }]}>{uri ? <Image source={{ uri }} fadeDuration={0} onLoad={onLoaded} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}</View>
+      {/* 잘라 채우지 않고(contain) 원본 비율 그대로 담는다. 남는 자리는 기존 배경색 */}
+      <View onLayout={onWidth ? (e) => onWidth(e.nativeEvent.layout.width) : undefined} style={[styles.photo, { height, backgroundColor: colors.surface, overflow: 'hidden' }]}>{uri ? <Image source={{ uri }} fadeDuration={0} resizeMode="contain" onLoad={onLoaded} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}</View>
       <Text style={styles.date}>{date}</Text>
     </View>
   );
@@ -245,7 +260,7 @@ const styles = StyleSheet.create({
   tileImage: { width: 36, height: 36 },
   stickerImage: { width: 34, height: 34 },
   colLabel: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 21, color: colors.text },
-  photo: { height: 195, borderRadius: 8 },
+  photo: { borderRadius: 8 },
   date: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
   waiting: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub, textAlign: 'center' },
   tile: { flex: 1, height: 132, borderRadius: 8, alignItems: 'center', justifyContent: 'center', gap: 12 },

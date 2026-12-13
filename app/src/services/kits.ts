@@ -8,7 +8,11 @@ export interface Kit {
   crop_id: string;
   plant_name: string;
   plant_type: PlantType;
-  expected_days: number | null;
+  expected_days: number | null; // LG 상품 페이지 성장기간(평균) 주 × 7
+  germination_rate: number | null; // LG 상품 페이지 발아율 %
+  spec_source_url: string | null;
+  thinning_required: boolean | null;
+  support_required: boolean | null;
 }
 
 export const KITS = templates.kits as unknown as Kit[];

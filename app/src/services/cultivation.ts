@@ -38,6 +38,14 @@ export function stepGuide(c: Pick<CultivationDoc, 'schedule' | 'guide_index'>, s
   return guide ? { guide, question: question ?? '' } : null;
 }
 
+/** 상황 문구가 없을 때 홈 "다음에 할 일": schedule에서 현재 단계 다음 항목 이름(관리 항목은 짧은 이름). 마지막 단계면 없음 (05-agent.md). */
+export function nextScheduleTitle(c: Pick<CultivationDoc, 'schedule'>, step: RoadmapStep): string | undefined {
+  const i = c.schedule.findIndex((item) => item.kind === 'growth' && item.step === step);
+  const next = i >= 0 ? c.schedule[i + 1] : undefined;
+  if (!next) return undefined;
+  return next.kind === 'management' ? MANAGEMENT_LABEL[next.management_type] ?? next.title : next.title;
+}
+
 // TODO(docs): 오늘의 가이드 큰 제목은 새 시안(S4)에만 있고 템플릿(schedule)에는 없다. 문구가 정해지면 템플릿으로 옮긴다.
 const HEADLINE: Partial<Record<RoadmapStep, string>> = {
   plant: '오늘은 씨앗을 심어요',

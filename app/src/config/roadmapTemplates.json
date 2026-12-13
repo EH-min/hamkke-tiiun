@@ -5,8 +5,8 @@
       { "kind": "growth", "key": "wait" },
       { "kind": "growth", "key": "sprout" },
       { "kind": "management", "key": "thinning" },
-      { "kind": "management", "key": "support" },
       { "kind": "growth", "key": "leaf" },
+      { "kind": "management", "key": "support" },
       { "kind": "growth", "key": "harvest" }
     ],
     "growth_steps": {
@@ -16,16 +16,78 @@
       "leaf": { "title": "잎이 자라요", "guides": ["잎이 몇 장인지 세어 봐요.", "자를 대고 키를 재 봐요."], "questions": ["잎이 몇 장일까?", "어제보다 얼마나 자랐을까?"] },
       "harvest": { "title": "수확", "guides": ["수확 시기를 확인해요."], "questions": ["직접 키운 {plant_name}은 어떤 모습이야?"] }
     },
+    "situations": {
+      "waiting_early": {
+        "headline": "새싹이 올라왔는지 살펴봐요",
+        "guide": "틔운 미니는 싹이 트는 데 10~28일 걸려요. 칸마다 들여다봐요.",
+        "question": "어느 칸에서 제일 먼저 싹이 날까?",
+        "next": "새싹이 키트 위로 올라오면 솎아주기를 확인해요",
+        "next_alt": "새싹이 나오면 첫 모습을 사진으로 남겨요",
+        "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+      },
+      "waiting": {
+        "headline": "아직 싹을 기다리는 중이에요",
+        "guide": "아직 싹이 안 보여도 괜찮아요. 틔운 미니는 싹이 트는 데 10~28일 걸리고, 방 온도가 17~27℃일 때 잘 자라요.",
+        "question": "싹이 나오면 무슨 색일까?",
+        "next": "새싹이 키트 위로 올라오면 솎아주기를 확인해요",
+        "next_alt": "새싹이 나오면 첫 모습을 사진으로 남겨요",
+        "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+      },
+      "waiting_long": {
+        "headline": "싹이 아직 보이지 않나요?",
+        "guide": "28일이 지나도 싹이 안 보이면 물 높이, 조명, 방 온도(17~27℃)를 확인해 보세요. 너무 덥거나 추우면 싹이 안 트거나 곰팡이가 생길 수 있어요.",
+        "question": "싹이 나오려면 무엇이 필요할까?",
+        "next": "그래도 싹이 안 나오면 LG전자 고객센터에 물어볼 수 있어요",
+        "push": "싹이 아직 보이지 않나요? 물 높이와 조명, 방 온도를 확인해 보세요.",
+        "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+      },
+      "nutrient_day": {
+        "headline": "오늘은 영양제를 확인하는 날이에요",
+        "guide": "재배 2주 차부터 매주 영양제 A와 B를 1개씩 넣어요. 넣는 건 보호자가 해 주세요.",
+        "question": "영양제 A와 B를 같이 찾아볼까?",
+        "next": "다음 영양제 확인은 {next_nutrient_date}이에요",
+        "push": "오늘은 영양제를 확인하는 날이에요. 아이와 A와 B를 찾아보고, 넣는 건 보호자가 해 주세요.",
+        "method_title": "영양제 넣는 방법",
+        "method": { "steps": ["보호자가 영양제 A와 B를 1개씩 물탱크에 넣어요.", "물을 채워요."], "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit" },
+        "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit"
+      },
+      "just_sprouted": { "headline": "첫 새싹이 나왔어요", "guide": "빈 칸이 있어도 괜찮아요. {plant_name} 씨앗 키트의 발아율은 약 {rate}%예요.", "question": "처음 나온 잎은 어떤 모양이야?", "next": "새싹이 키트 위로 올라오면 솎아주기를 확인해요", "next_alt": "잎이 늘어나는지 살펴봐요" },
+      "thinning_check": {
+        "headline": "한 칸에 새싹이 몇 개 자랐나요?",
+        "guide": "한 구멍에 새싹이 여러 개라면 가장 튼튼한 새싹 하나만 남기고, 나머지는 보호자가 가위로 잘라 줘요.",
+        "question": "어떤 새싹이 가장 튼튼해 보이니?",
+        "next": "잎이 자라면 잎의 개수와 크기를 살펴봐요",
+        "push": "새싹이 여러 개 자랐나요? 오늘은 솎아주기가 필요한지 확인해 보세요.",
+        "method_title": "솎아주기 방법",
+        "method_from": "thinning",
+        "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+      },
+      "leaf_growing": {
+        "headline": "잎이 얼마나 자랐을까요?",
+        "guide": "식물이 9cm 이상 또는 레벨 업 스티커까지 자라면 연장 막대를 끼워요. 너무 일찍 끼우면 빛이 멀어져요.",
+        "question": "자를 대 보면 어디까지 자랐을까?",
+        "next": "평균 성장기간으로 보면 {harvest_date}쯤 다 자라요",
+        "next_alt": "열매가 제 색으로 익으면 가위로 수확해요",
+        "method_title": "연장 막대 설치 방법",
+        "method": { "steps": ["자를 대고 식물 키를 재거나 레벨 업 스티커와 비교해요.", "9cm 이상이거나 스티커까지 자랐으면 연장 막대를 끼워요."], "source_url": "https://www.lge.co.kr/support/solutions-20152666777834" },
+        "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+      },
+      "harvest_check": {
+        "headline": "수확할 준비가 되었는지 확인해요",
+        "guide": "심은 지 {harvest_weeks}주가 지나 수확할 수 있는 시기예요. 잘 자란 잎부터 먼저 잘라도 돼요.",
+        "question": "가장 큰 잎은 어디 있을까?",
+        "next": "수확하면 [수확했어요]를 눌러 앨범을 만들어요",
+        "push": "{plant_name}의 수확 시기가 가까워졌어요. 아이와 가장 큰 잎을 찾아보세요.",
+        "source_url": "https://www.lge.co.kr/support/solutions-20153722445753"
+      }
+    },
     "management_schedules": {
       "thinning": {
         "title": "{plant_name} 솎아주기",
         "guides": ["솎아주기 안내가 필요한 작물이에요."],
         "questions": ["새싹의 변화를 살펴볼까?"],
         "method": {
-          "steps": [
-            "씨앗 키트의 한 구멍에 새싹이 여러 개라면 가장 튼튼해 보이는 하나를 골라요.",
-            "보호자가 남길 새싹을 피해 나머지 새싹 줄기를 가위로 잘라요."
-          ],
+          "steps": ["씨앗 키트의 한 구멍에 새싹이 여러 개라면 가장 튼튼해 보이는 하나를 골라요.", "보호자가 남길 새싹을 피해 나머지 새싹 줄기를 가위로 잘라요."],
           "image_url": "https://gscs.lge.com/gscs/support/fileupload/downloadFile.do?fileId=ITkOPxUDMy1dtFJytzkPg&portalId=P1",
           "image_alt": "씨앗 키트에서 새싹 줄기를 가위로 솎아주는 모습",
           "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
@@ -36,16 +98,14 @@
         "guides": ["지지대 안내가 필요한 작물이에요."],
         "questions": ["줄기가 잘 자라고 있는지 살펴볼까?"],
         "method": {
-          "steps": [
-            "노란 꽃이 피면 보호자가 줄기 아래쪽의 오래된 잎을 정리해요.",
-            "줄기를 받칠 수 있는 원예용 철사를 약 10cm 길이로 준비해요.",
-            "철사를 줄기 옆 배지에 키트 바닥까지 꽂고, 줄기와 철사를 벨크로 끈 등으로 느슨하게 묶어요."
-          ],
+          "steps": ["노란 꽃이 피면 보호자가 줄기 아래쪽의 오래된 잎을 정리해요.", "줄기를 받칠 수 있는 원예용 철사를 약 10cm 길이로 준비해요.", "철사를 줄기 옆 배지에 키트 바닥까지 꽂고, 줄기와 철사를 벨크로 끈 등으로 느슨하게 묶어요."],
           "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit"
         }
       }
     },
-    "conditional_management": { "thinning": "thinning_required", "support": "support_required" }
+    "conditional_management": { "thinning": "thinning_required", "support": "support_required" },
+    "harvest_from_days": { "leafy": 28, "herb": 42 },
+    "harvest_source_url": "https://www.lge.co.kr/support/solutions-20153722445753"
   },
   "product_mappings": [
     { "product_code": "LPM41", "kit_ids": ["cheongchima_lettuce"], "device_compatibility": "전제품용", "sales_status": "판매 중" },
@@ -65,25 +125,218 @@
     { "product_code": "LPM60", "kit_ids": ["cherry_tomato"], "device_compatibility": "미니용", "sales_status": "판매 중" },
     { "product_code": "LPM61", "kit_ids": ["yellow_cherry_tomato"], "device_compatibility": "미니용", "sales_status": "판매 중" },
     { "product_code": "LPM62", "kit_ids": ["sunflower"], "device_compatibility": "미니용", "sales_status": "판매 중" },
-    { "product_code": "LPE03", "kit_ids": ["cheongchima_lettuce", "vitamin_greens", "dill", "kale", "romaine", "perilla", "butterhead_lettuce", "marigold_orange", "marigold_yellow", "gazania_red", "snapdragon_pink", "impatiens_white", "osteospermum_white", "french_marigold_mix", "cherry_tomato", "yellow_cherry_tomato", "sunflower"], "device_compatibility": "미니용", "sales_status": "판매 중" }
+    {
+      "product_code": "LPE03",
+      "kit_ids": [
+        "cheongchima_lettuce",
+        "vitamin_greens",
+        "dill",
+        "kale",
+        "romaine",
+        "perilla",
+        "butterhead_lettuce",
+        "marigold_orange",
+        "marigold_yellow",
+        "gazania_red",
+        "snapdragon_pink",
+        "impatiens_white",
+        "osteospermum_white",
+        "french_marigold_mix",
+        "cherry_tomato",
+        "yellow_cherry_tomato",
+        "sunflower"
+      ],
+      "device_compatibility": "미니용",
+      "sales_status": "판매 중"
+    }
   ],
   "kits": [
-    { "kit_id": "cheongchima_lettuce", "crop_id": "red_leaf_lettuce", "plant_name": "청치마상추", "plant_type": "leafy", "expected_days": null, "thinning_required": true, "support_required": false },
-    { "kit_id": "vitamin_greens", "crop_id": "vitamin_greens", "plant_name": "비타민", "plant_type": "leafy", "expected_days": null, "thinning_required": true, "support_required": false },
-    { "kit_id": "dill", "crop_id": "dill", "plant_name": "딜", "plant_type": "herb", "expected_days": null, "thinning_required": false, "support_required": false },
-    { "kit_id": "kale", "crop_id": "kale", "plant_name": "케일", "plant_type": "leafy", "expected_days": null, "thinning_required": true, "support_required": false },
-    { "kit_id": "romaine", "crop_id": "romaine", "plant_name": "로메인", "plant_type": "leafy", "expected_days": null, "thinning_required": true, "support_required": false },
-    { "kit_id": "perilla", "crop_id": "perilla", "plant_name": "깻잎", "plant_type": "leafy", "expected_days": null, "thinning_required": true, "support_required": false },
-    { "kit_id": "butterhead_lettuce", "crop_id": "butterhead_lettuce", "plant_name": "버터헤드상추", "plant_type": "leafy", "expected_days": null, "thinning_required": true, "support_required": false },
-    { "kit_id": "marigold_orange", "crop_id": "marigold_orange", "plant_name": "메리골드(주황색)", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false },
-    { "kit_id": "marigold_yellow", "crop_id": "marigold_yellow", "plant_name": "메리골드(노란색)", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false },
-    { "kit_id": "gazania_red", "crop_id": "gazania_red", "plant_name": "가자니아(다홍색)", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false },
-    { "kit_id": "snapdragon_pink", "crop_id": "snapdragon_pink", "plant_name": "금어초(분홍색)", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false },
-    { "kit_id": "impatiens_white", "crop_id": "impatiens_white", "plant_name": "임파첸스(흰색)", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false },
-    { "kit_id": "osteospermum_white", "crop_id": "osteospermum_white", "plant_name": "오스테오스퍼멈(흰색)", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false },
-    { "kit_id": "french_marigold_mix", "crop_id": "french_marigold_mix", "plant_name": "천수국(혼합색)", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false },
-    { "kit_id": "cherry_tomato", "crop_id": "cherry_tomato", "plant_name": "방울토마토", "plant_type": "fruiting", "expected_days": null, "thinning_required": true, "support_required": true },
-    { "kit_id": "yellow_cherry_tomato", "crop_id": "yellow_cherry_tomato", "plant_name": "방울토마토(노란색)", "plant_type": "fruiting", "expected_days": null, "thinning_required": true, "support_required": true },
-    { "kit_id": "sunflower", "crop_id": "sunflower", "plant_name": "해바라기", "plant_type": "flower", "expected_days": null, "thinning_required": true, "support_required": false }
+    {
+      "kit_id": "cheongchima_lettuce",
+      "crop_id": "red_leaf_lettuce",
+      "plant_name": "청치마상추",
+      "plant_type": "leafy",
+      "expected_days": 35,
+      "germination_rate": 70,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm11",
+      "thinning_required": true,
+      "support_required": false
+    },
+    {
+      "kit_id": "vitamin_greens",
+      "crop_id": "vitamin_greens",
+      "plant_name": "비타민",
+      "plant_type": "leafy",
+      "expected_days": 35,
+      "germination_rate": 70,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm12",
+      "thinning_required": true,
+      "support_required": false
+    },
+    {
+      "kit_id": "dill",
+      "crop_id": "dill",
+      "plant_name": "딜",
+      "plant_type": "herb",
+      "expected_days": 35,
+      "germination_rate": 50,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm14",
+      "thinning_required": false,
+      "support_required": false
+    },
+    {
+      "kit_id": "kale",
+      "crop_id": "kale",
+      "plant_name": "케일",
+      "plant_type": "leafy",
+      "expected_days": 42,
+      "germination_rate": 70,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm28",
+      "thinning_required": true,
+      "support_required": false
+    },
+    {
+      "kit_id": "romaine",
+      "crop_id": "romaine",
+      "plant_name": "로메인",
+      "plant_type": "leafy",
+      "expected_days": 35,
+      "germination_rate": 70,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm31",
+      "thinning_required": true,
+      "support_required": false
+    },
+    {
+      "kit_id": "perilla",
+      "crop_id": "perilla",
+      "plant_name": "깻잎",
+      "plant_type": "leafy",
+      "expected_days": 42,
+      "germination_rate": 60,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm23",
+      "thinning_required": true,
+      "support_required": false
+    },
+    {
+      "kit_id": "butterhead_lettuce",
+      "crop_id": "butterhead_lettuce",
+      "plant_name": "버터헤드상추",
+      "plant_type": "leafy",
+      "expected_days": 49,
+      "germination_rate": 70,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm33",
+      "thinning_required": true,
+      "support_required": false
+    },
+    {
+      "kit_id": "marigold_orange",
+      "crop_id": "marigold_orange",
+      "plant_name": "메리골드(주황색)",
+      "plant_type": "flower",
+      "expected_days": 56,
+      "germination_rate": 60,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm15",
+      "thinning_required": true,
+      "support_required": false
+    },
+    {
+      "kit_id": "marigold_yellow",
+      "crop_id": "marigold_yellow",
+      "plant_name": "메리골드(노란색)",
+      "plant_type": "flower",
+      "expected_days": 56,
+      "germination_rate": 60,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm16",
+      "thinning_required": true,
+      "support_required": false
+    },
+    {
+      "kit_id": "gazania_red",
+      "crop_id": "gazania_red",
+      "plant_name": "가자니아(다홍색)",
+      "plant_type": "flower",
+      "expected_days": 63,
+      "germination_rate": 60,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm18",
+      "thinning_required": true,
+      "support_required": false
+    },
+    {
+      "kit_id": "snapdragon_pink",
+      "crop_id": "snapdragon_pink",
+      "plant_name": "금어초(분홍색)",
+      "plant_type": "flower",
+      "expected_days": 56,
+      "germination_rate": 60,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm25",
+      "thinning_required": true,
+      "support_required": false
+    },
+    {
+      "kit_id": "impatiens_white",
+      "crop_id": "impatiens_white",
+      "plant_name": "임파첸스(흰색)",
+      "plant_type": "flower",
+      "expected_days": 63,
+      "germination_rate": 60,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm26",
+      "thinning_required": true,
+      "support_required": false
+    },
+    {
+      "kit_id": "osteospermum_white",
+      "crop_id": "osteospermum_white",
+      "plant_name": "오스테오스퍼멈(흰색)",
+      "plant_type": "flower",
+      "expected_days": 70,
+      "germination_rate": 60,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm37",
+      "thinning_required": true,
+      "support_required": false
+    },
+    {
+      "kit_id": "french_marigold_mix",
+      "crop_id": "french_marigold_mix",
+      "plant_name": "천수국(혼합색)",
+      "plant_type": "flower",
+      "expected_days": 70,
+      "germination_rate": 60,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm59",
+      "thinning_required": true,
+      "support_required": false
+    },
+    {
+      "kit_id": "cherry_tomato",
+      "crop_id": "cherry_tomato",
+      "plant_name": "방울토마토",
+      "plant_type": "fruiting",
+      "expected_days": 63,
+      "germination_rate": 70,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm29",
+      "thinning_required": true,
+      "support_required": true
+    },
+    {
+      "kit_id": "yellow_cherry_tomato",
+      "crop_id": "yellow_cherry_tomato",
+      "plant_name": "방울토마토(노란색)",
+      "plant_type": "fruiting",
+      "expected_days": 63,
+      "germination_rate": 70,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm38",
+      "thinning_required": true,
+      "support_required": true
+    },
+    {
+      "kit_id": "sunflower",
+      "crop_id": "sunflower",
+      "plant_name": "해바라기",
+      "plant_type": "flower",
+      "expected_days": 70,
+      "germination_rate": 60,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm62",
+      "thinning_required": true,
+      "support_required": false
+    }
   ]
 }

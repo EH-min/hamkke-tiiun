@@ -37,7 +37,7 @@ def recommend_family_activity(
     return {
         "status": "suggested",
         "activity": {
-            "activityId": f"slot-{recommendation['cadence_slot']}",
+            "activityId": recommendation.get("activity_id") or f"slot-{recommendation['cadence_slot']}",
             "activityType": recommendation["activity_type"],
             "title": recommendation["title"],
             "description": recommendation["description"],

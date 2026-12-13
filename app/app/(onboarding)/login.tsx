@@ -36,7 +36,7 @@ export default function LoginScreen() {
           <Image source={require('../../assets/images/logo.png')} style={styles.logo} accessibilityIgnoresInvertColors />
           <Text style={styles.name}>함께틔운</Text>
         </View>
-        <Text style={styles.slogan}>{'아이와 함께 키운 식물이\n하루하루 일기가 돼요'}</Text>
+        <Text style={styles.slogan}>{'오늘의 돌봄부터\n함께한 기억까지'}</Text>
       </View>
 
       <View style={styles.actions}>

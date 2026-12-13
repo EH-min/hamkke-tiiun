@@ -13,6 +13,7 @@ import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
 import { displayStep, plantedDay, STEP_ORDER, stepGuide, stepNumber, stepTitle } from '@/services/cultivation';
 import { formatMonthDay } from '@/services/kst';
+import { expectedHarvestDate } from '@/services/situation';
 import { recordStep, thumbPath } from '@/services/records';
 import { stepImage } from '@/services/stepImages';
 import type { CultivationDoc, ManagementScheduleItem } from '@/types/cultivation';
@@ -23,19 +24,25 @@ import type { RecordDoc } from '@/types/record';
 // 현재 단계는 display_step 기준(심은 다음 날부터 ②)이다.
 // TODO(docs): 가이드의 짧은 제목(시안의 "잎 세기"·"키 재기"·"솎아주기")은 템플릿(schedule)에 없어서 안내 문장을 그대로 보여 준다.
 // TODO(docs): 기록 없이 지난 단계 문구는 문서의 "지나감 · 기록 없음"을 쓰되, 시안이 싹 기다리기만 "지난 기간"으로 둬서 같은 규칙으로 따랐다.
-// TODO(docs): 예상 시기는 키트의 expected_days가 모두 null이라 ⑤는 "예상 시기 미정", 나머지는 "예정"으로 둔다.
+// 2026-12-13 개편(02-ux.md S5): 관리 일정은 바로 앞 생육 단계 아래 '다음에 할 일'·'지난 관리 안내'로, ⑤는 "M월 D일쯤 · 평균 성장기간 기준".
 type State = 'achieved' | 'period' | 'skipped' | 'current' | 'future';
 
-// 현재 단계 앞에 놓인 관리 일정(솎아주기 등). 같은 단계의 가이드 목록 위에 접이식 안내(ManagementGuide)로 함께 보여 준다.
-function managementBefore(c: CultivationDoc, step: RoadmapStep): ManagementScheduleItem[] {
-  const out: ManagementScheduleItem[] = [];
+// 생육 단계마다 바로 뒤에 놓인 관리 일정(솎아주기 → 새싹 만나기, 지지대 → 잎이 자라요). 옛 재배는 schedule 순서 그대로 따른다.
+function managementAfter(c: CultivationDoc): Partial<Record<RoadmapStep, ManagementScheduleItem[]>> {
+  const out: Partial<Record<RoadmapStep, ManagementScheduleItem[]>> = {};
+  let last: RoadmapStep | null = null;
   for (const item of c.schedule) {
-    if (item.kind === 'growth') {
-      if (item.step === step) return out;
-      out.length = 0;
-    } else out.push(item);
+    if (item.kind === 'growth') last = item.step;
+    else if (last) (out[last] ??= []).push(item);
   }
-  return [];
+  return out;
+}
+
+// ⑤ 수확 예상 시기: 열매 작물은 날짜 대신 익는 모습으로, 성장기간이 없으면 미정
+function harvestHint(c: CultivationDoc): { line: string; note?: string } {
+  if (c.plant_type === 'fruiting') return { line: '열매가 제 색으로 익으면 수확해요' };
+  const date = expectedHarvestDate(c);
+  return date ? { line: `${formatMonthDay(date)}쯤 · 평균 성장기간 기준`, note: '환경에 따라 달라질 수 있어요' } : { line: '예상 시기 미정' };
 }
 
 // 단계별 달성일 사진: 그 단계로 저장된 기록 중 달성일의 기록, 없으면 가장 이른 기록
@@ -89,6 +96,8 @@ function Body({ c, today, records, urls }: { c: CultivationDoc; today: string; r
   const item = c.schedule.find((i) => i.kind === 'growth' && i.step === current);
   // guide_index가 가이드 수를 넘으면 stepGuide처럼 첫 가이드로 본다
   const guideIndex = current === 'leaf' && item?.guides[c.guide_index] !== undefined ? c.guide_index : 0;
+  const management = managementAfter(c);
+  const harvest = harvestHint(c);
 
   return (
     <ScrollView contentContainerStyle={styles.body}>
@@ -116,32 +125,45 @@ function Body({ c, today, records, urls }: { c: CultivationDoc; today: string; r
           const photo = (state === 'achieved' || state === 'period') && records ? achievedPhoto(records, step, doneAt) : undefined;
           const periodDate = state === 'period' && records ? earliestRecordDate(records, step) : undefined;
           return (
-            <View key={step} style={styles.row}>
-              <Marker step={step} ring={state === 'achieved' || state === 'current'} faded={state === 'skipped' || (state === 'future' && step === 'harvest')} plantType={c.plant_type} />
-              {state === 'current' ? (
-                <View style={styles.card}>
-                  <View style={styles.cardHead}>
-                    <Text style={styles.cardTitle}>{title}</Text>
-                    <View style={[styles.chip, { height: 28 }]}>
-                      <Text style={styles.chipText}>현재</Text>
+            <View key={step}>
+              <View style={styles.row}>
+                <Marker step={step} ring={state === 'achieved' || state === 'current'} faded={state === 'skipped' || (state === 'future' && step === 'harvest')} plantType={c.plant_type} />
+                {state === 'current' ? (
+                  <View style={styles.card}>
+                    <View style={styles.cardHead}>
+                      <Text style={styles.cardTitle}>{title}</Text>
+                      <View style={[styles.chip, { height: 28 }]}>
+                        <Text style={styles.chipText}>현재</Text>
+                      </View>
                     </View>
+                    <CurrentGuide c={c} step={step} guideIndex={guideIndex} fallback={todayGuide} harvest={harvest} />
                   </View>
-                  <CurrentGuide c={c} step={step} guideIndex={guideIndex} fallback={todayGuide} />
-                </View>
-              ) : (
-                <View style={styles.content}>
-                  <Text style={[styles.stepTitle, state === 'future' && styles.stepTitleOff]}>{title}</Text>
-                  {state === 'achieved' && doneAt ? (
-                    <View style={styles.doneRow}>
-                      <Icon name="analysis-done" size={14} />
-                      <Text style={styles.doneText}>{formatMonthDay(doneAt)}</Text>
-                    </View>
-                  ) : (
-                    <Text style={styles.stepSub}>{state === 'period' ? (periodDate ? `${formatMonthDay(periodDate)} · 지난 기간` : '지난 기간') : state === 'skipped' ? '지나감 · 기록 없음' : step === 'harvest' ? '예상 시기 미정' : '예정'}</Text>
-                  )}
-                </View>
-              )}
-              {photo && urls[photo] ? <Image source={{ uri: urls[photo] }} style={styles.photo} accessibilityIgnoresInvertColors /> : null}
+                ) : (
+                  <View style={styles.content}>
+                    <Text style={[styles.stepTitle, state === 'future' && styles.stepTitleOff]}>{title}</Text>
+                    {state === 'achieved' && doneAt ? (
+                      <View style={styles.doneRow}>
+                        <Icon name="analysis-done" size={14} />
+                        <Text style={styles.doneText}>{formatMonthDay(doneAt)}</Text>
+                      </View>
+                    ) : (
+                      <Text style={styles.stepSub}>{state === 'period' ? (periodDate ? `${formatMonthDay(periodDate)} · 지난 기간` : '지난 기간') : state === 'skipped' ? '지나감 · 기록 없음' : step === 'harvest' ? harvest.line : '예정'}</Text>
+                    )}
+                    {state === 'future' && step === 'harvest' && !!harvest.note && <Text style={styles.stepSub}>{harvest.note}</Text>}
+                  </View>
+                )}
+                {photo && urls[photo] ? <Image source={{ uri: urls[photo] }} style={styles.photo} accessibilityIgnoresInvertColors /> : null}
+              </View>
+              {(management[step] ?? []).map((m) => {
+                // 붙은 생육 단계가 지났으면 '지난 관리 안내'(접힘), 지금·앞으로면 '다음에 할 일'. 했는지는 알 수 없어 완료 표시는 하지 않는다 (02-ux.md S5)
+                const past = state === 'achieved' || state === 'period' || state === 'skipped';
+                return (
+                  <View key={m.management_type} style={[styles.mgmt, state === 'future' && { opacity: 0.6 }]}>
+                    <Text style={styles.mgmtLabel}>{past ? '↳ 지난 관리 안내' : '↳ 다음에 할 일'}</Text>
+                    <ManagementGuide item={m} />
+                  </View>
+                );
+              })}
             </View>
           );
         })}
@@ -151,16 +173,21 @@ function Body({ c, today, records, urls }: { c: CultivationDoc; today: string; r
 }
 
 // 현재 단계 카드 안: 가이드가 여럿이면 목록(오늘 것 강조), 하나면 "오늘의 가이드" + 질문 (시안 ①·②·③·④)
-function CurrentGuide({ c, step, guideIndex, fallback }: { c: CultivationDoc; step: RoadmapStep; guideIndex: number; fallback: { guide: string; question: string } | null }) {
+function CurrentGuide({ c, step, guideIndex, fallback, harvest }: { c: CultivationDoc; step: RoadmapStep; guideIndex: number; fallback: { guide: string; question: string } | null; harvest: { line: string; note?: string } }) {
   const item = c.schedule.find((i) => i.kind === 'growth' && i.step === step);
-  const before = managementBefore(c, step);
   const guides = item?.guides ?? [];
   const question = item?.questions[guideIndex] ?? item?.questions[0] ?? fallback?.question;
 
   // ⑤ 수확은 현재여도 예상 시기만 보여 준다 (02-ux.md S5)
-  if (step === 'harvest') return <Text style={styles.stepSub}>예상 시기 미정</Text>;
+  if (step === 'harvest')
+    return (
+      <View style={{ gap: 2 }}>
+        <Text style={styles.stepSub}>{harvest.line}</Text>
+        {!!harvest.note && <Text style={styles.stepSub}>{harvest.note}</Text>}
+      </View>
+    );
 
-  if (before.length === 0 && guides.length <= 1) {
+  if (guides.length <= 1) {
     return (
       <>
         <Text style={styles.todayLabel}>오늘의 가이드</Text>
@@ -178,11 +205,6 @@ function CurrentGuide({ c, step, guideIndex, fallback }: { c: CultivationDoc; st
   return (
     <>
       <View style={{ gap: 4 }}>
-        {before.map((m) => (
-          <View key={m.management_type} style={{ marginBottom: 4 }}>
-            <ManagementGuide item={m} />
-          </View>
-        ))}
         {guides.map((g, i) =>
           i === guideIndex ? (
             <View key={g} style={styles.todayBox}>
@@ -245,6 +267,8 @@ const styles = StyleSheet.create({
   stepSub: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
   doneRow: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 19 },
   doneText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  mgmt: { marginLeft: 56, marginTop: -4, marginBottom: 14, gap: 6 },
+  mgmtLabel: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 18, color: colors.green800 },
   photo: { position: 'absolute', right: 0, top: 6, width: 58, height: 58, borderRadius: 8, backgroundColor: colors.surface },
 
   card: { flex: 1, marginLeft: -4, marginBottom: 12, padding: 13, borderRadius: 12, borderWidth: 1.1, borderColor: colors.green800, backgroundColor: colors.raised, gap: 10 },

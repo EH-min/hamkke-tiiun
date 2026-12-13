@@ -140,11 +140,21 @@ class CultivationDoc(_Model):
     created_at: AwareDatetime
 
 
+# 2026-12-13 개편: long_gap을 없애고 nutrient_day·leaf_growing·harvest_check를 더했다 (05-agent.md "지금 상태").
+# 개편 전에 저장된 추천 문서에는 long_gap이 남아 있을 수 있어 읽을 때만 허용한다.
+SituationCode = Literal[
+    "waiting_early", "waiting", "waiting_long", "just_sprouted", "thinning_check",
+    "nutrient_day", "leaf_growing", "harvest_check", "long_gap",
+]
+
+
 class ActivityRecommendationDoc(_Model):
     status: Literal["suggested"]
     source: Literal["gemini"]
     cadence_slot: int = Field(ge=0)
     scheduled_date: KstDate
+    state_key: Omittable[str] = None  # 만들 때의 지금 상태. 바뀌면 새 추천을 만든다 (05-agent.md)
+    situation: Omittable[SituationCode] = None
     activity_type: ActivityRecommendationType
     title: str = Field(min_length=2, max_length=60)
     description: str = Field(min_length=5, max_length=300)

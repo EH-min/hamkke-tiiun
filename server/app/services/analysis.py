@@ -2,9 +2,7 @@ import logging
 import time
 from typing import Any
 
-from google.cloud import firestore
-
-from app.services.firestore import write_if_current
+from app.services.firestore import failure_updates, write_if_current
 from agent.graph import diary_graph
 from agent.vision import SafetyBlockedError
 
@@ -26,11 +24,7 @@ def _mark_failed(
         run,
         record_instance_id,
         mode,
-        {
-            "status": "failed",
-            "progress": firestore.DELETE_FIELD,
-            "error": code,
-        },
+        failure_updates(mode, code),
     )
 
 
