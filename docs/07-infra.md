@@ -123,6 +123,12 @@ server/
 
 19:00 KST, `push_enabled=true`이고 `push_token`이 있는 사용자의 활성 재배를 확인한다. 오늘 가이드(`display_step` 또는 ④의 `guide_index`)가 전날과 달라졌거나, 해당 재배의 마지막 `status=saved` 기록(roadmap/free)이 3일 이상 전이면 템플릿의 현재 `guides` 문구를 Expo Push API로 한 통 보낸다. 저장 기록이 없으면 `planted_at`을 기준 날짜로 쓴다. 발송 직전에 `push_enabled`와 현재 `push_token`을 다시 확인한다. 티켓이 Firestore에 기록된 뒤 같은 날짜의 Scheduler 재호출은 중복 발송하지 않는다. 다만 Expo가 접수한 뒤 응답을 잃은 경우에는 재시도 과정에서 중복 접수될 수 있다(Expo 요청과 Firestore 기록은 하나의 트랜잭션이 아님). 공통 Expo 인증 오류(HTTP 401/403)는 작업 실패로 반환한다. 일시 오류나 진행 중 임대가 있는 사용자를 기록하고 나머지 대상 발송을 계속한 뒤, 미처리 대상이 있으면 Scheduler 재시도를 요청한다. 오늘 가이드 상태는 `daily_push_state/current`에 기록한다. 각 날짜별 결과는 `daily_push_deliveries/{YYYY-MM-DD}`에 둔다. 메시지에는 가이드 문구만 사용하며 아이 이름, 사진, 관찰 메모는 보내지 않는다. 분석 완료 푸시는 없다. `EXPO_ACCESS_TOKEN`은 Expo Push Security를 켠 경우에만 Secret Manager에서 설정한다.
 
+**할 일이 있는 날만 보내기 (2026-12-13 개편, 개발 예정, 우선순위 P2)**: 위 발송 조건(가이드 변경·3일 무기록)을 아래로 바꾼다. 나머지(대상 사용자, 토큰 확인, 중복 방지, 채널 `guide`, 영수증)는 그대로다.
+- 오늘(KST) 활성 재배의 지금 상태(`05-agent.md`)를 계산한다. 푸시 대상 코드는 `push` 문구가 있는 `nutrient_day`, `thinning_check`, `harvest_check`, `waiting_long`뿐이다. 그 밖이거나 상황이 없으면 보내지 않는다(`skipped`).
+- 같은 할 일이 매일 반복되지 않게 한다. `nutrient_day`는 날짜 조건 자체가 7일에 한 번이라 그날 보낸다. `thinning_check`, `harvest_check`, `waiting_long`은 이 재배에서 그 코드로 **처음 들어선 날 한 번만** 보낸다(`daily_push_state/current.pushed_situations`에 날짜가 있으면 다시 보내지 않는다).
+- 제목은 "함께틔운", 본문은 그 코드의 `push` 문구(`{plant_name}` 치환). 아이 이름, 사진, 관찰 메모는 넣지 않는다.
+- 하루 한 통을 넘기지 않는다.
+
 매시 20분 KST에 `/tasks/push-receipts`를 호출해 15분 이상 지난 Expo 티켓의 영수증을 조회한다. 영수증 조회 전 날짜만으로 대기 티켓을 삭제하지 않는다. 24시간이 지나 조회할 수 없게 된 경우에만 `expired`로 표시하고, 처리된 결과와 티켓 없이 임대가 만료되거나 해제된 발송 기록은 발송일 이틀 뒤부터 정리한다. Expo가 `DeviceNotRegistered`를 반환하면 저장한 발송 토큰이 현재 사용자 토큰과 일치할 때만 삭제한다. ① 서비스 계정은 데이터·외부 API 접근, ② Cloud Tasks 서비스 계정은 기록·앨범 작업 호출, ③ 전용 Scheduler 서비스 계정은 일일 푸시 및 영수증 경로 호출만 담당한다. `/tasks/daily-push`와 `/tasks/push-receipts`는 `DAILY_PUSH_SA_EMAIL` 일치도 확인하므로 Cloud Tasks 호출 계정만으로는 호출할 수 없다. 임대가 이미 처리 중인 대상이나 Expo 일시 오류가 있으면 다른 대상 발송을 계속하고, 작업 끝에 재시도 응답을 반환한다. Cloud Scheduler의 재시도 정책은 5분 임대 만료 이후 다시 시도하도록 설정한다.
 
 ## 비용 메모

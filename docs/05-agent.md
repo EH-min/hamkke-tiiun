@@ -8,7 +8,7 @@
 
 추천 이유는 보호자에게 말하는 해요체로 쓰고 주체 높임 어미 `-시-`는 쓰지 않는다. 설문 답변, 후보의 종류·솎아주기·지지대 정보, 확인된 재배 이력과 저장 기록 요약을 근거로 쓴다. 선택한 종류와 다른 후보의 이유에는 참고한 활동 답변을 명시한다. 지지대 없이 기르기를 선택했다면 “지지대가 필요 없어요”라고 설명한다. 재배 이력이 있으면 결과 중 한 이유 이상에 확인된 사실을 넣는다. 기본 이유의 을/를은 괄호 앞 작물명의 받침으로 판단한다.
 
-원칙: **볼 수 있는 것은 AI, 정해진 것은 코드, 최종 결정은 부모.** 기본은 Gemini 1차 이해와 2차 글쓰기다. 일기 초안이 완전히 비었거나 호칭 치환 후 1,200자를 넘을 때만 2회까지 다시 생성한다.
+원칙: **볼 수 있는 것은 AI, 정해진 것은 코드, 최종 결정은 부모.** 기본은 Gemini 1차 이해와 2차 글쓰기다. 일기 초안이 완전히 비었거나 호칭 치환 후 1,200자를 넘거나, 금지 표현이 들어 있을 때만 2회까지 다시 생성한다(금지 표현 검사는 2026-12-13 개편, 구현 완료·서버 배포 완료·앱 APK 반영 전).
 
 ## 일기 그래프 (`server/agent/graph.py`)
 
@@ -39,14 +39,14 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 | 노드 | 하는 일 |
 |---|---|
 | `load_context` | Load the record, cultivation, and template. Exit unless status is `analyzing`, `analysis_run`, `record_instance_id`, and `analysis_mode` match the task, and `delete_pending` is false. Historical diary text is not sent to Gemini because past profile names may differ from current names. |
-| `check_quality` | 사진마다 EXIF 방향을 반영해 다시 인코딩하고 메타데이터를 제거한 뒤 선명도(라플라시안 분산 → 0~1)와 밝기(0~1)를 계산한다. 기준값은 `config/thresholds.json` → `BLURRY` / `TOO_DARK` / `TOO_BRIGHT`. Cloud Vision SafeSearch는 정리된 이미지에 **VERY_LIKELY일 때만** `UNSAFE`. 현재 사진 중 사용 가능한 사진이 있을 때만 비교 기록을 조회한다. **비교 사진 고르기**(`mode=full`, `kind=roadmap`일 때만, 코드): 같은 재배의 `saved` + `kind=roadmap` 기록 중 `record_date`가 이 기록보다 **이전**인 가장 늦은 기록 1개 → 그 기록에서 `usable=true`, `plant_closeup=true`, `subject=plant`인 첫 사진. 그런 사진이 없으면 비교하지 않으며 대표 사진으로 대체하지 않는다. 조회·다운로드·정리·SafeSearch 오류도 비교만 생략하고 현재 사진 분석을 계속한다. |
+| `check_quality` | 사진마다 EXIF 방향을 반영해 다시 인코딩하고 메타데이터를 제거한 뒤 선명도(라플라시안 분산 → 0~1)와 밝기(0~1)를 계산한다. 기준값은 `config/thresholds.json` → `BLURRY` / `TOO_DARK` / `TOO_BRIGHT`. Cloud Vision SafeSearch는 정리된 이미지에 **VERY_LIKELY일 때만** `UNSAFE`. 현재 사진 중 사용 가능한 사진이 있을 때만 비교 기록을 조회한다. **비교 사진 고르기**(`mode=full`, `kind=roadmap`일 때만, 코드): 같은 재배의 `saved` + `kind=roadmap` 기록 중 `record_date`가 이 기록보다 **이전**인 기록을 **최근 것부터 거슬러 올라가며**, 식물이 보이는 사진(`usable=true`, `relevant`가 false가 아님)이 있는 첫 기록과 비교한다. 사진은 `plant_closeup=true`+`subject=plant` → `plant_closeup=true` → `subject=plant` → `subject=both` 순으로 고른다(아이만 나온 사진은 쓰지 않는다). 식물 단독 사진을 따로 찍지 않아도 비교가 되게 하기 위해서다(2026-12-12 측정: 클로즈업만 쓰면 시연 12단계에서 비교 0/12). `generation`이 없는 사진은 건너뛴다. 조회·다운로드·정리·SafeSearch 오류도 비교만 생략하고 현재 사진 분석을 계속한다. |
 | `understand_photos` | Gemini 1차. Cloud Vision 검사를 통과한 동일한 정리 이미지 바이트를 보내 구조화 JSON을 받는다. 비교 사진이 있으면 같은 방식으로 정리·검사한 바이트를 "지난 기록(날짜)"이라고 표시해 **같은 요청에 1장 더** 넣고, 출력으로 `change`·`stage_reason`·`care_note`를 함께 받는다 (Gemini 호출 수는 그대로). 비교 사진을 포함한 요청이 안전 필터에 막히면 비교 사진 없이 현재 사진만으로 한 번 재시도한다. Cloud Vision 얼굴 감지로 `child_emotion` 보완(기쁨·놀람 가능성만, 신원 인식 없음). 결과를 `analysis`에 저장 |
-| `stage_gate` | **기준 단계** = 이 기록의 `record_date`와 같거나 이전 날짜의 저장된 기록 중 가장 뒤 단계, 없으면 `plant` (지난 날짜 기록이 나중에 올라와도 그 날 기준으로 판단하기 위해서. 오늘 기록이면 사실상 `current_step`). 믿을 만함 = `stage_confidence ≥ STAGE_CONF_MIN`(기본 0.7) **그리고** 기준 단계보다 이전이 아님 **그리고** 기준 단계에서 두 단계 이상 점프가 아님. 칸 수를 셀 때 `wait`(② 싹 기다리기)는 빼고 센다: `plant → sprout`(첫 새싹)은 1칸이라 통과, `plant → leaf`는 2칸이라 보류. 보류하면 기록의 `step` = 기준 단계(그대로 유지)로 두고, 부모가 단계 칩으로 고칠 수 있다. 초안은 그대로 쓴다. 통과하면 1차 결과의 `stage_reason`을 기록에 저장하고, 보류하면 저장하지 않는다(보이는 단계와 이유가 어긋나므로) |
+| `stage_gate` | **기준 단계** = 이 기록의 `record_date`와 같거나 이전 날짜의 저장된 기록 중 가장 뒤 단계, 없으면 `plant` (지난 날짜 기록이 나중에 올라와도 그 날 기준으로 판단하기 위해서. 오늘 기록이면 사실상 `current_step`). 믿을 만함 = `stage_confidence ≥ STAGE_CONF_MIN`(기본 0.7) **그리고** 기준 단계보다 이전이 아님 **그리고** 한 번에 앞으로 가는 칸 수가 **허용 칸 수 이하**. 허용 칸 수 = 1 + (기준 단계를 정한 마지막 저장 기록일부터 이 기록일까지 일수 ÷ 7, 버림)이고, 저장 기록이 없으면 `planted_at`부터 센다. 오래 기록하지 않은 뒤의 사진은 여러 단계를 건너뛸 수 있어서다(예: 심은 날 기록 뒤 38일 만의 잎 사진 → 허용 6칸 → `leaf` 통과. 이틀 전 기록 뒤라면 허용 1칸 → 보류). 칸 수를 셀 때 `wait`(② 싹 기다리기)는 빼고 센다. 심은 날이 아닌 기록에서 기준 단계가 `plant`이면 `wait`으로 본다(보류해도 ① 씨앗 심기로 저장하지 않는다). 보류하면 기록의 `step` = 기준 단계로 두고, 부모가 단계 칩으로 고칠 수 있다. 초안은 그대로 쓴다. 통과하면 1차 결과의 `stage_reason`을 기록에 저장하고, 보류하면 저장하지 않는다(보이는 단계와 이유가 어긋나므로) |
 | `match_roadmap` | `GrowthStage → RoadmapStep`. `record_date == planted_at`이면 `plant`. 기록의 `step` 저장. 재배의 단계·달성일은 저장 시점(PATCH)의 재계산 함수가 확정 |
-| `write_draft` | Gemini 2차. 1차 JSON + 현재 단계 이름 + 보호자 메모 + 말투로 3~4개 문장을 생성하고, 각 문장을 `lines` 배열의 별도 항목으로 받는다. 과거 일기 텍스트는 보내지 않는다. `activities`는 큰 분류이며, 사진 설명에 명시된 행동은 코드에 없더라도 쓸 수 있다. 분석·메모에 없는 사실은 추가하지 않는다. 표시 기준을 넘은 변화 문장이 있으면 사실로 써도 된다. `care_note`는 일기에 넣지 않는다. 아이는 `{아이}`로만, 바로 뒤 조사는 항상 가/는/를/와/랑 |
-| `check_draft` | 비었거나 공백뿐인 초안, 또는 `{아이}`를 `call_name`으로 치환한 최종 문장 길이(줄바꿈 포함)가 1,200자를 넘는 초안만 다시 생성한다(최대 2회). 유효한 초안은 줄 수나 문장을 편집하지 않고 그대로 `draft_text`로 전달한다. 세 번째 결과도 유효하지 않으면 해당 분석을 `failed`(`AI_ERROR`)로 끝내며 대체 문구를 만들지 않는다 |
+| `write_draft` | Gemini 2차. 1차 JSON + 현재 단계 이름 + **코드가 계산한 사실값**(아래 "일기 초안 구조") + 보호자 메모 + 말투로 2~3개 문장을 생성하고, 각 문장을 `lines` 배열의 별도 항목으로 받는다. 최근 일기는 표현 반복을 피하는 참고로만 보낸다(사실 근거로 쓰지 않는다). `activities`는 큰 분류이며, 사진 설명에 명시된 행동은 코드에 없더라도 쓸 수 있다. 분석·메모·사실값에 없는 사실은 추가하지 않는다. 표시 기준을 넘은 변화 문장이 있으면 사실로 써도 된다. `care_note`는 일기에 넣지 않는다. 아이는 `{아이}`로만, 바로 뒤 조사는 항상 가/는/를/와/랑 |
+| `check_draft` | 비었거나 공백뿐인 초안, `{아이}`를 `call_name`으로 치환한 최종 문장 길이(줄바꿈 포함)가 1,200자를 넘는 초안, **금지 표현이 들어 있는 초안**(아래 목록)을 다시 생성한다(최대 2회). 다시 요청할 때 걸린 표현을 알려 준다. 마지막 시도에도 금지 표현이 남으면 그 표현이 든 줄만 빼고 넘기고, 남는 줄이 없으면 `AI_ERROR`로 끝낸다. 유효한 초안은 줄 수나 문장을 편집하지 않고 그대로 `draft_text`로 전달한다. 세 번째 결과가 비었거나 길이를 넘으면 해당 분석을 `failed`(`AI_ERROR`)로 끝내며 대체 문구를 만들지 않는다. 세 번째 결과에 금지 표현만 남아 있으면 그 문장(줄)을 빼고, 남는 줄이 없으면 `failed`(`AI_ERROR`) |
 | `select_cover` | 점수 = 주인공(`config/cover_weights.json`: both 3 · plant 2 · child 1) + 좋은 표정 1 + 선명도. 동점이면 앞 순서 |
-| `save_result` | `{아이}` → `call_name` 치환, `status=draft`. 비교 사진이 있었으면 `change` 저장: `prev_*`와 `photo_index`(이번 기록의 `plant_closeup` 첫 사진, 없으면 대표 사진)는 항상, `kind`·`text`·`confidence`는 `change.confidence ≥ CHANGE_CONF_MIN`(기본 0.7)일 때만. `kind=roadmap`이고 1차 결과의 `care_note.confidence ≥ CARE_NOTE_CONF_MIN`(기본 0.85)이면 `care_note` 저장, 아니면 두지 않음 |
+| `save_result` | `{아이}` → `call_name` 치환, `status=draft`. 비교 사진이 있었으면 `change` 저장: `prev_*`와 `photo_index`(이번 기록에서 비교 사진 고르기와 같은 순서로 고른 사진, 없으면 대표 사진)는 항상, `kind`·`text`·`confidence`는 `change.confidence ≥ CHANGE_CONF_MIN`(기본 0.7)일 때만. `kind=roadmap`이고 1차 결과의 `care_note.confidence ≥ CARE_NOTE_CONF_MIN`(기본 0.85)이면 `care_note` 저장, 아니면 두지 않음 |
 | `request_retake` | `status=needs_retake`, `retake_reason`, `retake_tip` |
 
 **One guarded write path**: progress, final results, retake requests, and failure states use `services/firestore.py` `write_if_current(uid, rid, run, record_instance_id, mode, values)`. Its transaction requires the record to remain analyzing with the same incarnation, run, and mode, and not be pending deletion. Otherwise it returns `False` without writing.
@@ -63,6 +63,131 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 5. `leaf` 단계의 `guide_index`는 공식 근거가 있는 `guide_every_days`가 템플릿에 있을 때만 날짜로 계산한다. 주기가 없으면 `0`을 유지한다.
 
 **화면에 보여줄 단계 `display_step(cultivation, today)`** (저장하지 않고 읽을 때 계산, 앱 홈·로드맵과 서버 푸시가 같은 규칙): `current_step == plant`이고 오늘이 `planted_at` 다음 날 이후면 `wait`(② 싹 기다리기), 아니면 `current_step`. ②는 사진으로 달성하는 단계가 아니라 기간이므로, 심은 다음 날부터 홈 가이드·질문이 ②로 바뀐다. `current_step`과 `step_done_at`에는 영향이 없다.
+
+## 지금 상태 `growth_situation(cultivation, today, last_record_date)` — 오늘 할 일 + 다음에 올 일
+
+> **구현 상태 (2026-12-13)**: 구현 완료·서버 배포 완료·앱 APK 반영 전. `app/src/services/situation.ts`와 `server/app/services/growth_situation.py`가 이 절의 규칙으로 돈다(서버 테스트 `tests/test_growth_state.py`, 앱·서버 같은 입력 5,000건 결과 일치 확인).
+
+홈 가이드(S4), 가족 활동 추천, 일기 초안의 '다음에 올 일', 할 일이 있는 날 푸시가 **같은 상태**를 보게 하는 상황 판단. 저장하지 않고 읽을 때 계산한다. 앱 `app/src/services/situation.ts`와 서버 `server/app/services/growth_situation.py`가 같은 규칙이다(한쪽을 고치면 같은 커밋에서 다른 쪽도).
+
+**정확성의 근거는 AI가 아니라 규칙과 LG 공식 데이터다.** AI는 사진으로 단계(`current_step`)만 정하고, 무엇을 언제 할지는 아래 규칙이 정한다. 발표에서는 이 정확성을 "공식 기준에 따라 정의한 가이드 규칙 일치율"로 말하고, 식물학적 판단 정확도와 구분한다.
+
+### 입력 값
+
+| 값 | 정의 |
+|---|---|
+| `step` | `display_step(cultivation, today)` |
+| `d` | 경과일 = `today − planted_at` (일). 심은 날 0. 화면의 "N일째" = `d + 1` |
+| `days_in_step` | `today − step_done_at[step]` (일). 달성일이 없으면 없음 |
+| `plant_type` | 키트 템플릿 `plant_type` (`leafy`·`herb`·`flower`·`fruiting`) |
+| `expected_days` | 키트 템플릿 `expected_days` = LG 상품 페이지 성장기간(주) × 7 |
+| `germination_rate` | 키트 템플릿 `germination_rate` (LG 상품 페이지 발아율) |
+| `has_thinning` | 재배 `schedule`에 `management_type=thinning`이 있음 |
+| `harvest_from_days` | 템플릿 `common_template.harvest_from_days[plant_type]` = LG 수확 안내의 권장 수확기 (엽채류 28 · 허브류 42). `flower`·`fruiting`은 없음 |
+| `expected_harvest_date` | `planted_at + expected_days`. "M월 D일쯤"으로만 표기 |
+
+`last_record_date`(가장 최근 저장 기록 날짜, 자유 기록 포함, `delete_pending` 제외, 없으면 `planted_at`)는 상황 판단에 쓰지 않는다. 가족 활동과 일기에 사실값("지난 기록 뒤 N일")으로만 넘긴다. 개편 전의 `long_gap`("N일 만의 관찰이에요")은 **없앤다**: 기록 공백은 오늘 할 일이 아니고, 지난 날짜 기록을 몰아서 올리면 엉뚱한 숫자가 나왔다.
+
+### 우선순위 (위에서부터 처음 맞는 하나)
+
+| 순서 | 조건 | 상황 코드 | 근거 |
+|---|---|---|---|
+| 1 | `step=wait`, `d > 28` | `waiting_long` | LG: 발아 10~28일, 재배 보증 온도 17~27℃ |
+| 2 | `step ≠ plant`, `d ≥ 7`, `d % 7 = 0` | `nutrient_day` | LG 씨앗키트 가이드: 처음엔 물만, 재배 2주 차부터 매주 영양제 A·B 1개씩. **7일 간격 날짜는 팀이 정한 해석**(2026-12-13) |
+| 3 | `step=leaf`, `harvest_from_days`가 있고 `d ≥ harvest_from_days` | `harvest_check` | LG 수확 안내: 엽채류 4주 · 허브류 6주 이후 |
+| 4 | `step=wait`, `d < 10` | `waiting_early` | LG: 발아 10~28일 |
+| 5 | `step=wait`, `10 ≤ d ≤ 28` | `waiting` | 같음 |
+| 6 | `step=sprout`, `days_in_step ≤ 3` (`JUST_SPROUTED_DAYS`) | `just_sprouted` | LG 상품 페이지 발아율 |
+| 7 | `step=sprout`, `has_thinning` | `thinning_check` | LG: 새싹이 키트 위로 올라오면 가장 튼튼한 하나만 남기고 가위로 |
+| 8 | `step=leaf` | `leaf_growing` | LG: 9cm 이상 또는 레벨 업 스티커까지 자란 뒤에만 연장 막대 |
+| — | 그 밖(`plant`, `harvest`, 솎아주기 없는 키트의 `sprout`) | 없음 → 단계 가이드(`growth_steps`) | |
+
+`SituationCode = 'waiting_early' | 'waiting' | 'waiting_long' | 'just_sprouted' | 'thinning_check' | 'nutrient_day' | 'leaf_growing' | 'harvest_check'`
+
+### 문구 (템플릿 `common_template.situations.{code}`)
+
+| 필드 | 뜻 |
+|---|---|
+| `headline` | 큰 제목 = 오늘 할 일 |
+| `guide` | 무엇을 어떻게 (한두 문장) |
+| `question` | 아이에게 물어볼 질문 한 줄 |
+| `next` | 다음에 올 일 한 줄 |
+| `next_alt` | 조건에 따라 `next` 대신 쓰는 문구 (아래 표) |
+| `push` | 할 일이 있는 날 푸시 본문. 푸시 대상 코드에만 |
+| `method_from` | 홈 [방법 보기]에 쓸 관리 일정 종류(`thinning`). 재배 `schedule`의 같은 항목 `method`를 연다 |
+| `method_title` | 방법 버튼·시트 이름(예: "솎아주기 방법" → [솎아주기 방법 보기]). 방법이 있을 때만 |
+| `method` | 관리 일정에 없는 방법(영양제·연장 막대). `ManagementGuideMethod`와 같은 모양 |
+| `source_url` | 근거 공개 페이지 |
+
+치환 값: `{plant_name}`, `{rate}`(발아율 %, 정수), `{harvest_date}`(`expected_harvest_date`, "12월 17일"), `{next_nutrient_date}`(`today + 7`, "12월 29일"), `{harvest_weeks}`(`harvest_from_days ÷ 7`).
+
+| 코드 | headline | guide | question | next / next_alt | push |
+|---|---|---|---|---|---|
+| `waiting_early` | 새싹이 올라왔는지 살펴봐요 | 틔운 미니는 싹이 트는 데 10~28일 걸려요. 칸마다 들여다봐요. | 어느 칸에서 제일 먼저 싹이 날까? | `has_thinning`: 새싹이 키트 위로 올라오면 솎아주기를 확인해요 / 아니면 `next_alt`: 새싹이 나오면 첫 모습을 사진으로 남겨요 | — |
+| `waiting` | 아직 싹을 기다리는 중이에요 | 아직 싹이 안 보여도 괜찮아요. 틔운 미니는 싹이 트는 데 10~28일 걸리고, 방 온도가 17~27℃일 때 잘 자라요. | 싹이 나오면 무슨 색일까? | `waiting_early`와 같음 | — |
+| `waiting_long` | 싹이 아직 보이지 않나요? | 28일이 지나도 싹이 안 보이면 물 높이, 조명, 방 온도(17~27℃)를 확인해 보세요. 너무 덥거나 추우면 싹이 안 트거나 곰팡이가 생길 수 있어요. | 싹이 나오려면 무엇이 필요할까? | 그래도 싹이 안 나오면 LG전자 고객센터에 물어볼 수 있어요 | 싹이 아직 보이지 않나요? 물 높이와 조명, 방 온도를 확인해 보세요. |
+| `nutrient_day` | 오늘은 영양제를 확인하는 날이에요 | 재배 2주 차부터 매주 영양제 A와 B를 1개씩 넣어요. 넣는 건 보호자가 해 주세요. | 영양제 A와 B를 같이 찾아볼까? | 다음 영양제 확인은 {next_nutrient_date}이에요 | 오늘은 영양제를 확인하는 날이에요. 아이와 A와 B를 찾아보고, 넣는 건 보호자가 해 주세요. |
+| `just_sprouted` | 첫 새싹이 나왔어요 | 빈 칸이 있어도 괜찮아요. {plant_name} 씨앗 키트의 발아율은 약 {rate}%예요. | 처음 나온 잎은 어떤 모양이야? | `has_thinning`: 새싹이 키트 위로 올라오면 솎아주기를 확인해요 / `next_alt`: 잎이 늘어나는지 살펴봐요 | — |
+| `thinning_check` | 한 칸에 새싹이 몇 개 자랐나요? | 한 구멍에 새싹이 여러 개라면 가장 튼튼한 새싹 하나만 남기고, 나머지는 보호자가 가위로 잘라 줘요. | 어떤 새싹이 가장 튼튼해 보이니? | 잎이 자라면 잎의 개수와 크기를 살펴봐요 | 새싹이 여러 개 자랐나요? 오늘은 솎아주기가 필요한지 확인해 보세요. |
+| `leaf_growing` | 잎이 얼마나 자랐을까요? | 식물이 9cm 이상 또는 레벨 업 스티커까지 자라면 연장 막대를 끼워요. 너무 일찍 끼우면 빛이 멀어져요. | 자를 대 보면 어디까지 자랐을까? | 평균 성장기간으로 보면 {harvest_date}쯤 다 자라요 / `fruiting`이면 `next_alt`: 열매가 빨갛게 익으면 가위로 수확해요 | — |
+| `harvest_check` | 수확할 준비가 되었는지 확인해요 | 심은 지 {harvest_weeks}주가 지나 수확할 수 있는 시기예요. 잘 자란 잎부터 먼저 잘라도 돼요. | 가장 큰 잎은 어디 있을까? | 수확하면 [수확했어요]를 눌러 앨범을 만들어요 | {plant_name}의 수확 시기가 가까워졌어요. 아이와 가장 큰 잎을 찾아보세요. |
+
+방법(`method`):
+- `thinning_check` → `method_from: "thinning"` (기존 솎아주기 방법·사진·출처)
+- `nutrient_day` → 단계 ① 보호자가 영양제 A와 B를 1개씩 물탱크에 넣어요 ② 물을 채워요. `source_url` = `https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit`
+- `leaf_growing` → 단계 ① 자를 대고 식물 키를 재거나 레벨 업 스티커와 비교해요 ② 9cm 이상이거나 스티커까지 자랐으면 연장 막대를 끼워요. `source_url` = `https://www.lge.co.kr/support/solutions-20152666777834`
+
+출처: 발아 기간·온도·솎아주기·연장 막대 = `https://www.lge.co.kr/support/solutions-20152666777834`(본문 "9cm" 검색), 영양제 = `https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit`, 권장 수확기 = `https://www.lge.co.kr/support/solutions-20153722445753`, 재배 보증 온도 = 키트 상품 페이지 FAQ, 키트별 성장기간·발아율 = 키트 상품 페이지(`research/lg-official/`). 성장기간은 LG가 22℃·습도 60%에서 잰 평균이라 날짜는 항상 "쯤"으로 쓰고, 근거 표에 없는 날짜(새싹 날, 잎 단계 시작일)는 계산하지 않는다. **문구는 기획 팀 검토 전 초안이다.**
+
+### 어디에 쓰나
+
+- **홈 가이드(S4)**: 상황 문구가 있으면 `headline`·`guide`·`next`(또는 `next_alt`)·`question`과 [방법 보기](방법이 있을 때)를, 없으면 단계 가이드를 보여 준다. 단계 가이드일 때 다음에 올 일은 `schedule`에서 현재 단계 다음 항목의 `title`(예: "싹 기다리기")이다.
+- **가족 활동 추천**: 아래 "가족 활동 추천" 절.
+- **일기 초안**: 기록 날짜 기준으로 계산한 상황의 `next`를 사실값으로 넘긴다(아래 `write_draft`).
+- **할 일이 있는 날 푸시**: `push`가 있는 코드만(`07-infra.md` 푸시).
+
+### 시연 시나리오별 기대 결과
+
+비타민(`leafy`, `expected_days` 35, 발아율 70%, 솎아주기 있음), 심은 날 기준일 `T−40`(발표일 12/22 기준 2026-11-12), 예상 수확일 12/17쯤. 12장면 기록을 저장한 직후 그날 홈에 나와야 하는 상황:
+
+| 장면 | 날짜 | N일째 (`d`) | 저장 단계 | 그날 홈 상황 |
+|---|---|---|---|---|
+| 01 | 11/12 | 1 (0) | 씨앗 심기 | 없음(① 가이드) |
+| 02 | 11/17 | 6 (5) | 싹 기다리기 | `waiting_early` |
+| 03 | 11/21 | 10 (9) | 싹 기다리기 | `waiting_early` |
+| 04 | 11/25 | 14 (13) | 새싹 만나기 | `just_sprouted` |
+| 05 | 11/28 | 17 (16) | 새싹 만나기 | `just_sprouted` (새싹 달성 3일째) |
+| 06 | 12/01 | 20 (19) | 잎이 자라요 | `leaf_growing` |
+| 07 | 12/04 | 23 (22) | 잎이 자라요 | `leaf_growing` |
+| 08 | 12/07 | 26 (25) | 잎이 자라요 | `leaf_growing` |
+| 09 | 12/11 | 30 (29) | 잎이 자라요 | `harvest_check` |
+| 10 | 12/15 | 34 (33) | 잎이 자라요 | `harvest_check` |
+| 11 | 12/19 | 38 (37) | 수확 | 없음(⑤ 가이드) |
+| 12 | 12/22 | 41 (40) | 수확 | 없음(⑤ 가이드) |
+
+영양제 날(`d` = 7·14·21·28·35 → 11/19·11/26·12/03·12/10·12/17)은 장면 날짜와 겹치지 않는다. 영양제·솎아주기·발아 초기 홈은 시연 계정 B·C·D로 보여 준다(`08-eval.md`).
+
+## 가족 활동 추천
+
+> **구현 상태 (2026-12-13)**: 구현 완료·서버 배포 완료. `server/agent/activity_graph.py`·`prompts/activity_recommendation.txt`. 아래 입력 사실·상황별 활동 예·역할 나누기를 프롬프트에 넣고, `state_key`가 바뀌면 새 추천을 만든다. 반복 막기는 개편 전 코드(최근 4개 유형 중 하나라도 겹치면 재요청)를 이 문서 기준으로 바꿨다. 활동 유형이 5가지라 최근 4개를 모두 피하면 고를 유형이 하나만 남아 오늘 할 일과 잇기 어렵다. 테스트 `tests/test_activity_recommendations.py`.
+
+`POST /cultivations/{id}/activity-recommendations`(`04-api.md`). 기존 규칙(5일 회차, `state_key`가 바뀌면 새 추천, 아직 없는 싹·잎·꽃을 보게 하는 활동 금지, 수경재배 표현 규칙)에 아래를 더한다.
+
+- **입력 사실**: 단계 이름과 단계 사실, 지금 상태의 `headline`·`guide`·`next`, 가장 최근 저장 기록의 `change.text`, 지난 기록 뒤 일수, 아이 나이, 최근 추천 3개의 `activity_type`·`title`.
+- **오늘 할 일과 연결**: 상황이 있으면 활동은 그 할 일에 아이가 손을 보태는 형태로 만든다. 가위·영양제 넣기 같은 작업은 보호자가 하고, 아이는 고르기·찾기·세기·재기·비교하기를 맡는다.
+
+  | 상황 | 활동 예 |
+  |---|---|
+  | `waiting_early`·`waiting` | 칸마다 들여다보고 먼저 싹이 날 칸 맞혀 보기 |
+  | `waiting_long` | 물 높이와 조명이 켜져 있는지 같이 확인하기 |
+  | `nutrient_day` | 영양제 A와 B를 찾아 순서대로 보호자에게 건네기 |
+  | `just_sprouted` | 새싹이 난 칸과 빈 칸 세어 보기 |
+  | `thinning_check` | 남길 가장 튼튼한 새싹 골라 보기 |
+  | `leaf_growing` | 자로 키 재기, 레벨 업 스티커와 비교하기 |
+  | `harvest_check` | 수확할 가장 큰 잎 찾아보기 |
+
+- **반복 막기**: 최근 추천 3개와 같은 `activity_type`·비슷한 제목은 피하라고 프롬프트에 넣는다. 결과가 바로 앞 추천과 `activity_type`이 같고 상황도 같으면 한 번 다시 요청한다(최대 1회, 다시 겹쳐도 그대로 저장). 2·3번째 추천과 겹치는 것은 다시 요청하지 않는다.
+- `childQuestion`은 S7 기록 쓰기에서 "오늘 아이와 나눈 질문"으로 다시 보여 준다(`02-ux.md`). AI는 아이가 한 말을 일기에 자동으로 넣지 않는다.
 
 ## 1차 분석 출력 스키마
 
@@ -85,13 +210,36 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 
 **`prompts/understand.txt` 원칙**: 사진에 보이는 것만 · 틔운 기기, 씨앗 키트, 식물, 식물을 관찰하는 아이 중 하나라도 있으면 `relevant=true` · 초반 단계는 씨앗 키트나 키트만 보이는 게 정상 · 틔운 미니는 흙을 사용하지 않는 수경재배이므로 흙·배양토·상토라고 표현하지 않고, 재배 구성품은 씨앗 키트 또는 키트라고만 부른다 · 배지·그로단·스펀지·심지·거름망의 명칭과 구조를 언급하지 않는다 · 틔운 조명 때문에 색이 달라 보일 수 있음 · 모르면 확신도를 낮춘다 · 아이가 누구인지 판단하지 않는다.
 
-**`change` 원칙** (같은 `prompts/understand.txt`): 지난 사진과 이번 사진의 **식물만** 비교 · `sprouted`(씨앗 키트만 보임 → 싹) / `more_leaves`(잎이 늘어 보임) / `grew`(잎이 커지거나 키가 큼) / `flowered`(꽃·꽃봉오리) / `similar`(뚜렷한 차이 없음) · 문장은 한 줄 25자 안팎, "~어요" · **숫자(잎 몇 장, 몇 cm)와 아이 언급 금지** · 각도·거리·조명이 달라 판단이 어려우면 확신도를 낮춘다 · `similar`면 "지난번과 비슷해요. 천천히 자라는 중이에요"처럼 실망스럽지 않게. 비교 사진이 없으면 `change`를 내지 않는다.
+**`change` 원칙** (같은 `prompts/understand.txt`): 지난 사진과 이번 사진의 **식물만** 비교 · `sprouted`(씨앗 키트만 보임 → 싹) / `more_leaves`(잎이 늘어 보임) / `grew`(잎이 커지거나 키가 큼) / `flowered`(꽃·꽃봉오리) / `similar`(뚜렷한 차이 없음) · 문장은 한 줄 50자 이내, "~어요", 두 사진에서 함께 보이는 근거로 무엇이 어떻게 달라졌는지 구체적으로(예: "빈 칸이던 자리에 떡잎이 올라왔어요") · **정확한 숫자(잎 몇 장, 몇 cm)와 아이 언급 금지**, "몇 칸"·"절반쯤" 같은 대략적 표현은 쓴다 · 각도·거리·조명이 달라 판단이 어려우면 확신도를 낮춘다 · `similar`면 "지난번과 비슷해요. 천천히 자라는 중이에요"처럼 실망스럽지 않게. 비교 사진이 없으면 `change`를 내지 않는다.
 
-**`stage_reason` 원칙** (같은 `prompts/understand.txt`): `growth_stage`를 고른 근거를 사진에 보이는 것으로 한 줄 · 15자 안팎, "~어요" (예: "떡잎이 올라왔어요", "본잎이 늘었어요", "씨앗 키트만 보여요") · **숫자와 아이 언급 금지** · 화면에는 "AI 판단 · {stage_reason}"으로 붙어서 나온다. 별도 Gemini 호출 없음.
+**`stage_reason` 원칙** (같은 `prompts/understand.txt`): `growth_stage`를 고른 근거를 사진에 보이는 식물의 특징 1~2가지로 한 줄 · 40자 이내, "~어요" (예: "떡잎 옆으로 톱니 모양 본잎이 올라왔어요") · `harvest_bloom`이면 수확할 만큼 자랐다고 본 근거를 쓴다 · **정확한 숫자와 아이 언급 금지**, 대략적 표현은 쓴다 · 일부 칸만 해당하면 "몇 칸"으로 쓰고 "칸마다"·"모두"로 넓히지 않는다 · 화면에는 "AI 판단 · {stage_reason}"으로 붙어서 나온다. 별도 Gemini 호출 없음.
+
+**사실성 원칙** (`prompts/understand.txt`·`write_draft.txt`, 2026-12-12 측정으로 바꿈): 숫자·길이를 막는 규칙만으로는 지어내기가 줄지 않고 결과만 비었다(`eval/results/2026-12-12-prompt-compare/`). 대신 실제로 나온 오류 유형을 직접 막는다. ① 일부 칸만 보이면 "몇 칸"·"일부"로 쓰고 "칸마다"·"모두"로 넓히지 않는다 ② 영양제·물병·가위·자 같은 물건이 놓여 있는 것만으로 사용했다고 쓰지 않는다. 넣기·붓기·자르기·대기 동작이 보일 때만 행동으로 쓰고, 보이면 빠뜨리지 않는다 ③ 일기의 성장 변화는 `change`·`stage_reason`에 있는 내용만 쓴다 ④ 일기 첫 문장은 식물의 지금 모습, 최근 일기 표현 반복과 상투적 표현("무럭무럭", "설레는 마음" 등) 금지. 확인 방법: `eval/run_demo_sequence.py`로 시연 사진을 돌리고 문장마다 사진과 대조한다. **2026-12-13 추가**: ⑤ 행동마다 주체를 구분한다. 아이 몸에 이어진 손의 동작만 아이 행동이고, 화면 밖 손은 "다른 사람의 손이"로 쓴다. 일기는 주체가 불확실하면 그 동작을 쓰지 않는다 ⑥ 결과물(그릇에 담긴 잎 등)만 보고 앞선 동작(따기·담기)을 추론하지 않는다 ⑦ 활동 코드 뜻을 프롬프트에 둔다(작은 새싹을 자르면 `thinning`). `graph.draft_request`는 기록 단계가 수확이 아닌데 활동에 `harvest_taste`가 있으면 일기 입력에서 뺀다(저장된 분석은 그대로) ⑧ `stage_reason`과 일기에 "수확할 만큼" 같은 수확 시기 판단을 쓰지 않는다. `stage_reason`에는 사람 행동을 쓰지 않는다. 결과: `eval/results/2026-12-13-eval-round2/report.md`.
 
 **`care_note` 원칙** (같은 `prompts/understand.txt`, 예방용 관찰 메모): **식물에 보이는 모습만** 한 줄 · 신호는 `brown_tips`(잎 끝이 갈색) / `yellowing`(잎이 노랗게 보임) / `drooping`(잎·줄기가 처져 보임) / `white_spots`(하얀 솜 같은 것이 보임) 4가지뿐 · 출력은 `{ "sign", "text", "confidence" }` 또는 `null` · **원인 추정, 병 이름, 처방, 숫자, 아이 언급 금지** (예: "잎 끝이 조금 갈색으로 보여요") · **틔운 LED 때문에 보라·분홍빛으로 보이는 색은 신호로 보지 않는다** · 떡잎이 시들어 떨어지는 것처럼 자라면서 생기는 정상 변화는 신호가 아니다 · 조금이라도 애매하면 `null`. 문제없어 보이면 `null`이 정상이다.
 
-**`prompts/write_draft.txt` 원칙**: 3~4개의 줄바꿈된 한국어 문장 · 아이는 `{아이}`로만, 바로 뒤에 문맥에 맞는 조사 가/는/를/와/랑 사용 · 사진 설명과 보호자 메모에 없는 사실 금지 · `activities`는 큰 분류이므로 사진 설명에 명시된 행동을 제한하지 않음 · 감정은 `mood` 범위 안에서 · 짧고 따뜻한 육아 일기 · 말투 `parent`(보호자가 쓰는 일기) / `child`(아이가 쓰는 일기) · `kind=free`면 로드맵 언급 없이 사진 속 활동 중심. 생성된 초안이 비어 있거나 `{아이}`를 `call_name`으로 치환한 최종 문장 길이(줄바꿈 포함)가 1,200자를 초과하면 최대 2회 재생성하고, 3회차에도 유효하지 않으면 해당 분석을 `failed`(`AI_ERROR`)로 종료한다.
+**`prompts/write_draft.txt` 원칙**: 2~3개의 줄바꿈된 한국어 문장(아래 구조) · 아이는 `{아이}`로만, 바로 뒤에 문맥에 맞는 조사 가/는/를/와/랑 사용 · 사진 설명, 사실값, 보호자 메모에 없는 사실 금지 · `activities`는 큰 분류이므로 사진 설명에 명시된 행동을 제한하지 않음 · 감정은 `mood` 범위 안에서 · 짧고 따뜻한 육아 일기 · 말투 `parent`(보호자가 쓰는 일기) / `child`(아이가 쓰는 일기) · `kind=free`면 로드맵 언급 없이 사진 속 활동 중심(사실값의 '다음에 올 일'도 쓰지 않음). 생성된 초안이 비어 있거나 `{아이}`를 `call_name`으로 치환한 최종 문장 길이(줄바꿈 포함)가 1,200자를 초과하면 최대 2회 재생성하고, 3회차에도 유효하지 않으면 해당 분석을 `failed`(`AI_ERROR`)로 종료한다.
+
+### 일기 초안 구조 (2026-12-13 개편, 구현 완료·서버 배포 완료)
+
+목표: **부모가 고치지 않고 저장할 만한 초안.** 2026-12-12 시연 12장면(v3)에서 남은 문제는 사진 설명을 옮긴 듯한 2~3번째 문장("{아이}가 식물을 살펴보고 있어요"), 감정 상투어 3건, 누구 손인지 모르는데 아이가 잘랐다고 쓴 1건이었다(`eval/results/2026-12-12-prompt-compare/README.md`).
+
+**코드가 계산해 넘기는 사실값** (기록의 `record_date` 기준, `kind=roadmap`일 때만):
+
+| 사실값 | 계산 | 예 |
+|---|---|---|
+| 심은 지 며칠째 | `record_date − planted_at + 1` | 17일째 |
+| 지난 기록 뒤 일수 | 이 기록 이전 가장 최근 저장 기록과의 차이. 첫 기록이면 없음 | 3일 만 |
+| 처음 달성한 단계 | `stage_gate`를 통과했고 기준 단계보다 뒤인 단계의 이름. 아니면 없음 | 새싹 만나기 |
+| 그날 할 일 | `record_date` 기준 지금 상태의 `headline`. 없으면 없음 | 오늘은 영양제를 확인하는 날이에요 |
+| 다음에 올 일 | 같은 상황의 `next`(또는 `next_alt`), 상황이 없으면 단계 가이드의 다음 항목 이름 | 새싹이 키트 위로 올라오면 솎아주기를 확인해요 |
+
+**문장 구조**:
+1. 식물의 지금 모습과 변화. 사실값(며칠째, 처음 달성한 단계)과 `change`·`stage_reason` 안에서만 쓴다. 예: "비타민을 심은 지 17일째, 지난번보다 새싹이 더 올라왔어요."
+2. 사진에 **보이는** 아이의 구체적 행동. 동작이 보일 때만 쓰고, 보이지 않으면 이 문장을 빼고 2줄로 끝낸다. 사진 설명에 손의 주인이 아이라고 나오지 않으면 아이가 했다고 쓰지 않는다("가위로 새싹을 정리했어요"처럼 주어 없이 쓴다). 아이가 한 말은 AI가 지어내지 않는다(부모가 S7에서 직접 더한다).
+3. 다음에 올 일. 사실값의 '다음에 올 일'을 아이와 함께할 계획처럼 쓴다. 예: "다음에는 한 칸에 새싹이 몇 개인지 같이 세어 보기로 해요."
+
+**금지 표현** (`check_draft`가 문자열로 검사, 설정 파일 `server/config/draft_banned_phrases.json`): 즐거운 시간을 보냈어요 · 뿌듯한 마음 · 기특한 마음 · 꼼꼼히 살펴보 · 꼼꼼히 살펴봤 · 호기심 어린 눈 · 설레는 마음 · 무럭무럭 · 정성껏. 목록은 시연 결과를 보고 기획 팀과 늘린다.
 
 ## 앨범 그래프 (`server/agent/album_graph.py`)
 
@@ -115,7 +263,7 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
     "schedule_order": [
       { "kind": "growth", "key": "plant" }, { "kind": "growth", "key": "wait" },
       { "kind": "growth", "key": "sprout" }, { "kind": "management", "key": "thinning" },
-      { "kind": "management", "key": "support" }, { "kind": "growth", "key": "leaf" },
+      { "kind": "growth", "key": "leaf" }, { "kind": "management", "key": "support" },
       { "kind": "growth", "key": "harvest" }
     ],
     "growth_steps": {
@@ -124,6 +272,12 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
       "sprout": { "title": "새싹 만나기", "guides": ["새싹의 모양과 색을 살펴봐요."], "questions": ["처음 나온 잎은 어떤 모양이야?"] },
       "leaf": { "title": "잎이 자라요", "guides": ["잎이 몇 장인지 세어 봐요.", "자를 대고 키를 재 봐요."], "questions": ["잎이 몇 장일까?", "어제보다 얼마나 자랐을까?"] },
       "harvest": { "title": "수확", "guides": ["수확 시기를 확인해요."], "questions": ["직접 키운 {plant_name}은 어떤 모습이야?"] }
+    },
+    "harvest_from_days": { "leafy": 28, "herb": 42 },
+    "situations": {
+      "waiting": { "headline": "아직 싹을 기다리는 중이에요", "guide": "아직 싹이 안 보여도 괜찮아요. 틔운 미니는 싹이 트는 데 10~28일 걸리고, 방 온도가 17~27℃일 때 잘 자라요.", "question": "싹이 나오면 무슨 색일까?", "source_url": "https://www.lge.co.kr/support/solutions-20152666777834" },
+      "thinning_check": { "headline": "한 칸에 새싹이 몇 개 자랐나요?", "guide": "한 구멍에 새싹이 여러 개라면 가장 튼튼한 새싹 하나만 남기고, 나머지는 보호자가 가위로 잘라 줘요.", "question": "어떤 새싹이 가장 튼튼해 보이니?", "next": "잎이 자라면 잎의 개수와 크기를 살펴봐요", "push": "새싹이 여러 개 자랐나요? 오늘은 솎아주기가 필요한지 확인해 보세요.", "method_from": "thinning", "source_url": "https://www.lge.co.kr/support/solutions-20152666777834" }
+      // … 나머지 코드는 위 "지금 상태" 문구 표 (전체는 템플릿 파일)
     },
     "management_schedules": {
       "thinning": {
@@ -162,7 +316,9 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
       "crop_id": "red_leaf_lettuce",
       "plant_name": "청치마상추",
       "plant_type": "leafy",
-      "expected_days": null,
+      "expected_days": 35,
+      "germination_rate": 70,
+      "spec_source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm11",
       "thinning_required": true,
       "support_required": false
     }
@@ -173,4 +329,6 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 - **`questions`** = 아이에게 그대로 물어볼 질문 한 줄. `guides`와 같은 길이로 두고, 홈에는 `guides[i]`와 `questions[i]`를 같이 보여준다 (`leaf`는 `i = guide_index`, 나머지는 0). 단계는 저장 후 재계산된 `current_step`을 따르며, 조건부 단계를 제외한 순서로 표시한다. 문구는 기획 팀원이 다듬는다 (4~7세가 바로 답할 수 있는 짧은 질문)
 - `growth_steps`는 생육 단계이고 `management_schedules`는 별도 관리 일정이다. 서버는 `schedule_order` 순서대로 공통 템플릿을 조립하고 `{plant_name}`을 실제 작물명으로 치환한다. `conditional_management`에 연결된 키트 필드가 정확히 `true`일 때만 관리 일정을 저장한다. `false`와 `null`(미확인)은 저장하지 않는다. 앱은 재배 문서의 `schedule`을 읽는다.
 - 틔운 미니 지원 키트는 딜만 `thinning_required: false`이고 나머지는 `true`; 방울토마토류만 `support_required: true`이고 나머지는 `false`다. 이 기준은 틔운 공식카페 관리 기준을 따른다. 날짜와 구체적인 조치 방법은 공식 근거가 확인된 경우에만 공통 템플릿에 기록한다. 현재 관리 일정에는 날짜를 두지 않는다.
-- `kits`는 판매 중이며 틔운 미니 호환이 확인된 원본 카탈로그의 17개 작물이다. 기존 API ID `cheongchima_lettuce`만 `crop_id: red_leaf_lettuce`로 연결하고, 나머지 `kit_id`는 원본 crop ID 그대로 사용한다. `expected_days`가 확인되지 않은 작물은 `null`로 둔다. LPM/LPE 제품 코드는 작물 ID와 분리한 `product_mappings`에 둔다. LPM 코드는 개별 키트, LPE03은 17개 작물 선택 옵션을 가리킨다.
+- **2026-12-13 개편 (구현 완료·서버 배포 완료·앱 APK 반영 전)**: `schedule_order`에서 `support`를 `leaf` 뒤로 옮긴다(방울토마토 지지대는 노란 꽃이 핀 뒤라서). 기존 재배 문서의 `schedule`은 그대로 두고 새 재배부터 적용한다. 로드맵·홈에서 관리 일정은 **바로 앞 생육 단계 아래 '다음에 할 일'**로 보여 준다(솎아주기 → ③ 새싹 만나기 아래, 지지대 → ④ 잎이 자라요 아래). 할 일이 지나간 뒤 다음 단계 카드에 나오지 않게 하기 위해서다.
+- **키트 값 (2026-12-13, 구현 완료·서버 배포 완료·앱 APK 반영 전)**: `expected_days` = LG 상품 페이지 "성장기간(평균)" 주 × 7(17종 모두 채움). `germination_rate` = 같은 페이지 발아율(%, 정수, 50·60·70). `spec_source_url` = 그 상품 페이지. 원본 표: `research/lg-official/seed_kit_specs_20261213.csv`. 딜은 미니용(LPM14) 값(5주, 50%). `harvest_from_days`는 LG 수확 안내의 권장 수확기로 `leafy` 28, `herb` 42만 둔다. 출처는 `common_template.harvest_source_url`. 딜은 성장기간(35일)이 허브 권장 수확기(42일)보다 짧다: 홈은 42일부터 수확 확인, 로드맵 예상일은 35일 기준. TODO(docs): 기획 팀이 딜 키트 설명서로 확인.
+- `kits`는 판매 중이며 틔운 미니 호환이 확인된 원본 카탈로그의 17개 작물이다. 기존 API ID `cheongchima_lettuce`만 `crop_id: red_leaf_lettuce`로 연결하고, 나머지 `kit_id`는 원본 crop ID 그대로 사용한다. `expected_days`가 확인되지 않은 작물은 `null`로 둔다(2026-12-13 기준 17종 모두 확인됨). LPM/LPE 제품 코드는 작물 ID와 분리한 `product_mappings`에 둔다. LPM 코드는 개별 키트, LPE03은 17개 작물 선택 옵션을 가리킨다.
