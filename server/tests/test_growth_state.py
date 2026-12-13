@@ -282,10 +282,6 @@ class ActivityFollowsStateTests(unittest.TestCase):
         self.assertIn("아직 싹을 기다리는 중이에요", prompt)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class DraftFactsTests(unittest.TestCase):
     """05-agent.md "일기 초안 구조": 코드가 계산하는 사실값과 금지 표현 검사."""
 
@@ -395,3 +391,6 @@ class DraftRequestTests(unittest.TestCase):
         self.assertIn("harvest_taste", self.request("harvest", ["harvest_taste"])["analysis"]["activities"])
         self.assertIn("harvest_taste", self.request("leaf", ["harvest_taste"], kind="free")["analysis"]["activities"])
 
+
+if __name__ == "__main__":
+    unittest.main()

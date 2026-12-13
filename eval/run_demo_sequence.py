@@ -5,6 +5,12 @@
 - after: 지금 서비스 흐름 (graph.draft_request → draft_diary → graph.check_draft, 금지 표현이면 최대 3번까지 생성)
 그래서 일기 차이는 프롬프트·규칙 차이만 보여 준다.
 
+서비스와 같은 입력 조건 (2026-12-13 PR #68 리뷰 반영):
+- recent_diaries: 개선 전·후 모두 빈 배열. 서버 load_context가 예전 이름이 섞일 수 있는 지난 일기를 넘기지 않는다.
+- before는 개선 전 전처리 그대로: 개선 후 넣은 활동 필터(수확 단계가 아닌데 harvest_taste면 빼기)를 적용하지 않는다.
+- after가 최종 실패(AI_ERROR)하면 빈 일기로 바꾸지 않고 draft_error로 남긴다. 그 장면은 서비스에서 failed라
+  저장된 기록(비교 사진·단계 달성일)에 넣지 않는다. 집계할 때 실패 장면은 성공 지표 분모에서 따로 센다.
+
 사용법 (server/.venv 의 파이썬, GCP 인증과 GCP_PROJECT 필요):
   python eval/run_demo_sequence.py <결과.json> [seq|gap] [사진폴더] [개선전_프롬프트.txt]
 사진폴더 기본값: eval/images/demo (단계별 하위 폴더에 PNG). 사진은 팀 공유 드라이브에서 받아 두고 저장소에 올리지 않는다.
@@ -59,25 +65,30 @@ def load(path: str) -> bytes:
         return sanitize_image(file.read(), path)
 
 
-def after_draft(state: dict) -> tuple[str, int, list[str], dict]:
-    """서비스와 같은 write_draft → check_draft 반복. 금지 표현 피드백을 다음 시도에 넘긴다."""
+def after_draft(state: dict) -> tuple[str | None, int, list[str], dict, str | None]:
+    """서비스와 같은 write_draft → check_draft 반복. 금지 표현 피드백을 다음 시도에 넘긴다.
+    최종 실패면 (None, …, error_code)를 돌려준다."""
     feedback, attempt, feedbacks = "", 0, []
     while True:
         attempt += 1
         request = draft_request({**state, "draft_feedback": feedback})
         candidate = draft_diary(**request)
         result = check_draft({"draft_candidate": candidate, "draft_attempt": attempt, "user": {}})
-        if result["draft_valid"] or result.get("error_code") or attempt >= 3:
-            return result.get("draft_text", ""), attempt, feedbacks, request["facts"]
+        if result["draft_valid"]:
+            return result["draft_text"], attempt, feedbacks, request["facts"], None
+        if result.get("error_code") or attempt >= 3:
+            return None, attempt, feedbacks, request["facts"], result.get("error_code", "AI_ERROR")
         feedback = result["draft_feedback"]
         feedbacks.append(feedback)
 
 
-def before_draft(state: dict, recent: list[str]) -> str:
-    """개선 전 흐름: 사실값 없이 개선 전 프롬프트로 한 번 생성한다(당시 check_draft는 빈 글·길이만 봤다)."""
+def before_draft(state: dict) -> str:
+    """개선 전 흐름: 사실값 없이 개선 전 프롬프트로 한 번 생성한다(당시 check_draft는 빈 글·길이만 봤다).
+    활동은 개선 전처럼 걸러내지 않고 분석 결과 그대로 넘긴다."""
     request = draft_request(state)
     request.pop("facts")
-    request["recent_diaries"] = recent[-3:]
+    request["analysis"]["activities"] = list(state["analysis"].get("activities", []))
+    request["recent_diaries"] = []
     return draft_diary(**request, prompt_path=before_prompt)
 
 
@@ -91,8 +102,6 @@ for patch in no_cloud:
 
 saved: list[dict] = []
 step_done_at: dict[str, str] = {}
-recent_after: list[str] = []
-recent_before: list[str] = []
 results = []
 for folder, day, expected_step in plan:
     record_date = (PLANTED + timedelta(days=day)).isoformat()
@@ -123,7 +132,11 @@ for folder, day, expected_step in plan:
         base = max((r["step"] for r in saved), key=lambda s: STEP_RANK[s], default="plant")
         if base == "plant":
             base = "wait"
-        last_date = previous_date or PLANTED.isoformat()
+        # 허용 칸 수는 기준 단계를 정한 마지막 저장 기록일부터 (graph.stage_gate와 같게)
+        last_date = max(
+            (r["record_date"] for r in saved if r["step"] == base or (base == "wait" and r["step"] == "plant")),
+            default=PLANTED.isoformat(),
+        )
         candidate = STAGE_TO_STEP.get(analysis["growth_stage"], base)
         delta = STEP_RANK[candidate] - STEP_RANK[base]
         trusted = (
@@ -145,19 +158,18 @@ for folder, day, expected_step in plan:
             "schedule": SCHEDULE,
         },
         "step": step, "base_step": base, "stage_trusted": trusted, "previous_record_date": previous_date,
-        "recent_diaries": recent_after[-3:],
+        "recent_diaries": [],  # 서비스와 같게 (load_context)
     }
-    draft, attempts, feedbacks, facts = after_draft(state)
-    draft_before = before_draft(state, recent_before) if before_prompt else None
-    recent_after.append(draft)
-    if draft_before is not None:
-        recent_before.append(draft_before)
-    if step in {"sprout", "leaf", "harvest"} and step not in step_done_at:
-        step_done_at[step] = record_date
-    stored_photos = [
-        {**photo, "usable": True, "path": files[photo["index"]]} for photo in analysis["photos"]
-    ]
-    saved.append({"record_date": record_date, "step": step, "photos": stored_photos})
+    draft, attempts, feedbacks, facts, draft_error = after_draft(state)
+    draft_before = before_draft(state) if before_prompt else None
+    if draft_error is None:
+        # 서비스에서 저장되는 기록만 이후 장면의 비교 사진·단계 달성일에 쓴다
+        if step in {"sprout", "leaf", "harvest"} and step not in step_done_at:
+            step_done_at[step] = record_date
+        stored_photos = [
+            {**photo, "usable": True, "path": files[photo["index"]]} for photo in analysis["photos"]
+        ]
+        saved.append({"record_date": record_date, "step": step, "photos": stored_photos})
     change = analysis.get("change")
     row = {
         "name": os.path.basename(folder.rstrip("/")),
@@ -181,6 +193,7 @@ for folder, day, expected_step in plan:
         "draft_feedbacks": feedbacks,
         "draft_before": draft_before,
         "draft": draft,
+        "draft_error": draft_error,
     }
     results.append(row)
     print(json.dumps(row, ensure_ascii=False), flush=True)
