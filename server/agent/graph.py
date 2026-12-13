@@ -471,7 +471,8 @@ def stage_gate(state: AgentState) -> dict:
         .stream()
     )
     previous_steps = []
-    last_record_date = planted_at
+    last_record_date = planted_at  # 이 기록 전 마지막 저장 기록일 (일기 사실값 "지난 기록 뒤 일수"용)
+    step_dates: dict[str, str] = {}  # 단계별 마지막 저장 기록일 (허용 칸 수용)
     for snapshot in snapshots:
         previous = snapshot.to_dict() or {}
         previous_date = str(previous.get("record_date", ""))[:10]
@@ -483,8 +484,12 @@ def stage_gate(state: AgentState) -> dict:
         if step in STEP_RANK:
             previous_steps.append(step)
             last_record_date = max(last_record_date, previous_date)
+            step_dates[step] = max(step_dates.get(step, previous_date), previous_date)
     previous_record_date = last_record_date if previous_steps else None
     base_step = max(previous_steps, key=lambda item: STEP_RANK[item], default="plant")
+    # 허용 칸 수는 "기준 단계를 정한 마지막 저장 기록일"부터 센다(05-agent.md). 나중에 낮은 단계로 저장된
+    # 기록(부모가 고친 기록 등)이 있어도 허용 칸 수가 줄지 않게, 마지막 기록일과 따로 계산한다.
+    base_date = step_dates.get(base_step, planted_at)
     if base_step == "plant":
         # 심은 날이 아닌 기록은 적어도 '싹 기다리기'다. 판단을 보류해도 '씨앗 심기'로 되돌리지 않는다.
         base_step = "wait"
@@ -494,7 +499,7 @@ def stage_gate(state: AgentState) -> dict:
     trusted = (
         confidence >= float(os.getenv("STAGE_CONF_MIN", "0.7"))
         and delta >= 0
-        and delta <= _max_stage_jump(last_record_date, record_date)
+        and delta <= _max_stage_jump(base_date, record_date)
     )
     analysis = dict(state["analysis"])
     if not trusted:

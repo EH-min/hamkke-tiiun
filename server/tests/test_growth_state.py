@@ -57,6 +57,22 @@ class StageJumpTests(unittest.TestCase):
         self.assertEqual(result["step"], "wait")
         self.assertNotIn("stage_reason", result["analysis"])
 
+    def test_lower_stage_record_after_base_does_not_shorten_allowance(self):
+        # 11/15 sprout 저장 → 11/30 기록을 부모가 wait로 고침 → 12/2 harvest 사진(sprout에서 2칸).
+        # 허용 칸 수는 기준 단계(sprout)를 정한 11/15부터 센다: 1 + 17//7 = 3칸 → 통과.
+        result = self._gate(
+            {"growth_stage": "harvest_bloom", "stage_confidence": 0.95, "stage_reason": "다 자랐어요"},
+            [
+                {"record_date": "2026-11-15", "step": "sprout"},
+                {"record_date": "2026-11-30", "step": "wait"},
+            ],
+            record_date="2026-12-02",
+        )
+        self.assertTrue(result["stage_trusted"])
+        self.assertEqual(result["step"], "harvest")
+        # 일기 사실값의 "지난 기록 뒤 일수"는 그대로 마지막 저장 기록일(11/30) 기준
+        self.assertEqual(result["previous_record_date"], "2026-11-30")
+
     def test_never_goes_backwards(self):
         result = self._gate(
             {"growth_stage": "sprout", "stage_confidence": 0.95, "stage_reason": "떡잎이 보여요"},
@@ -199,7 +215,7 @@ class GrowthSituationTests(unittest.TestCase):
         leaf = {"current_step": "leaf", "step_done_at": {"leaf": "2026-12-01"}}
         self.assertIn("12월 17일쯤", situation_copy(self.situation("2026-12-04", **leaf))["next"])
         tomato = dict(leaf, kit_id="cherry_tomato", plant_type="fruiting")
-        self.assertIn("빨갛게 익으면", situation_copy(self.situation("2026-12-04", **tomato))["next"])
+        self.assertIn("제 색으로 익으면", situation_copy(self.situation("2026-12-04", **tomato))["next"])
         harvest = situation_copy(self.situation("2026-12-11", **leaf))
         self.assertIn("4주", harvest["guide"])
         self.assertIn("비타민", harvest["push"])
@@ -234,6 +250,18 @@ class ActivityFollowsStateTests(unittest.TestCase):
         self.assertEqual(before["situation"], "waiting_early")
         self.assertNotEqual(before["activity_ref"].id, after["activity_ref"].id)
         self.assertTrue(before["activity_ref"].id.startswith("slot-1-"))
+
+    def test_latest_change_comes_only_from_the_latest_record(self):
+        cultivation = {"planted_at": "2026-11-03", "current_step": "sprout", "plant_name": "비타민"}
+        older = {"record_date": "2026-12-10", "change": {"text": "떡잎이 두 장 더 늘었어요"}}
+        with patch.object(activity_graph, "datetime") as clock:
+            clock.now.return_value.date.return_value = date(2026, 12, 13)
+            no_text = self._load([{"record_date": "2026-12-13", "change": {"prev_record_id": "x"}}, older], cultivation)
+            with_text = self._load([{"record_date": "2026-12-13", "change": {"text": "잎이 커졌어요"}}, older], cultivation)
+            free_latest = self._load([{"record_date": "2026-12-13", "kind": "free"}, older], cultivation)
+        self.assertEqual(no_text["latest_change"], "")
+        self.assertEqual(with_text["latest_change"], "잎이 커졌어요")
+        self.assertEqual(free_latest["latest_change"], "")
 
     def test_prompt_describes_stage_in_words(self):
         state = {

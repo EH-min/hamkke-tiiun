@@ -67,7 +67,7 @@
         "guide": "식물이 9cm 이상 또는 레벨 업 스티커까지 자라면 연장 막대를 끼워요. 너무 일찍 끼우면 빛이 멀어져요.",
         "question": "자를 대 보면 어디까지 자랐을까?",
         "next": "평균 성장기간으로 보면 {harvest_date}쯤 다 자라요",
-        "next_alt": "열매가 빨갛게 익으면 가위로 수확해요",
+        "next_alt": "열매가 제 색으로 익으면 가위로 수확해요",
         "method_title": "연장 막대 설치 방법",
         "method": { "steps": ["자를 대고 식물 키를 재거나 레벨 업 스티커와 비교해요.", "9cm 이상이거나 스티커까지 자랐으면 연장 막대를 끼워요."], "source_url": "https://www.lge.co.kr/support/solutions-20152666777834" },
         "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"

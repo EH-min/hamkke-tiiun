@@ -40,7 +40,7 @@ function managementAfter(c: CultivationDoc): Partial<Record<RoadmapStep, Managem
 
 // ⑤ 수확 예상 시기: 열매 작물은 날짜 대신 익는 모습으로, 성장기간이 없으면 미정
 function harvestHint(c: CultivationDoc): { line: string; note?: string } {
-  if (c.plant_type === 'fruiting') return { line: '열매가 빨갛게 익으면 수확해요' };
+  if (c.plant_type === 'fruiting') return { line: '열매가 제 색으로 익으면 수확해요' };
   const date = expectedHarvestDate(c);
   return date ? { line: `${formatMonthDay(date)}쯤 · 평균 성장기간 기준`, note: '환경에 따라 달라질 수 있어요' } : { line: '예상 시기 미정' };
 }

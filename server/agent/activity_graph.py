@@ -115,13 +115,15 @@ def load_context(state: ActivityState) -> dict:
     for values in record_values:
         record_activities.extend(str(item) for item in values.get("activities", []))
     record_activities = list(dict.fromkeys(record_activities))[:12]
-    latest_change = next((
-        str(values["change"]["text"])
-        for values in record_values
-        if values.get("kind", "roadmap") == "roadmap"
-        and isinstance(values.get("change"), dict)
-        and values["change"].get("text")
-    ), "")
+    # 가장 최근 저장 기록의 change.text만 쓴다(05-agent.md). 그 기록에 문장이 없으면(비교 신뢰도가 낮거나 자유 기록)
+    # 더 오래된 기록의 변화를 "최근 변화"로 끌어오지 않고 비워 둔다. 지난 기록 뒤 일수와 같은 기록을 가리키게 하기 위해서다.
+    latest = record_values[0] if record_values else {}
+    latest_change_values = latest.get("change") if latest.get("kind", "roadmap") == "roadmap" else None
+    latest_change = (
+        str(latest_change_values["text"])
+        if isinstance(latest_change_values, dict) and latest_change_values.get("text")
+        else ""
+    )
     copy = situation_copy(situation)
     previous_suggestions = [
         item.to_dict() or {}
