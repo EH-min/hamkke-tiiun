@@ -102,6 +102,8 @@ interface ActivityRecommendationDoc {
   status: 'suggested';
   source: 'gemini';
   cadence_slot: number;             // 0부터 시작해 5일마다 증가. 지난 회차는 보충하지 않음
+  state_key?: string;               // 만들 때의 지금 상태 '{display_step}.{situation|none}.{마지막 기록일|-}' (05-agent.md)
+  situation?: SituationCode;        // 만들 때의 상황 코드. 해당 상황이 없으면 없음
   scheduled_date: string;           // 'YYYY-MM-DD' KST
   activity_type: ActivityRecommendationType;
   title: string;
@@ -111,6 +113,10 @@ interface ActivityRecommendationDoc {
 }
 
 type ActivityRecommendationType = 'observe' | 'imagine' | 'draw' | 'talk' | 'decorate';
+// 2026-12-13 개편 (구현 완료·서버 배포 완료): long_gap을 없애고 nutrient_day·leaf_growing·harvest_check를 더한다 (05-agent.md "지금 상태").
+// 개편 전에 저장된 추천 문서의 situation에는 'long_gap'이 남아 있을 수 있다. 읽을 때는 모르는 값으로 보고 무시한다.
+type SituationCode = 'waiting_early' | 'waiting' | 'waiting_long' | 'just_sprouted' | 'thinning_check'
+  | 'nutrient_day' | 'leaf_growing' | 'harvest_check';
 
 // users/{uid}/records/{rid}
 interface RecordDoc {
@@ -247,7 +253,7 @@ interface AccountDeletionDoc {
 
 `users/{uid}/kit_recommendation_settings/current`에는 `notice_version`(문자열), `acknowledged_at`(서버 timestamp), `budget_date`(KST `YYYY-MM-DD`, 최초 요청 전 생략), `request_count`(정수, 최초 요청 전 생략)를 저장한다. 서버만 쓸 수 있고 계정 삭제 시 사용자 문서 트리와 함께 삭제한다. 현재 날짜의 요청 수만 보관한다.
 
-일일 푸시 상태 문서는 서버 전용이다. `daily_push_state/current`에는 `observed_date`, `cultivation_id`, `display_step`, `guide_index`, `guide_hash`, `guide_changed`, `observed_at`을 기록하고, 전날 관측값과 비교해 오늘 가이드가 바뀌었는지 판단한다. `daily_push_deliveries/{YYYY-MM-DD}`에는 `delivery_date`, `status`(`sending`, `sent`, `skipped`, `rejected`), 발송 중 `claim_id`·`lease_until`, Expo가 접수한 경우 `ticket_id`·`attempted_token`·`receipt_status`(`pending`, `ok`, `error`, `expired`) 및 처리 결과 `step`·시각을 기록한다. 전송 직전 사용자 문서의 `push_enabled`와 현재 `push_token`을 다시 확인한다. Expo가 티켓이나 영수증에서 `DeviceNotRegistered`를 반환하면 `reason=device_not_registered`와 함께 해당 `push_token`을 지운다. 삭제 전 현재 토큰과 발송 당시 토큰이 같은지 확인한다. 같은 날짜에 티켓 성공이 기록된 후 재호출하면 발송하지 않는다. Expo 접수 후 응답을 잃으면 성공 기록 전 재시도에서 중복 접수될 수 있다. 영수증은 15분 후 조회하고, 24시간이 지난 미확인 건은 `expired`로 처리한다. 확인 대기 중인 영수증은 날짜만으로 지우지 않는다. 처리된 결과와 티켓 없이 임대가 만료되거나 해제된 발송 문서는 발송일 이틀 뒤부터 영수증 조회 과정에서 제거한다.
+일일 푸시 상태 문서는 서버 전용이다. `daily_push_state/current`에는 `observed_date`, `cultivation_id`, `display_step`, `guide_index`, `guide_hash`, `guide_changed`, `observed_at`을 기록하고, 전날 관측값과 비교해 오늘 가이드가 바뀌었는지 판단한다. **2026-12-13 개편(개발 예정)**: 할 일이 있는 날만 보내도록 `situation`(오늘 지금 상태 코드, 없으면 비움)과 `pushed_situations`(`{ [SituationCode]: 'YYYY-MM-DD' }`, 이 재배에서 그 코드로 마지막에 보낸 KST 날짜)를 더한다. `cultivation_id`가 바뀌면 `pushed_situations`를 비운다. 발송 조건은 `07-infra.md` 푸시. 개편 후 `guide_hash`·`guide_changed`는 발송 판단에 쓰지 않는다. `daily_push_deliveries/{YYYY-MM-DD}`에는 `delivery_date`, `status`(`sending`, `sent`, `skipped`, `rejected`), 발송 중 `claim_id`·`lease_until`, Expo가 접수한 경우 `ticket_id`·`attempted_token`·`receipt_status`(`pending`, `ok`, `error`, `expired`) 및 처리 결과 `step`·시각을 기록한다. 전송 직전 사용자 문서의 `push_enabled`와 현재 `push_token`을 다시 확인한다. Expo가 티켓이나 영수증에서 `DeviceNotRegistered`를 반환하면 `reason=device_not_registered`와 함께 해당 `push_token`을 지운다. 삭제 전 현재 토큰과 발송 당시 토큰이 같은지 확인한다. 같은 날짜에 티켓 성공이 기록된 후 재호출하면 발송하지 않는다. Expo 접수 후 응답을 잃으면 성공 기록 전 재시도에서 중복 접수될 수 있다. 영수증은 15분 후 조회하고, 24시간이 지난 미확인 건은 `expired`로 처리한다. 확인 대기 중인 영수증은 날짜만으로 지우지 않는다. 처리된 결과와 티켓 없이 임대가 만료되거나 해제된 발송 문서는 발송일 이틀 뒤부터 영수증 조회 과정에서 제거한다.
 
 ### ② `users/uid_demo01/cultivations/cul_7Hq2LmZ9` (`POST /cultivations` 직후)
 
@@ -280,13 +286,36 @@ interface AccountDeletionDoc {
 
 솎아주기와 지지대 항목은 `method`에 단계별 안내와 출처를 담는다. 솎아주기는 사진을 함께 제공하고, 지지대는 글로 안내한다. 이 필드는 새 재배를 만들 때 템플릿에서 복사한다. 기존 재배의 관리 항목에 `method`가 없으면 같은 `management_type`의 공통 템플릿 안내를 사용할 수 있다.
 
-### ②-1 `users/uid_demo01/cultivations/cul_7Hq2LmZ9/activity_recommendations/slot-0`
+**키트 템플릿 값** (`server/config/roadmap_templates.json` = `app/src/config/roadmapTemplates.json`, Firestore에 저장하지 않음, 2026-12-13 개편 구현 완료·서버 배포 완료·앱 APK 반영 전):
+
+```ts
+interface KitTemplate {
+  kit_id: string;
+  crop_id: string;
+  plant_name: string;
+  plant_type: PlantType;
+  expected_days: number | null;   // LG 상품 페이지 성장기간(평균) 주 × 7. 17종 모두 채움
+  germination_rate: number | null; // 신규. LG 상품 페이지 발아율 %(정수, 50·60·70)
+  spec_source_url: string | null;  // 신규. 위 두 값의 출처 상품 페이지
+  thinning_required: boolean | null;
+  support_required: boolean | null;
+}
+// common_template.harvest_from_days: Partial<Record<PlantType, number>>  // 신규. { leafy: 28, herb: 42 }
+// common_template.harvest_source_url: string                          // 신규. 권장 수확기 출처
+// common_template.situations.{SituationCode}: headline, guide, question, next?, next_alt?, push?, method_title?, method_from?, method?, source_url?  (05-agent.md)
+```
+
+예상 수확일(`planted_at + expected_days`)과 지금 상태는 읽을 때 계산하고 재배 문서에 저장하지 않는다. 앱 타입과 서버 모델에 같은 필드를 같은 커밋에서 더한다.
+
+### ②-1 `users/uid_demo01/cultivations/cul_7Hq2LmZ9/activity_recommendations/slot-0-1f3a9c2e`
 
 ```json
 {
   "status": "suggested",
   "source": "gemini",
   "cadence_slot": 0,
+  "state_key": "wait.waiting_early.2026-11-30",
+  "situation": "waiting_early",
   "scheduled_date": "2026-12-01",
   "activity_type": "observe",
   "title": "잎 모양 탐험",
@@ -295,7 +324,7 @@ interface AccountDeletionDoc {
   "created_at": "<Timestamp>"
 }
 ```
-활동 추천은 심은 날부터 4일째까지 첫 회차를 제공하고, 5일째부터 5일마다 새 회차로 넘어간다. 현재 회차는 `(오늘 - planted_at) 일수 // 5`이며, 날짜는 KST 기준이다. 지난 회차를 놓쳤더라도 밀린 추천을 만들지 않고 현재 회차 하나만 제안한다. 문서 id는 `slot-{cadence_slot}`이며 트랜잭션으로 한 번만 생성한다. 저장 기록의 `activities`는 추천을 만드는 맥락으로만 사용한다. 반복 방지는 해당 재배의 최근 가족 활동 추천 최대 4건의 `activity_type`을 기준으로 하며, 기록 활동 종류와 추천 유형을 직접 비교하지 않는다. 삭제 중인(`delete_pending`) 일기의 활동은 추천 맥락에서 제외한다. 생성된 유형이 최근 4건과 같으면 저장 전에 한 번만 다시 생성하고, 다시 겹쳐도 그대로 저장한다. 다시 생성하는 요청이 실패하거나 응답이 비면 이미 받은 첫 추천을 저장한다. 추천 생성은 식물 관리 지시를 만들지 않는다.
+활동 추천은 심은 날부터 4일째까지 첫 회차를 제공하고, 5일째부터 5일마다 새 회차로 넘어간다. 현재 회차는 `(오늘 - planted_at) 일수 // 5`이며, 날짜는 KST 기준이다. 지난 회차를 놓쳤더라도 밀린 추천을 만들지 않고 현재 회차 하나만 제안한다. 문서 id는 `slot-{cadence_slot}-{state_key의 sha1 앞 8자리}`이며(`state_key`는 05-agent.md '지금 상태'), 같은 id는 트랜잭션으로 한 번만 생성한다. 같은 회차라도 기록을 저장하거나 상황이 바뀌어 `state_key`가 달라지면 새 문서를 만든다. 이 필드가 생기기 전 문서(`slot-{n}`)는 그대로 두고 읽지 않는다. 반복 방지의 '최근 4건'은 `cadence_slot`, `created_at` 순으로 최근 것이다. 저장 기록의 `activities`는 추천을 만드는 맥락으로만 사용한다. 반복 방지는 해당 재배의 최근 가족 활동 추천 최대 4건의 `activity_type`을 기준으로 하며, 기록 활동 종류와 추천 유형을 직접 비교하지 않는다. 삭제 중인(`delete_pending`) 일기의 활동은 추천 맥락에서 제외한다. 생성된 유형이 최근 4건과 같으면 저장 전에 한 번만 다시 생성하고, 다시 겹쳐도 그대로 저장한다. 다시 생성하는 요청이 실패하거나 응답이 비면 이미 받은 첫 추천을 저장한다. 추천 생성은 식물 관리 지시를 만들지 않는다.
 
 ### ③ `users/uid_demo01/records/Xk3pQ9aB2cD4eF6g` — `analyzing` (`POST /records` 직후)
 
