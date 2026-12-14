@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCanGoBack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -48,6 +48,7 @@ function errorMessage(error: unknown): string {
 
 export default function StartScreen() {
   const router = useRouter();
+  const canGoBack = useCanGoBack();
   const today = todayKst();
   // 다음 키트 추천에서 [이 키트 선택]으로 오면 그 키트가 이미 골라진 채 심은 날 단계로 바로 간다 (Figma "S3 심은 날 · 추천 키트 선택됨").
   const { kit: kitParam } = useLocalSearchParams<{ kit?: string }>();
@@ -183,7 +184,7 @@ export default function StartScreen() {
               <Button label="다시 확인" variant="secondary" loading={checking} loadingLabel="확인 중…" onPress={onRecheck} />
               {/* 앱 반영이 계속 실패해도 이 화면에 갇히지 않게 한다. 재배는 이미 만들어졌고 선택(키트·날짜)은 잠긴 채로 둔다.
                   돌아갈 화면이 있으면 이전 화면으로, 첫 가입이면 로그인(S1)으로 나간다(로그아웃). */}
-              <Button label={router.canGoBack() ? '나가기' : '로그인 화면으로'} variant="secondary" onPress={() => (router.canGoBack() ? router.back() : signOut())} />
+              <Button label={canGoBack ? '나가기' : '로그인 화면으로'} variant="secondary" onPress={() => (router.canGoBack() ? router.back() : signOut())} />
             </>
           )}
           <Button label="재배 시작하기" loadingLabel="시작하는 중…" loading={saving} disabled={!kitId} onPress={onStart} />
@@ -277,7 +278,7 @@ export default function StartScreen() {
 
         {/* 첫 재배를 시작하기 전에는 마이 탭에 들어갈 수 없어서, 여기서도 계정과 데이터를 삭제할 수 있게 한다.
             TODO(docs): 이 링크는 시안에 없다. 위치와 문구는 기획 확인이 필요하다. */}
-        {!router.canGoBack() && (
+        {!canGoBack && (
           <Pressable onPress={() => setDeleting(true)} disabled={locked} accessibilityRole="button" accessibilityState={{ disabled: locked }} style={styles.textButton}>
             <Text style={styles.deleteLabel}>계정과 데이터 삭제</Text>
           </Pressable>
