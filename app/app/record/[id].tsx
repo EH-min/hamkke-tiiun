@@ -21,7 +21,8 @@ import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
 import { freeRecord, redraftRecord, retryRecord, saveRecord } from '@/services/api';
 import { formatDateDay, formatMonthDay } from '@/services/kst';
-import { pickRecordQuestion, readActivityQuestion, type ActivityQuestionMemo } from '@/services/recordQuestion';
+import { watchPlan } from '@/hooks/useCarePlan';
+import { pickRecordQuestion } from '@/services/recordQuestion';
 import type { RecordStatus, RoadmapStep } from '@/types/enums';
 import type { RecordDoc } from '@/types/record';
 
@@ -265,16 +266,14 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
   const today = useToday();
   const showQuestion = !manual && !free;
   const { cultivation } = useCultivation(showQuestion ? user?.uid : undefined, record.cultivation_id);
-  const [memo, setMemo] = useState<ActivityQuestionMemo | null>(null);
+  const cid = record.cultivation_id;
+  const key = showQuestion && user && today === record.record_date ? [user.uid, cid, today].join('/') : '';
+  const [saved, setSaved] = useState<{ key: string; question?: string }>();
   useEffect(() => {
-    if (!showQuestion || !user?.uid) return;
-    let alive = true;
-    readActivityQuestion(user.uid).then((m) => alive && setMemo(m));
-    return () => {
-      alive = false;
-    };
-  }, [showQuestion, user?.uid]);
-  const question = showQuestion ? pickRecordQuestion({ memo, cid: record.cultivation_id, recordDate: record.record_date, today, step, cultivation }) : '';
+    if (user && key) return watchPlan(user.uid, cid, plan => setSaved({ key, question: plan?.plan_date === today ? plan.today.child_question : undefined }));
+  }, [user, key, cid, today]);
+  const childQuestion = saved?.key === key ? saved.question : undefined;
+  const question = showQuestion ? pickRecordQuestion({ childQuestion, recordDate: record.record_date, today, step, cultivation }) : '';
 
   const change = !manual && !free ? record.change : undefined;
   const care = !manual && !free ? record.care_note : undefined;
