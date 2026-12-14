@@ -8,6 +8,23 @@ from app.routers import cultivation_help
 
 
 class CultivationHelpTests(unittest.TestCase):
+    def test_explicit_crop_with_particles_or_purpose_overrides_active_kit(self):
+        cases = (
+            ("바질은 지지대가 필요해요?", "insufficient_evidence"),
+            ("바질에도 지지대가 필요해요?", "insufficient_evidence"),
+            ("고추용 지지대는 언제 세워요?", "insufficient_evidence"),
+            ("방울토마토는 지지대가 필요해요?", "answered"),
+            ("방울토마토에도 지지대가 필요해요?", "answered"),
+            ("방울토마토용 지지대는 언제 세워요?", "answered"),
+        )
+        for question, expected in cases:
+            for tomato_kit in (False, True):
+                with self.subTest(question=question, tomato_kit=tomato_kit):
+                    result = help_agent.cultivation_help_graph.invoke({
+                        "question": question, "tomato_kit": tomato_kit,
+                    })["result"]
+                    self.assertEqual(result.status, expected)
+
     def test_device_scope_checks_requested_device(self):
         cases = (
             ("대형 LG 틔운 물탱크 청소", "insufficient_evidence"),
