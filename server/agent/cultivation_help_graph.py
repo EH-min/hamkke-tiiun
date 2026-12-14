@@ -16,7 +16,7 @@ from app.services.kits import get_roadmap_templates
 
 logger = logging.getLogger(__name__)
 UNSUPPORTED_DEVICE = re.compile(
-    r"(?:대형|큰|일반(?:형)?)\s*(?:lg\s*)?틔운|틔운\s*(?:대형|일반형)"
+    r"(?:대형|큰|일반(?:형)?)\s*(?:lg\s*)?틔운|틔운\s*(?:대형|일반형|\(\s*(?:대형|일반형)\s*\))"
     r"|대형\s*모델|미니\s*(?:가|는)?\s*(?:아닌|아니고|아니라)"
 )
 MINI_DEVICE = re.compile(r"(?:틔운\s*|(?<!\w))미니")

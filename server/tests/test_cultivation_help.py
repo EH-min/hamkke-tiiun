@@ -30,9 +30,11 @@ class CultivationHelpTests(unittest.TestCase):
     def test_device_scope_checks_requested_device(self):
         cases = (
             ("대형 LG 틔운 물탱크 청소", "insufficient_evidence"),
+            ("LG 틔운(대형) 물탱크는 어떻게 세척해요?", "insufficient_evidence"),
             ("큰 LG 틔운 물탱크 청소", "insufficient_evidence"),
             ("틔운 미니 말고 대형 LG 틔운 물탱크 청소", "insufficient_evidence"),
             ("대형 LG 틔운 말고 미니 물탱크 청소 방법", "answered"),
+            ("LG 틔운(대형) 말고 틔운 미니 물탱크 세척 방법", "answered"),
             ("큰 틔운이 아니라 틔운 미니 물탱크 청소 방법", "answered"),
             ("대형 틔운 말고 다른 모델 청소 방법", "insufficient_evidence"),
         )
