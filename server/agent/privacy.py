@@ -1,19 +1,27 @@
 import re
 
 
-def mask_child_name(text: str, call_name: str, child_name: str) -> str:
+def mask_child_name(
+    text: str, call_name: str, child_name: str, *, address_variants: bool = False
+) -> str:
     placeholder = "{아이}"
     placeholder_spans = [
         (start, start + len(placeholder))
         for start in _find_overlapping(text, placeholder)
     ]
+    suffix = (
+        r"(?:[\s·-]*(?:어린이|학생|아가|님|군|양|씨|아|야)"
+        r"(?=(?:께서|께|에게|한테|이랑|랑|하고|과|와|은|는|이|가|을|를|도|만)?(?![가-힣])))?"
+        if address_variants else ""
+    )
+    flags = re.IGNORECASE if address_variants else 0
     spans = sorted(
-        (match.start(), match.start() + len(name))
+        (match.start(), match.start() + len(match.group(1)))
         for name in {name for name in (call_name, child_name) if name}
-        for match in re.finditer(f"(?={re.escape(name)})", text)
+        for match in re.finditer(f"(?=({re.escape(name)}{suffix}))", text, flags=flags)
         if not any(
             match.start() < placeholder_end
-            and match.start() + len(name) > placeholder_start
+            and match.start() + len(match.group(1)) > placeholder_start
             for placeholder_start, placeholder_end in placeholder_spans
         )
     )

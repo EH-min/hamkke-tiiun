@@ -11,9 +11,13 @@ from pydantic import BaseModel, Field
 
 from app.models import CultivationHelpResponse, CultivationHelpSource
 from app.services.gemini import get_gemini_client, get_gemini_model
+from app.services.kits import get_roadmap_templates
 
 
 logger = logging.getLogger(__name__)
+UNSUPPORTED_DEVICE = re.compile(
+    r"(?:대형|큰|일반)틔운|틔운(?:대형|일반형)|대형모델|미니(?:가|는)?아닌|미니(?:가|는)?아니[고라]"
+)
 
 
 class Guide(TypedDict):
@@ -44,27 +48,39 @@ def _catalog() -> list[Guide]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+@lru_cache(maxsize=1)
+def _other_crops() -> tuple[str, ...]:
+    names = {
+        kit["plant_name"].split("(", 1)[0].replace(" ", "").casefold()
+        for kit in get_roadmap_templates()["kits"]
+        if kit["kit_id"] not in {"cherry_tomato", "yellow_cherry_tomato"}
+    }
+    return tuple(names | {"바질", "basil", "상추", "오이", "고추", "딸기", "시금치", "청경채"})
+
+
 def _retrieve(state: _State) -> dict:
     question = re.sub(r"\s+", "", state["question"].casefold())
-    if any(term in question for term in ("대형틔운", "틔운대형", "틔운미니아닌", "미니아닌틔운")):
+    if UNSUPPORTED_DEVICE.search(question):
         return {"guides": []}
     catalog = _catalog()
     matches = []
     for guide in catalog:
-        if guide["id"] == "tomato_support" and not (
-            state.get("tomato_kit") or "방울토마토" in question
-        ):
-            continue
         score = sum(term.replace(" ", "").casefold() in question for term in guide["terms"])
-        if score:
-            matches.append((score, guide))
+        if not score:
+            continue
+        if guide["id"] == "tomato_support" and (
+            any(crop in question for crop in _other_crops())
+            or not (state.get("tomato_kit") or "방울토마토" in question)
+        ):
+            return {"guides": []}
+        matches.append((score, guide))
     matches.sort(key=lambda match: -match[0])
     guides = [guide for _, guide in matches[:3]]
     return {"guides": guides}
 
 
 def _generate(state: _State, guides: list[Guide]) -> _GeneratedAnswer | None:
-    if not state.get("use_model", True):
+    if not state.get("use_model", False):
         return None
     data = {
         "question": state["question"],

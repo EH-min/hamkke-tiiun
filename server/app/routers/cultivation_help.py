@@ -30,10 +30,12 @@ def answer_cultivation_help(
         if cultivation_id else {}
     )
     question = mask_child_name(
-        request.question, profile.get("call_name") or "", profile.get("child_name") or ""
+        request.question, profile.get("call_name") or "", profile.get("child_name") or "",
+        address_variants=True,
     )
     result = cultivation_help_graph.invoke({
         "question": question,
+        "use_model": False,
         "tomato_kit": (
             cultivation.get("status") == "active"
             and cultivation.get("kit_id") in {"cherry_tomato", "yellow_cherry_tomato"}

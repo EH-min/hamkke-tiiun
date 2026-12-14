@@ -13,7 +13,7 @@
 
 `POST /cultivation-help`는 Firebase 인증과 보호자 동의를 확인한 뒤 틔운 미니 관리 질문에 답한다. 요청은 `{"question":"물 부족 알림이 뜨면 영양제도 넣나요?"}` 형식이며 앞뒤 공백을 제외해 1~500자다. 여러 번 질문할 때는 각 요청에 필요한 상황을 포함한다.
 
-응답은 `status`(`answered` 또는 `insufficient_evidence`), `answer`(한국어 문자열), `sources`(각각 `title`, `url`을 가진 배열)다. 근거가 없으면 출처 배열은 비어 있다. 생성에 실패하면 확인된 공식 자료의 요약을 표시한다. 보호자 동의가 없으면 `403 CONSENT_REQUIRED`를 반환한다.
+응답은 `status`(`answered` 또는 `insufficient_evidence`), `answer`(검색한 공식 자료의 한국어 요약), `sources`(각각 `title`, `url`을 가진 배열)다. 기기 또는 작물에 맞는 근거가 없으면 `insufficient_evidence`와 빈 출처 배열을 반환한다. 공개 API의 검색과 응답은 서버 안에서 처리한다. 보호자 동의가 없으면 `403 CONSENT_REQUIRED`를 반환한다.
 
 | 메서드 · 경로 | 요청 | 응답 | 규칙 |
 |---|---|---|---|

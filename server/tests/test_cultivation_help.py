@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from agent import cultivation_help_graph as help_agent
 from app.models import CultivationHelpRequest
+from app.routers import cultivation_help
 
 
 class CultivationHelpTests(unittest.TestCase):
@@ -11,6 +12,8 @@ class CultivationHelpTests(unittest.TestCase):
         cases = (
             ("물 높이 보여주는 게 가라앉았어. 뭘 하면 돼?", {"water_refill"}),
             ("물탱크를 씻고 나면 뭘 넣어야 해?", {"tank_cleaning", "weekly_solution"}),
+            ("물을 갈 때 어떻게 해?", {"weekly_solution"}),
+            ("물을 교체하는 법", {"weekly_solution"}),
         )
         for question, expected in cases:
             with self.subTest(question=question):
@@ -23,7 +26,7 @@ class CultivationHelpTests(unittest.TestCase):
     def test_water_refill_and_weekly_exchange_retrieve_both_sources(self):
         with patch.object(help_agent, "get_gemini_client", side_effect=RuntimeError):
             result = help_agent.cultivation_help_graph.invoke(
-                {"question": "불이 깜빡일 때 영양제도 넣나요?"}
+                {"question": "불이 깜빡일 때 영양제도 넣나요?", "use_model": True}
             )["result"]
         self.assertEqual(result.status, "answered")
         self.assertIn("물만", result.answer)
@@ -32,11 +35,44 @@ class CultivationHelpTests(unittest.TestCase):
 
     def test_missing_kit_or_wrong_device_does_not_invoke_model(self):
         with patch.object(help_agent, "get_gemini_client") as client:
-            for question in ("지지대는 어떻게 세워요?", "대형 틔운의 영양제는요?", "내일 날씨는?"):
-                result = help_agent.cultivation_help_graph.invoke({"question": question})["result"]
+            for question, tomato_kit in (
+                ("지지대는 어떻게 세워요?", False),
+                ("대형 틔운의 영양제는요?", True),
+                ("큰 틔운 물탱크 청소는 어떻게 해요?", True),
+                ("미니가 아닌 틔운 물탱크를 세척하려면요?", True),
+                ("바질 지지대와 물 보충 방법", True),
+                ("내일 날씨는?", False),
+            ):
+                result = help_agent.cultivation_help_graph.invoke({
+                    "question": question, "tomato_kit": tomato_kit, "use_model": True,
+                })["result"]
                 self.assertEqual(result.status, "insufficient_evidence")
                 self.assertFalse(result.sources)
             client.assert_not_called()
+
+    def test_public_request_masks_registered_address_variants_and_skips_gemini(self):
+        profile = {"consent_at": True, "child_name": "Alex", "call_name": "별이"}
+        with (
+            patch.object(cultivation_help, "get_firestore_client") as firestore,
+            patch.object(cultivation_help.cultivation_help_graph, "invoke") as invoke,
+        ):
+            firestore.return_value.collection.return_value.document.return_value.get.return_value.to_dict.return_value = profile
+            invoke.return_value = {"result": None}
+            cultivation_help.answer_cultivation_help(
+                CultivationHelpRequest(question="aLeX 님과 별이야, 물 보충할까?"), {"uid": "sample"}
+            )
+        state = invoke.call_args.args[0]
+        self.assertEqual(state["question"], "{아이}과 {아이}, 물 보충할까?")
+        self.assertFalse(state["use_model"])
+
+    def test_official_summary_is_default_even_with_old_name_in_question(self):
+        with patch.object(help_agent, "get_gemini_client") as client:
+            result = help_agent.cultivation_help_graph.invoke(
+                {"question": "이전 별명 Luna와 물 부족 알림을 봤어요"}
+            )["result"]
+        self.assertEqual(result.status, "answered")
+        self.assertNotIn("Luna", result.answer)
+        client.assert_not_called()
 
     def test_citation_must_reference_retrieved_document(self):
         for citation, expected in (("water_refill", "물을 보충해요."), ("unknown", "물만 보충해요.")):
@@ -46,7 +82,9 @@ class CultivationHelpTests(unittest.TestCase):
                 patch.object(help_agent, "get_gemini_client") as client,
             ):
                 client.return_value.models.generate_content.return_value = SimpleNamespace(parsed=generated)
-                result = help_agent.cultivation_help_graph.invoke({"question": "물 부족 알림"})["result"]
+                result = help_agent.cultivation_help_graph.invoke(
+                    {"question": "물 부족 알림", "use_model": True}
+                )["result"]
             self.assertIn(expected, result.answer)
             self.assertEqual(len(result.sources), 1)
 
