@@ -259,7 +259,7 @@ load_context → check_inputs ─(실패)→ safe_fallback → save_plan
 
 **다음 일정(`upcoming`, 최대 2개, 날짜순)**: 다음 주간 관리 예정일, 미룬 할 일(`snooze_until`), 솎아주기(`step=wait`이면 날짜 없이 "새싹이 나오면", `sprout`이면 `step_done_at.sprout + 4`), 수확 확인 시작일(`planted_at + harvest_from_days`, `step=leaf`일 때). 오늘 할 일과 같은 `task_key`는 넣지 않는다.
 
-**상태 줄(`status_lines`, 최대 3개)**: 주간 관리(`d ≥ 7`부터. "물탱크 청소·영양제 · 12월 13일 완료" / "아직 기록 없음"), 솎아주기(`thinning_required` 키트, `step`이 `sprout` 이후), 연장 막대(`step=leaf` 이후), 물 채움(기록이 있을 때만) 중 앞의 3개.
+**상태 줄(`status_lines`, 최대 3개)**: 주간 관리(`d ≥ 7`부터. "물탱크 청소·영양제 · 12월 13일 완료" / "아직 기록 없음"), 솎아주기(`thinning_required` 키트, `step`이 `sprout` 이후), 연장 막대(`step=leaf` 이후), 물 채움(기록이 있을 때만) 중 앞의 3개. 완료 기록이 있는 줄은 그 기록의 `entry_key`(주간 관리는 완료한 회차의 `weekly_care-{due_date}`)를 담는다. 앱의 [되돌리기]는 화면 문구나 종류가 아니라 이 `entry_key`로 `undo`를 보낸다(2026-12-14 교차 검토).
 
 ### 확인 질문 (`question`, 한 번에 하나)
 
@@ -338,7 +338,7 @@ KST 날짜가 바뀌는 자정에는 따로 실행하지 않는다(위 두 계�
 ### 기존 함수·화면과의 관계
 
 - `growth_situation()`(서버)·`situation.ts`(앱)는 지우지 않는다. 가족 활동 추천의 `state_key`, 일기 초안의 `next`, 앱 3단계 대체, 로드맵 예상 수확일이 계속 쓴다
-- 가족 활동 추천·일기 초안이 `nutrient_day`를 받아 "영양제 찾기"를 말하는 문제는 이번에 고치지 않는다(`01-decisions.md` 미결정)
+- 가족 활동 추천은 관리 계획을 따른다(아래 "가족 활동 추천" → "관리 계획 연동"). 일기 초안(`graph.py`)은 사진 분석 파이프라인이라 이번에 바꾸지 않는다. 지난 날짜 기록에서도 `nutrient_day`의 `next`를 쓸 수 있는 점은 `01-decisions.md` 미결정
 - `PUSH_SITUATIONS` 상수는 알림 개편을 구현할 때 지운다
 
 ## 가족 활동 추천
@@ -362,6 +362,29 @@ KST 날짜가 바뀌는 자정에는 따로 실행하지 않는다(위 두 계�
 
 - **반복 막기**: 최근 추천 3개와 같은 `activity_type`·비슷한 제목은 피하라고 프롬프트에 넣는다. 결과가 바로 앞 추천과 `activity_type`이 같고 상황도 같으면 한 번 다시 요청한다(최대 1회, 다시 겹쳐도 그대로 저장). 2·3번째 추천과 겹치는 것은 다시 요청하지 않는다.
 - `childQuestion`은 S7 기록 쓰기에서 "오늘 아이와 나눈 질문"으로 다시 보여 준다(`02-ux.md`). AI는 아이가 한 말을 일기에 자동으로 넣지 않는다.
+
+### 관리 계획 연동 (2026-12-14 개편, 명세 확정·구현 전)
+
+가족 활동 추천과 재배 관리 그래프가 관리 행동을 서로 다르게 말하지 않게 한다. 새 API·새 화면·추가 Gemini 호출은 없다(추천을 만들 때의 기존 호출 하나뿐). 사진 분석 파이프라인(`graph.py`)은 바꾸지 않는다.
+
+1. **관리 기준 = 유효한 관리 계획.** `activity_graph.load_context`는 `care_plans/current`를 읽는다. 유효 조건: 문서가 있고 `plan_date`가 오늘(KST), `source=care_graph`. 활동 그래프는 재배 관리 그래프를 직접 실행하지 않는다(읽기만)
+2. **활동 상황(`activity_situation`)** 은 위 "상황별 활동 예" 표의 코드 중 하나 또는 `none`:
+
+   | 계획의 `today` | `activity_situation` |
+   |---|---|
+   | `weekly_care` (`due`·`overdue`) | `nutrient_day` |
+   | `thinning` | `thinning_check` |
+   | `extension_pole` | `leaf_growing` |
+   | `germination_check` | `waiting_long` |
+   | `harvest_check` | `harvest_check` |
+   | `observe` | 계획의 `situation`. 단 `nutrient_day`·`thinning_check`면 `none` |
+   | 유효한 계획 없음 | `growth_situation()` 결과에 안전 코드 표를 적용: `nutrient_day`·`thinning_check`는 `none`, 나머지는 그대로 |
+
+   `none`이면 관리 행동과 잇지 않고 단계 사실만으로 활동을 만든다(기존 동작)
+3. **완료한 관리는 다시 권하지 않는다.** 계획의 `today`에는 완료·미룬 할 일이 없으므로 2의 표만으로 지켜진다. 계획이 없을 때도 관리 행동 상황(`nutrient_day`·`thinning_check`)은 쓰지 않는다. 프롬프트의 `headline`·`guide`·`next`도 `activity_situation`의 상황 문구로 넣는다(`none`이면 비운다)
+4. **추천 캐시 갱신.** `state_key = '{display_step}.{activity_situation}.{마지막 기록일|-}.{care_basis}'`. `care_basis`는 유효한 계획이면 `today.task_type`이 `observe`일 때 `observe`, 아니면 `today.task_key`(예: `weekly_care-2026-12-14`, `thinning`), 유효한 계획이 없으면 `fallback`. 따라서 할 일을 완료·미루기·되돌리기해 오늘 할 일이 바뀌거나 주간 관리 회차가 바뀌면 같은 회차 안에서도 새 추천을 만든다. 관찰만 있는 날은 날짜가 바뀌어도 키가 같아 Gemini를 다시 부르지 않는다
+5. **호환.** 개편 전 문서의 `state_key`는 새 형식과 달라 배포 뒤 첫 요청에서 한 번 새 추천이 생긴다. 활동 문서·응답 형식은 그대로다
+6. **앱.** 홈의 가족 활동 `stateKey`도 같은 규칙으로 만든다(`06-app.md`). 계획 1·2단계를 확인한 뒤(또는 3초 대체 뒤) 추천을 요청해, 계획이 늦게 와서 같은 날 추천이 두 번 생기는 일을 줄인다
 
 ## 1차 분석 출력 스키마
 

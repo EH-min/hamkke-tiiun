@@ -36,7 +36,8 @@
         "log_type": "weekly_care",
         "text": "물탱크 청소·영양제 · 12월 12일 완료",
         "can_undo": false,
-        "done_date": "2026-12-12"
+        "done_date": "2026-12-12",
+        "entry_key": "weekly_care-2026-12-12"
       }
     ],
     "path": [

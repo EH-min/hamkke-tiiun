@@ -190,7 +190,8 @@ class CareLogDoc(_Model):
     answered_date: Omittable[KstDate] = None
     source: Literal["user", "photo_confirm"]
     record_id: Omittable[str] = None
-    last_request_id: str
+    # 이 기록에 적용한 요청 id, 오래된 것부터 최대 20개. 늦게 온 재전송이 되돌리기를 덮어쓰지 않게 한다
+    request_ids: list[str] = Field(min_length=1, max_length=20)
     created_at: AwareDatetime
     updated_at: AwareDatetime
 
@@ -236,7 +237,14 @@ class CareStatusLine(_Model):
     log_type: CareLogType
     text: str
     done_date: Omittable[KstDate] = None
+    entry_key: Omittable[str] = None
     can_undo: bool
+
+    @model_validator(mode="after")
+    def _check_entry_key(self) -> Self:
+        if (self.done_date is not None or self.can_undo) and self.entry_key is None:
+            raise ValueError("status lines with a log need entry_key")
+        return self
 
 
 class CareQuestionOption(_Model):

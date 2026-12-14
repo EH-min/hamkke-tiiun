@@ -1,0 +1,14 @@
+{
+  "entry": {
+    "entry_key": "thinning",
+    "entry_type": "task",
+    "log_type": "thinning",
+    "state": "canceled",
+    "previous_state": "done",
+    "performed_date": "2026-12-14",
+    "source": "user"
+  },
+  "changed": true,
+  "replayed": false,
+  "plan_error": "CARE_PLAN_UNAVAILABLE"
+}

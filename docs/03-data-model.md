@@ -115,7 +115,7 @@ interface ActivityRecommendationDoc {
   status: 'suggested';
   source: 'gemini';
   cadence_slot: number;             // 0부터 시작해 5일마다 증가. 지난 회차는 보충하지 않음
-  state_key?: string;               // 만들 때의 지금 상태 '{display_step}.{situation|none}.{마지막 기록일|-}' (05-agent.md)
+  state_key?: string;               // 만들 때의 지금 상태 '{display_step}.{activity_situation}.{마지막 기록일|-}.{care_basis}' (05-agent.md "관리 계획 연동", 2026-12-14). 개편 전 문서는 '{display_step}.{situation|none}.{마지막 기록일|-}'
   situation?: SituationCode;        // 만들 때의 상황 코드. 해당 상황이 없으면 없음
   scheduled_date: string;           // 'YYYY-MM-DD' KST
   activity_type: ActivityRecommendationType;
@@ -146,7 +146,7 @@ interface CareLogDoc {
   answered_date?: string;          // entry_type=answer. KST
   source: 'user' | 'photo_confirm';  // photo_confirm = 사진 분석 확인 질문에 [네]로 완료
   record_id?: string;              // source=photo_confirm이거나 confirm_* 답일 때 근거 기록
-  last_request_id: string;         // 앱이 누를 때마다 만든 UUID. 같은 값의 재요청은 바꾸지 않는다
+  request_ids: string[];           // 이 기록에 적용한 요청 id(앱이 누를 때마다 만든 UUID), 오래된 것부터 최대 20개. 여기 있는 id가 다시 오면 바꾸지 않는다 (2026-12-14 교차 검토)
   created_at: Timestamp; updated_at: Timestamp;
 }
 
@@ -199,7 +199,8 @@ interface CareStatusLine {
   log_type: CareLogType;
   text: string;                    // "물탱크 청소·영양제 · 12월 13일 완료" / "솎아주기 · 아직 기록 없음"
   done_date?: string;
-  can_undo: boolean;               // 오늘 완료한 기록이면 true
+  entry_key?: string;              // 이 줄이 가리키는 관리 기록(`care_logs` 문서 id). done_date나 can_undo가 있으면 필수. [되돌리기]는 이 값으로 `undo`를 보낸다
+  can_undo: boolean;               // 오늘(KST) 만들거나 바꾼 완료 기록이면 true. 사진 확인으로 지난 날짜에 완료한 기록도 오늘 만들었으면 true
 }
 
 interface CareQuestion {
@@ -536,7 +537,10 @@ snoozed ─(snooze_until 도착)─▶ 그날 그래프가 다시 판단 (문서
 답: (없음) ─[네/아직/모르겠어요]─▶ answer 저장 (다시 답하면 덮어씀. 되돌리기 없음)
 ```
 
-- 같은 `request_id`가 다시 오면 아무것도 바꾸지 않고 현재 상태를 돌려준다(네트워크 재시도). 다른 `request_id`라도 결과가 같으면(이미 `done`인데 [했어요]) 바꾸지 않는다
+- **중복·지연 요청 (2026-12-14 교차 검토 보완)**: 요청 id는 마지막 하나가 아니라 그 기록에 적용한 id 목록(`request_ids`, 최대 20개)과 비교한다. 목록에 있으면 상태를 바꾸지 않고 현재 기록을 `replayed: true`로 돌려준다. 그래서 **완료 A → 되돌리기 B → 늦게 도착한 완료 A 재전송**이면 A가 목록에 있으므로 `canceled`가 유지된다. 새 id는 상태를 바꾸든 안 바꾸든 목록 끝에 더하고, 20개를 넘으면 오래된 것부터 버린다(앱 재시도는 몇 초 안에 끝나므로 충분하다)
+- 확인 질문에 [네]로 만든 완료(`source=photo_confirm`)는 답 기록(`confirm_*-{record_id}`)의 `request_ids`로 막는다. 답을 늦게 다시 보내도 replay라 이미 되돌린 완료가 다시 생기지 않는다
+- 다른 `request_id`라도 결과가 같으면(이미 `done`인데 [했어요]) 상태는 바꾸지 않고 `changed: false`
+- 읽기·판단·쓰기는 한 트랜잭션 안에서 한다. 같은 기록에 두 요청이 겹치면 트랜잭션 재시도로 순서대로 처리된다
 - 관리 기록은 지우지 않는다. 취소도 `canceled`로 남긴다
 - **재배가 끝나면**(`done`·`ended`) 관리 기록과 계획은 재배 문서 아래에 그대로 남고 더 쓰지 않는다(API가 `409 CULTIVATION_ENDED`). 재배 종료 정리 작업(`/tasks/cleanup-ended-cultivations`)은 관리 기록을 지우지 않는다
 - **계정을 삭제하면** `users/{uid}` 재귀 정리(`DELETE /me`)에 함께 지워진다. 별도 처리가 필요 없다

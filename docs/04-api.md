@@ -78,10 +78,10 @@
 }
 ```
 
-- `replayed: true` = 같은 `request_id`가 이미 처리됐다. `changed: false` = 이미 그 상태였다. 둘 다 오류가 아니다
+- `replayed: true` = 같은 `request_id`가 그 기록에 이미 적용됐다(`care_logs.request_ids`, 최대 20개, `03-data-model.md`). 상태를 바꾸지 않고 **지금 상태**를 돌려준다. 완료 A → 되돌리기 B 뒤에 A가 늦게 다시 와도 `canceled`가 유지된다. `changed: false` = 새 요청이지만 이미 그 상태였다. 둘 다 오류가 아니다
 - `undo`: `done`·`snoozed`이면 `canceled`(`previous_state` 저장). 이미 `canceled`이거나 기록이 없으면 `changed: false`
 - `done`이 `canceled`·`snoozed` 위에 오면 `done`으로 바꾼다
-- 기록은 저장했는데 계획 계산이 실패하면 `200`에 `plan`을 빼고 `"plan_error": "CARE_PLAN_UNAVAILABLE"`을 넣는다. 앱은 그 할 일을 완료로 보이게 두고 잠시 뒤 `care-plan`을 다시 요청한다
+- 기록은 저장했는데 계획 계산이 실패하면 `200`에 `plan`을 빼고 `"plan_error": "CARE_PLAN_UNAVAILABLE"`을 넣는다. 기록은 이미 바뀌었으므로 **같은 요청을 다시 보내지 않는다**. 저장된 계획은 이전 입력으로 만든 것이라 다음 `care-plan` 요청에서 입력 해시가 달라 다시 계산된다. 동작별 화면 처리는 `06-app.md` "`plan_error` 처리"
 
 | 오류 | 뜻 | 앱 처리 |
 |---|---|---|
@@ -96,7 +96,7 @@
 
 ### 가족 활동 추천
 
-`POST /cultivations/{cultivationId}/activity-recommendations`는 부모와 아이가 집에서 함께할 선택형 활동을 추천한다. 인증 헤더 외 요청 본문은 없다. 현재 KST 날짜, 재배 단계, 아이 연령, 해당 재배의 저장된 기록에 포함된 활동과 이전 추천을 참고한다. Gemini는 식물 관리법을 만들지 않는다. 2026-12-13 개편(구현 완료·서버 배포 완료): 지금 상태의 오늘 할 일과 연결하고 최근 추천 3개와 겹치지 않게 만든다(`05-agent.md` "가족 활동 추천"). 요청·응답 형식은 바뀌지 않는다. 추천은 `docs/03-data-model.md`의 `activity_recommendations/{activityId}`에 회차별 한 번 저장한다.
+`POST /cultivations/{cultivationId}/activity-recommendations`는 부모와 아이가 집에서 함께할 선택형 활동을 추천한다. 인증 헤더 외 요청 본문은 없다. 현재 KST 날짜, 재배 단계, 아이 연령, 해당 재배의 저장된 기록에 포함된 활동과 이전 추천을 참고한다. Gemini는 식물 관리법을 만들지 않는다. 2026-12-13 개편(구현 완료·서버 배포 완료): 지금 상태의 오늘 할 일과 연결하고 최근 추천 3개와 겹치지 않게 만든다(`05-agent.md` "가족 활동 추천"). 요청·응답 형식은 바뀌지 않는다. 2026-12-14 개편: 관리 기준은 오늘의 유효한 관리 계획(`care_plans/current`)을 따르고, 완료·미룬 관리는 활동으로 권하지 않는다(`05-agent.md` "관리 계획 연동"). 추천은 `docs/03-data-model.md`의 `activity_recommendations/{activityId}`에 회차별 한 번 저장한다.
 
 심은 날부터 4일째까지 첫 회차(`slot-0`)를 요청할 수 있다. 5일째부터는 5일마다 새 회차가 시작된다. 첫 화면에서 자동으로 추천을 표시하려면 앱이 화면 진입 시 추천 API를 호출한다.
 

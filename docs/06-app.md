@@ -143,7 +143,8 @@ app/src/components/CareQuestionCard.tsx, CareCheckCard.tsx, CareStatusList.tsx
 | `plan_user_a_after_done` | 완료 뒤 상태 줄과 [되돌리기] |
 | `action_done` · `action_snooze` · `action_undo` · `action_replayed` | 버튼 응답 (중복 재전송은 `replayed=true`) |
 | `action_answer_extension_yes` · `action_answer_confirm_thinning_yes` | 질문 답 응답 |
-| `action_plan_error` | 기록은 저장됐지만 계획을 못 만든 경우 |
+| `action_plan_error` · `action_plan_error_snooze` · `action_plan_error_undo` · `action_plan_error_answer` | 기록은 저장됐지만 계획을 못 만든 경우 (동작별, 아래 "`plan_error` 처리") |
+| `action_replayed_after_undo` | 되돌린 뒤 늦게 도착한 완료 재전송: `replayed=true`, 상태는 `canceled` 유지 |
 | `errors.json` | 404·409·422·503 오류 본문 |
 
 모든 Mock은 서버 모델(`CarePlanResponse`, `CareActionResponse`)로 검증해 만들었다. 로딩·빈 상태(계획 문서 없음)는 Mock 없이 훅 상태로 만든다.
@@ -169,7 +170,7 @@ app/src/components/CareQuestionCard.tsx, CareCheckCard.tsx, CareStatusList.tsx
 | 곳 | 개편 뒤 |
 |---|---|
 | 홈 오늘의 재배 가이드 (`(tabs)/index.tsx`) | 계획 1·2단계면 계획을 쓴다. 3단계에서만 `growthSituation` + 안전 코드 표 |
-| 홈 가족 활동 `stateKey` (`(tabs)/index.tsx`) | 그대로 `growthSituation`으로 만든다(서버 가족 활동 API와 같은 값이어야 함) |
+| 홈 가족 활동 `stateKey` (`(tabs)/index.tsx`) | 서버와 같은 규칙(`05-agent.md` "관리 계획 연동")으로 만든다: 계획 1·2단계면 `today`에서 `activity_situation`·`care_basis`, 3단계면 `growthSituation` + 안전 코드 표 + `fallback`. 계획이 정해진 뒤(또는 3초 대체 뒤) 추천을 요청한다 |
 | 기록 질문 (`services/recordQuestion.ts`) | 기록 날짜가 오늘이고 1·2단계 계획이 있으면 `plan.today.child_question`. 아니면 지금처럼 기록 날짜로 계산하되 안전 코드 표를 적용(지난 날짜 기록에 영양제 질문을 내지 않음) |
 | 로드맵 (`roadmap.tsx`) | `expectedHarvestDate`만 쓰므로 바꾸지 않는다. 솎아주기 카드의 완료 표시는 `02-ux.md` S5(여유 시) |
 
@@ -177,12 +178,25 @@ app/src/components/CareQuestionCard.tsx, CareCheckCard.tsx, CareStatusList.tsx
 
 1. 누르는 순간 `request_id = uuid()`를 만들고 버튼을 비활성화(진행 표시)
 2. `care-actions` 호출. 네트워크 오류·`503 CARE_LOG_UNAVAILABLE`이면 **같은 `request_id`로** 1초, 3초 뒤 최대 2번 다시 보낸다
-3. `200`이면 응답의 `plan`으로 화면을 바꾼다. `plan_error`가 있으면 그 할 일만 완료로 바꾸고 3초 뒤 `care-plan`을 한 번 부른다
-4. 완료 직후 하단 스낵바 "기록했어요 · 되돌리기"(5초). [되돌리기] = `undo` (새 `request_id`). 오늘 완료한 항목은 상태 줄에서도 [되돌리기]가 된다(`can_undo`)
+3. `200`이면 응답의 `plan`으로 화면을 바꾼다. `plan_error`가 있으면 아래 "`plan_error` 처리"
+4. 완료 직후 하단 스낵바 "기록했어요 · 되돌리기"(5초). [되돌리기] = 응답 `entry.entry_key`로 `undo` (새 `request_id`). 오늘 완료한 항목은 상태 줄에서도 [되돌리기]가 되며, 상태 줄의 `entry_key`로 보낸다(`can_undo`). 문구나 `log_type`으로 키를 추측하지 않는다
 5. 최종 실패면 버튼을 원래대로 돌리고 "저장하지 못했어요. 잠시 뒤 다시 눌러 주세요"
 6. `409 CULTIVATION_ENDED`면 카드를 숨기고 홈을 갱신, `422 INVALID_ENTRY_KEY`면 `care-plan`을 다시 불러 화면을 맞춘다
 
-같은 버튼을 빠르게 두 번 눌러도 1의 비활성화로 한 번만 보낸다. 서버도 같은 할 일을 문서 하나로 저장하므로 중복이 생기지 않는다.
+같은 버튼을 빠르게 두 번 눌러도 1의 비활성화로 한 번만 보낸다. 서버도 같은 할 일을 문서 하나로 저장하고, 그 기록에 적용한 요청 id를 기억하므로(`request_ids`) 늦게 도착한 재전송이 되돌리기를 덮어쓰지 않는다.
+
+### `plan_error` 처리 (2026-12-14 교차 검토 보완)
+
+`plan_error`는 **기록은 저장됐고 계획만 못 만든** 경우다. 같은 요청을 다시 보내지 않는다. 앱은 응답의 `entry`로 지금 보고 있는 계획 위에 **임시 덮개**(메모리에만, `entry_key` 기준)를 씌운다. 덮개는 `computed_at`이 그 버튼을 누른 시각보다 늦은 계획이 오면(응답·Firestore 구독 모두) 지운다.
+
+| 동작 | 화면 표시 | 하지 않는 것 |
+|---|---|---|
+| `done` | 그 할 일 카드에 "기록했어요" 체크, 버튼 없음. 상태 줄의 그 종류를 "{오늘} 완료"로 바꾸고 [되돌리기] 유지(`entry.entry_key`). 스낵바 "기록했어요 · 되돌리기" | 다음 할 일을 앱이 추측해 보여 주지 않는다 |
+| `snooze` | 그 할 일 카드에 "내일 다시 알려 드릴게요", 버튼 없음. 스낵바 같은 문구 | 다음 일정 목록을 고치지 않는다 |
+| `undo` | 그 `entry_key`의 상태 줄에서 완료 날짜와 [되돌리기]를 빼고 "되돌렸어요"로 보인다. 스낵바 "되돌렸어요" | 되돌린 할 일을 오늘 할 일로 다시 띄우지 않는다(다시 할 날인지는 계획이 정한다) |
+| `answer` | 질문 카드를 닫고 스낵바 "답을 저장했어요" | [네]여도 연장 막대·완료 표시를 앱이 만들지 않는다 |
+
+재계산: 네 동작 모두 3초 뒤 `care-plan`을 한 번 부른다. 그래도 실패하면 덮개를 둔 채 다음 화면 포커스·앱 복귀 때 다시 부른다(계획 문서가 없거나 날짜가 지났을 때의 기존 새로고침 규칙과 같이). 덮개가 있는 동안 그 `entry_key`에 대한 버튼은 상태 줄의 [되돌리기]만 남긴다. 날짜가 바뀌면 덮개를 버리고 새 계획을 요청한다.
 
 ### 화면 상태
 

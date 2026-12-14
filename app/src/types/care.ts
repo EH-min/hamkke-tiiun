@@ -32,7 +32,8 @@ export interface CareLogDoc {
   answered_date?: string;
   source: 'user' | 'photo_confirm';
   record_id?: string;
-  last_request_id: string;
+  // 이 기록에 적용한 요청 id, 오래된 것부터 최대 20개 (03-data-model.md "관리 기록 상태 전이")
+  request_ids: string[];
   created_at: Timestamp;
   updated_at: Timestamp;
 }
@@ -67,6 +68,8 @@ export interface CareStatusLine {
   log_type: CareLogType;
   text: string;
   done_date?: string;
+  // 이 줄이 가리키는 care_logs 문서 id. done_date나 can_undo가 있으면 있다. [되돌리기]는 이 값으로 undo를 보낸다
+  entry_key?: string;
   can_undo: boolean;
 }
 
@@ -140,7 +143,7 @@ export interface CareActionRequest {
   answer?: CareAnswer;
 }
 
-export type CareLogView = Omit<CareLogDoc, 'last_request_id' | 'created_at' | 'updated_at'>;
+export type CareLogView = Omit<CareLogDoc, 'request_ids' | 'created_at' | 'updated_at'>;
 
 export interface CareActionResponse {
   entry: CareLogView;

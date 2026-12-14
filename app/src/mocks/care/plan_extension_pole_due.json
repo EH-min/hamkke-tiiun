@@ -52,13 +52,15 @@
         "log_type": "weekly_care",
         "text": "물탱크 청소·영양제 · 12월 11일 완료",
         "can_undo": false,
-        "done_date": "2026-12-11"
+        "done_date": "2026-12-11",
+        "entry_key": "weekly_care-2026-12-11"
       },
       {
         "log_type": "thinning",
         "text": "솎아주기 · 12월 3일 완료",
         "can_undo": false,
-        "done_date": "2026-12-03"
+        "done_date": "2026-12-03",
+        "entry_key": "thinning"
       },
       {
         "log_type": "extension_pole",
