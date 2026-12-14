@@ -37,7 +37,7 @@ export function statusLines({ plan, overlays, today }: CareView) {
       can_undo: done,
       text: names[log_type] + ' · ' + (done ? formatMonthDay(today) + ' 완료' : '되돌렸어요'),
     };
-    const i = rows.findIndex((r) => (done ? r.log_type === log_type : r.entry_key === entry_key));
+    const i = rows.findIndex((r) => r.entry_key === entry_key || (r.log_type === log_type && (done || !r.entry_key)));
     if (i >= 0) rows[i] = line;
     else rows.unshift(line);
   }
@@ -56,9 +56,10 @@ export function CareStatusList({ care }: { care: CareView }) {
           )}
         </View>
       ))}
-      {!rows.some((r) => r.entry_key === water && r.can_undo) && (
-        <CareLink label="물 채웠어요" disabled={!!care.pending} onPress={() => care.act({ action: 'done', entry_key: water })} />
-      )}
+      {!care.overlays.some((e) => e.entry_key === water) &&
+        !rows.some((r) => r.entry_key === water && (r.can_undo || r.done_date === care.today)) && (
+          <CareLink label="물 채웠어요" disabled={!!care.pending} onPress={() => care.act({ action: 'done', entry_key: water })} />
+        )}
       {!!care.plan?.upcoming.length && (
         <View style={styles.row}>
           <Text style={styles.label}>다음에 할 일</Text>
@@ -88,7 +89,7 @@ export function CareSnackbar({ care }: { care: CareView }) {
 const styles = StyleSheet.create({
   section: { marginTop: 8, borderTopWidth: 1, borderColor: colors.line, paddingTop: 10, gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  link: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   text: { flex: 1, fontFamily: fonts.medium, fontSize: 13, lineHeight: 20, color: colors.textSub },
   label: { fontFamily: fonts.medium, fontSize: 12, color: colors.textSub },
   next: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.green800 },

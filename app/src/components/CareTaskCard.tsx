@@ -20,7 +20,7 @@ type Props = {
   guide: string;
   care: CareView;
   onCapture?: () => void;
-  onRoadmap: () => void;
+  onRoadmap?: () => void;
   onMenu?: () => void;
 };
 
@@ -62,10 +62,12 @@ export function CareTaskCard({ image, plantName, day, progress, stepName, headli
           ))}
         </View>
         <View style={{ flex: 1 }} />
-        <Pressable onPress={onRoadmap} accessibilityRole="link" accessibilityLabel="로드맵 보기" style={styles.link}>
-          <Text style={styles.linkText}>로드맵 보기</Text>
-          <Chevron />
-        </Pressable>
+        {onRoadmap && (
+          <Pressable onPress={onRoadmap} accessibilityRole="link" accessibilityLabel="로드맵 보기" style={styles.link}>
+            <Text style={styles.linkText}>로드맵 보기</Text>
+            <Chevron />
+          </Pressable>
+        )}
       </View>
 
       {!care.ready ? (

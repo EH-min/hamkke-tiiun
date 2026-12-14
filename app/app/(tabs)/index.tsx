@@ -1,3 +1,6 @@
+import { careMock } from '@/services/careApi';
+import { CareQuestionCard } from '@/components/CareQuestionCard';
+import { CareCheckCard } from '@/components/CareCheckCard';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -32,7 +35,7 @@ import { coverPath } from '@/services/records';
 import { growthSituation, situationCopy } from '@/services/situation';
 import type { CultivationDoc } from '@/types/cultivation';
 
-export default function HomeScreen() {
+function HomeScreen() {
   const { user } = useAuth();
   const { user: profile } = useUser(user?.uid);
   const activeId = profile?.active_cultivation_id;
@@ -111,6 +114,8 @@ function ActiveHome({ uid, cid, cultivation, care }: { care: CareView; uid?: str
         onRoadmap={() => router.push('/roadmap')}
         onMenu={cid ? () => setMenu(true) : undefined}
       />
+      <CareQuestionCard care={care} />
+      <CareCheckCard care={care} />
       {cid && <EndCultivationSheet visible={menu} cid={cid} onClose={() => setMenu(false)} />}
       {/* ② 오늘 아이와 함께: 추천이 있으면 활동, 없으면 지금 상태·단계의 질문만 */}
       {!!question && <ActivityCard title={activity?.title} description={activity?.description} question={question} />}
@@ -253,3 +258,6 @@ const styles = StyleSheet.create({
   next: { marginTop: 36, paddingTop: 21, borderTopWidth: 1, borderTopColor: colors.line, gap: 13 },
   nextTitle: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 23, color: colors.text },
 });
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- 개발 미리보기에서만 로드
+export default careMock ? require('@/components/CarePreview').CarePreview : HomeScreen;

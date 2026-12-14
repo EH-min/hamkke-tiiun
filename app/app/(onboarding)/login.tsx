@@ -1,3 +1,4 @@
+import { careMock } from '@/services/careApi';
 import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,7 +11,7 @@ import { isFirebaseConfigured, missingConfigKeys } from '@/services/firebase';
 
 // S1 로그인 (02-ux.md). 성공하면 루트 레이아웃이 로그인 상태를 보고 다음 화면으로 보낸다.
 // TODO(docs): 시연용 이메일 로그인(D10)은 Google 로그인이 막혔을 때만 연다. 지금은 만들지 않는다.
-export default function LoginScreen() {
+function LoginScreen() {
   const accountNotice = useAccountNotice();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(null);
@@ -105,3 +106,6 @@ const styles = StyleSheet.create({
   info: { backgroundColor: colors.surface, color: colors.text },
   error: { backgroundColor: colors.surface, color: colors.tomatoText, borderWidth: 1, borderColor: colors.tomatoDot },
 });
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- 개발 미리보기에서만 로드
+export default careMock ? require('@/components/CarePreview').CarePreview : LoginScreen;

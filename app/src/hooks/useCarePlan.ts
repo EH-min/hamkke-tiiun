@@ -41,7 +41,10 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
   const refreshUser = useRefreshUser();
   const session = useRef<{ focus: () => void; act: (input: ActionInput) => void } | null>(null);
   useEffect(() => {
-    if (!uid || !cid) return;
+    if (!uid || !cid) {
+      set({ key, overlays: [] });
+      return;
+    }
     const api = careApi(uid, cid, failPlan);
     const controller = new AbortController();
     const live = () => !controller.signal.aborted && !view.ended && (careMock || today === todayKst());
@@ -59,7 +62,10 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
     const fallback = setTimeout(() => {
       if (live()) {
         update({ ready: true });
-        if (!received) focus();
+        if (!received) {
+          received = true;
+          focus();
+        }
       }
     }, 3000);
     function notify(text: string, undo?: string) {
@@ -76,6 +82,7 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
       return true;
     }
     let pressedAt = 0;
+    let queued = false;
     function accept(plan: CarePlan, action = false) {
       const time = Date.parse(plan.computed_at);
       if (plan.plan_date !== today || !Number.isFinite(time)) return;
@@ -85,8 +92,13 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
       retry = undefined;
       update({ plan, ready: true, overlays: [] });
     }
-    async function refresh() {
-      if (!live() || loading || view.pending) return;
+    async function refresh(force = false) {
+      if (!live()) return;
+      if (loading || view.pending) {
+        if (force) queued = true;
+        return;
+      }
+      queued = false;
       loading = true;
       const start = revision;
       try {
@@ -97,6 +109,7 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
       } finally {
         loading = false;
         if (live()) update({ ready: true });
+        if (queued) void refresh(true);
       }
     }
     function focus() {
@@ -110,14 +123,17 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
       try {
         const { plan, entry } = await api.act(input, controller.signal);
         if (!live()) return;
-        if (plan) accept(plan, true);
-        else if (!view.plan || Date.parse(view.plan.computed_at) <= at || careMock) {
+        if (plan) {
+          queued = false;
+          accept(plan, true);
+        } else if (!view.plan || Date.parse(view.plan.computed_at) <= at || careMock) {
+          queued = false;
           pressedAt = at;
           update({ overlays: [...view.overlays.filter((e) => e.entry_key !== entry.entry_key), entry] });
           clearTimeout(retry);
           retry = setTimeout(() => {
             retry = undefined;
-            void refresh();
+            void refresh(true);
           }, 3000);
         }
         if (entry.entry_type === 'answer') notify('답을 저장했어요');
@@ -126,10 +142,11 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
       } catch (e) {
         if (!live() || ended(e)) return;
         update({ pending: undefined });
-        if (e instanceof ApiError && e.code === 'INVALID_ENTRY_KEY') void refresh();
+        if (e instanceof ApiError && e.code === 'INVALID_ENTRY_KEY') void refresh(true);
         notify('저장하지 못했어요. 잠시 뒤 다시 눌러 주세요');
       } finally {
         if (live()) update({ pending: undefined });
+        if (queued) void refresh(true);
       }
     }
     session.current = {

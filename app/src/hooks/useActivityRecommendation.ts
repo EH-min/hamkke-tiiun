@@ -17,7 +17,7 @@ export function useActivityRecommendation(uid: string | undefined, cid: string |
   const [visit, setVisit] = useState(0); // 홈이 화면에 다시 보일 때마다 늘어난다(처음 열릴 때는 제외)
   const firstFocus = useRef(true);
   const settled = useRef(''); // 더 물을 필요가 없는 답을 받은 key
-  const loading = useRef(''); // 지금 요청 중인 key (같은 회차를 동시에 두 번 만들지 않게 한다)
+  const loading = useRef(new Set<string>()); // 지금 요청 중인 key (같은 회차를 동시에 두 번 만들지 않게 한다)
   const current = useRef(key); // 늦게 온 응답이 지금의 key인지 가린다
   const mounted = useRef(true);
 
@@ -39,10 +39,10 @@ export function useActivityRecommendation(uid: string | undefined, cid: string |
   );
 
   useEffect(() => {
-    if (!uid || !cid || !key || settled.current === key || loading.current === key) return;
-    loading.current = key;
+    if (!uid || !cid || !key || settled.current === key || loading.current.has(key)) return;
+    loading.current.add(key);
     const done = (activity: FamilyActivity | null, final: boolean) => {
-      if (loading.current === key) loading.current = '';
+      loading.current.delete(key);
       // 화면이 없어졌거나 날짜·재배가 바뀐 뒤 늦게 온 응답은 버린다. settled도 갱신하지 않는다(settled는 key 하나만 기억해서, 전날 응답이 새 날짜의 완료 상태를 덮어쓰면 다음 홈 진입에서 불필요한 요청이 나간다).
       if (!mounted.current || current.current !== key) return;
       if (final) settled.current = key;
