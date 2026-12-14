@@ -39,11 +39,11 @@ export function ActivityCard({ title, description, question }: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 12, backgroundColor: colors.surface, paddingTop: 12, paddingHorizontal: 14, paddingBottom: 14 },
+  card: { borderRadius: 12, backgroundColor: colors.primarySoft, padding: 16 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 20 },
-  header: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 18, color: colors.textSub },
+  header: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   title: { marginTop: 4, fontFamily: fonts.semibold, fontSize: 16, lineHeight: 23, color: colors.text },
   // 왼쪽 막대는 질문이 여러 줄이어도 글 전체 높이를 따르도록 왼쪽 테두리로 그린다.
-  question: { marginTop: 6, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: colors.gray300, fontFamily: fonts.medium, fontSize: 14, lineHeight: 21, color: colors.text },
-  description: { marginTop: 10, fontFamily: fonts.regular, fontSize: 14, lineHeight: 22, color: colors.textSub },
+  question: { marginTop: 6, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: colors.green700, fontFamily: fonts.medium, fontSize: 15, lineHeight: 23, color: colors.text },
+  description: { marginTop: 10, fontFamily: fonts.regular, fontSize: 14, lineHeight: 22, color: colors.gray700 },
 });

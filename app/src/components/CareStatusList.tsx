@@ -16,7 +16,7 @@ export function CareLink({
   inverse?: boolean;
 }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={styles.link}>
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.link, pressed && { opacity: 0.65 }]}>
       <Text
         style={{ fontFamily: fonts.semibold, fontSize: 14, color: inverse ? colors.onPrimary : colors.green800, opacity: disabled ? 0.5 : 1 }}
       >
@@ -61,7 +61,7 @@ export function CareStatusList({ care }: { care: CareView }) {
           <CareLink label="물 채웠어요" disabled={!!care.pending} onPress={() => care.act({ action: 'done', entry_key: water })} />
         )}
       {!!care.plan?.upcoming.length && (
-        <View style={styles.row}>
+        <View style={[styles.row, styles.schedule]}>
           <Text style={styles.label}>다음에 할 일</Text>
           <View style={{ flex: 1, gap: 4 }}>
             {care.plan.upcoming.slice(0, 2).map((item) => (
@@ -87,11 +87,12 @@ export function CareSnackbar({ care }: { care: CareView }) {
   );
 }
 const styles = StyleSheet.create({
-  section: { marginTop: 8, borderTopWidth: 1, borderColor: colors.line, paddingTop: 10, gap: 4 },
+  section: { marginTop: 14, gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   link: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  text: { flex: 1, fontFamily: fonts.medium, fontSize: 13, lineHeight: 20, color: colors.textSub },
-  label: { fontFamily: fonts.medium, fontSize: 12, color: colors.textSub },
+  text: { flex: 1, fontFamily: fonts.medium, fontSize: 14, lineHeight: 21, color: colors.gray700 },
+  schedule: { borderTopWidth: 1, borderColor: colors.line, paddingTop: 12, alignItems: 'flex-start' },
+  label: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.gray700 },
   next: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.green800 },
   snack: {
     position: 'absolute',

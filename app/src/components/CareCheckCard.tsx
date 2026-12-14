@@ -7,15 +7,15 @@ export function CareCheckCard({ care }: { care: CareView }) {
   const check = care.plan?.check;
   if (!check || care.plan?.source !== 'care_graph') return null;
   return (
-    <View style={{ backgroundColor: colors.warm, padding: 14, borderRadius: 12, gap: 8 }}>
-      <Text accessibilityRole="header" style={{ fontFamily: fonts.semibold, fontSize: 16, color: colors.text }}>
+    <View style={{ backgroundColor: colors.surface, padding: 16, borderRadius: 12, gap: 8 }}>
+      <Text accessibilityRole="header" style={{ fontFamily: fonts.semibold, fontSize: 16, lineHeight: 23, color: colors.text }}>
         {check.title}
       </Text>
-      <Text style={{ fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: colors.textSub }}>{check.reason}</Text>
+      <Text style={{ fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: colors.gray700 }}>{check.reason}</Text>
       {check.items.map(({ fact_id, text, state, done_date }) => (
         <Text
           key={fact_id}
-          style={{ fontFamily: fonts.medium, fontSize: 14, lineHeight: 21, color: state === 'done' ? colors.textSub : colors.text }}
+          style={{ fontFamily: fonts.medium, fontSize: 14, lineHeight: 21, color: state === 'done' ? colors.gray700 : colors.text }}
         >
           {state === 'done' ? '✓ ' : '· '}
           {text}

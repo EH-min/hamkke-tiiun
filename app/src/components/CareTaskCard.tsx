@@ -35,12 +35,12 @@ export function CareTaskCard({ image, plantName, day, progress, stepName, headli
   if (care.ended) return null;
 
   return (
-    <View style={styles.card}>
+    <View>
       <View style={styles.head}>
         <View style={styles.iconBox}>
           <Image source={image} style={styles.iconImage} accessibilityIgnoresInvertColors />
         </View>
-        <Text style={styles.name} numberOfLines={1}>
+        <Text style={styles.name}>
           {plantName}
         </Text>
         <Text style={styles.day}>{`${day}일째`}</Text>
@@ -77,7 +77,8 @@ export function CareTaskCard({ image, plantName, day, progress, stepName, headli
           style={{ marginTop: 12, height: 126, backgroundColor: colors.surface, borderRadius: 8 }}
         />
       ) : (
-        <>
+        <View style={styles.task}>
+          <Text style={styles.caption}>오늘 할 일</Text>
           <Text style={styles.headline} accessibilityRole="header">
             {entry ? message : (task?.headline ?? headline)}
           </Text>
@@ -118,44 +119,37 @@ export function CareTaskCard({ image, plantName, day, progress, stepName, headli
                   {method && label && <MethodSheet visible={open} title={label} method={method} onClose={() => setOpen(false)} />}
                 </View>
               )}
-              <CareStatusList care={care} />
             </>
           ) : (
             <Text style={styles.reason}>관리 기록을 불러오지 못해 기본 안내를 보여 드려요</Text>
           )}
-        </>
+        </View>
       )}
+      {care.ready && care.plan?.source === 'care_graph' && <CareStatusList care={care} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.raised,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    paddingTop: 12,
-    paddingHorizontal: 14,
-    paddingBottom: 12,
-  },
+  task: { backgroundColor: colors.warm, borderRadius: 12, padding: 16, marginTop: 8 },
+  caption: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconBox: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.warm, alignItems: 'center', justifyContent: 'center' },
   iconImage: { width: 26, height: 26 },
   name: { flexShrink: 1, fontFamily: fonts.bold, fontSize: 18, lineHeight: 24, color: colors.text },
   day: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.green800 },
-  menu: { width: 36, height: 36, marginRight: -8, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  menu: { width: 48, height: 48, marginRight: -12, alignItems: 'center', justifyContent: 'center', gap: 3 },
   dot: { width: 3.5, height: 3.5, borderRadius: 2, backgroundColor: colors.text },
-  stepRow: { flexWrap: 'wrap', marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  stepRow: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', columnGap: 8 },
   stepName: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.text },
   dots: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   progressDot: { width: 7, height: 7, borderRadius: 3.5, borderWidth: 1, borderColor: colors.gray500 },
   dotDone: { backgroundColor: colors.green800, borderColor: colors.green800 },
   dotNow: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.green800, borderColor: colors.green800 },
-  link: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 2 },
+  link: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 2 },
   linkText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.green800 },
-  headline: { marginTop: 10, fontFamily: fonts.bold, fontSize: 20, lineHeight: 28, color: colors.text },
-  guide: { marginTop: 6, fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: colors.text },
+  headline: { marginTop: 4, fontFamily: fonts.bold, fontSize: 22, lineHeight: 30, color: colors.text },
+  guide: { marginTop: 6, fontFamily: fonts.regular, fontSize: 15, lineHeight: 23, color: colors.text },
   button: { marginTop: 14 },
-  reason: { marginTop: 6, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.textSub },
+  reason: { marginTop: 6, fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: colors.gray700 },
 });

@@ -12,7 +12,7 @@ export function CareQuestionCard({ care }: { care: CareView }) {
   )
     return null;
   return (
-    <View style={{ backgroundColor: colors.primarySoft, padding: 14, borderRadius: 12, gap: 6 }}>
+    <View style={{ backgroundColor: colors.surface, padding: 16, borderRadius: 12, gap: 6 }}>
       <Text accessibilityRole="header" style={{ fontFamily: fonts.semibold, color: colors.text, fontSize: 16, lineHeight: 23 }}>
         {q.text}
       </Text>
