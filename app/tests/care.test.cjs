@@ -244,13 +244,23 @@ test('구독·포커스·복귀, 중복 탭과 늦은 응답, plan_error 3초 �
   useCarePlan('', 'c', date);
   assert.equal(plans, 4);
   const other = useCarePlan('other', 'c', date);
+  snapshot(undefined);
+  await flush();
+  assert.equal(plans, 5);
+  api.plan = async () => {
+    plans++;
+    return { plan: a };
+  };
+  resume('active');
+  await flush();
+  assert.equal(view.plan.today.task_key, a.today.task_key);
   snapshot(a);
   api.act = async () => {
     throw new ApiError('INVALID_ENTRY_KEY', 422);
   };
   other.act(action);
   await flush();
-  assert.equal(plans, 5);
+  assert.equal(plans, 7);
   assert.equal(view.pending, undefined);
   api.act = async () => {
     throw new ApiError('CULTIVATION_ENDED', 409);
@@ -449,4 +459,27 @@ test('삭제 대기 중인 최근 기록을 건너뛰고 구버전 기록을 포
   );
   cleanup();
   assert.deepEqual(closed, counts);
+});
+
+test('복구 후 완료와 즉시 되돌리기는 회차 키를 유지하고 별도 요청 ID를 쓴다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const calls = [];
+  const request = async (_, path, body) => {
+    calls.push(body);
+    if (calls.length === 1) throw new ApiError('NETWORK', 0);
+    return { entry: { entry_key: body.entry_key }, changed: true, replayed: false, plan_error: 'CARE_PLAN_UNAVAILABLE' };
+  };
+  const { careApi } = load('services/careApi', { expo: { uuid: { v4: randomUUID } }, './api': { ApiError, request } });
+  const client = careApi('u', 'c');
+  const { signal } = new AbortController();
+  const pending = client.act({ action: 'done', entry_key: 'weekly_care-2026-12-04', performed_date: '2026-12-11' }, signal);
+  await flush();
+  t.mock.timers.tick(1000);
+  const { entry } = await pending;
+  await client.act({ action: 'undo', entry_key: entry.entry_key }, signal);
+  t.mock.timers.tick(60000);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].request_id, calls[1].request_id);
+  assert.notEqual(calls[1].request_id, calls[2].request_id);
+  assert.equal(calls[2].entry_key, 'weekly_care-2026-12-04');
 });

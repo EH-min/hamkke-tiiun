@@ -199,7 +199,7 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
       }
     });
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active' && view.overlays.length) focus();
+      if (s === 'active' && received) focus();
     });
     return () => {
       controller.abort();
