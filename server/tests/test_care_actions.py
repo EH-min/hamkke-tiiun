@@ -185,3 +185,15 @@ class CareActionBoundaryTests(StoreCase):
         self.assertTrue(line["can_undo"])
         undo = self.act({"request_id": "req-0005", "action": "undo", "entry_key": line["entry_key"]}, "2026-12-14")
         self.assertEqual(undo["plan"]["today"]["task_key"], "thinning")
+
+    def test_best_effort_refresh_never_raises(self):
+        with patch.object(care, "refresh_plan", side_effect=RuntimeError("down")):
+            care.refresh_plan_best_effort(UID, CID, "record_saved")
+        with patch.object(care, "refresh_plan", side_effect=care.CareError(*care.ENDED)):
+            care.refresh_plan_best_effort(UID, CID, "record_deleted")
+        care.refresh_plan_best_effort(UID, None, "record_deleted")
+
+    def test_record_saved_trigger_writes_plan(self):
+        care.refresh_plan_best_effort(UID, CID, "record_saved")
+        plan = self.store.docs[f"users/{UID}/cultivations/{CID}/care_plans/current"]
+        self.assertEqual((plan["trigger"], plan["source"]), ("record_saved", "care_graph"))

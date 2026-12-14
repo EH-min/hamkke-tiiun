@@ -22,6 +22,7 @@ from app.models import (
     KitRecommendationResponse,
 )
 from app.routers.records import cleanup_ended_cultivation
+from app.services.care import refresh_plan_best_effort
 from app.services.kits import build_cultivation_schedule, get_kit
 from app.services.queue import enqueue_build_album
 
@@ -188,6 +189,7 @@ def create_cultivation(
             detail={"code": "ACTIVE_EXISTS", "message": "진행 중인 재배가 있어요"},
         )
 
+    refresh_plan_best_effort(user["uid"], cultivation_ref.id, "cultivation_created")
     return CreateCultivationResponse(cultivation_id=cultivation_ref.id)
 
 
