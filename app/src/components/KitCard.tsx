@@ -1,10 +1,30 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, type ImageSourcePropType, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, fonts } from '@/config/theme';
 import { kitImage, kitLabel, type Kit } from '@/services/kits';
 
+// Figma 재배 시작(522:8640)의 키트별 그림. 청치마상추는 공통 초록 상추 이미지를 쓴다.
+const startImages: Record<string, ImageSourcePropType> = {
+  vitamin_greens: require('../../assets/images/kits/start/vitamin_greens.png'),
+  dill: require('../../assets/images/kits/start/dill.png'),
+  kale: require('../../assets/images/kits/start/kale.png'),
+  romaine: require('../../assets/images/kits/start/romaine.png'),
+  perilla: require('../../assets/images/kits/start/perilla.png'),
+  butterhead_lettuce: require('../../assets/images/kits/start/butterhead_lettuce.png'),
+  cherry_tomato: require('../../assets/images/kits/start/cherry_tomato.png'),
+  yellow_cherry_tomato: require('../../assets/images/kits/start/yellow_cherry_tomato.png'),
+  marigold_orange: require('../../assets/images/kits/start/marigold_orange.png'),
+  marigold_yellow: require('../../assets/images/kits/start/marigold_yellow.png'),
+  gazania_red: require('../../assets/images/kits/start/gazania_red.png'),
+  snapdragon_pink: require('../../assets/images/kits/start/snapdragon_pink.png'),
+  impatiens_white: require('../../assets/images/kits/start/impatiens_white.png'),
+  osteospermum_white: require('../../assets/images/kits/start/osteospermum_white.png'),
+  french_marigold_mix: require('../../assets/images/kits/start/french_marigold_mix.png'),
+  sunflower: require('../../assets/images/kits/start/sunflower.png'),
+};
+
 // S3 씨앗 키트 카드 (Figma 재배 시작): 위에 키트 사진, 아래에 이름과 색. 선택하면 초록 테두리와 오른쪽 위 ✓.
 export function KitCard({ kit, selected, onPress, disabled }: { kit: Kit; selected: boolean; onPress: () => void; disabled?: boolean }) {
-  const photo = kitImage(kit.kit_id);
+  const photo = startImages[kit.kit_id] ?? kitImage(kit.kit_id);
   const { name, detail } = kitLabel(kit);
   return (
     <Pressable
