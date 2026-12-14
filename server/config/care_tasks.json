@@ -49,6 +49,7 @@
       "push": "새싹이 자랐어요. 한 구멍에 새싹이 여러 개인지 확인해 보세요.",
       "method_title": "솎아주기 방법",
       "method_from": "thinning",
+      "when_text": "새싹이 나오면",
       "fact_ids": [
         "thinning_rule"
       ],
@@ -154,6 +155,7 @@
   "checks": {
     "germination_delay": {
       "title": "싹이 나오도록 확인해 볼 것",
+      "reason": "싹이 트는 데 보통 10~28일 걸려요.",
       "items": [
         {
           "fact_id": "water_refill_signal",
@@ -180,6 +182,7 @@
     },
     "growth_stall": {
       "title": "잘 자라도록 확인해 볼 것",
+      "reason": "최근 두 기록({first}, {second})에서 큰 변화가 보이지 않았어요.",
       "items": [
         {
           "fact_id": "thinning_rule",
@@ -209,6 +212,7 @@
     },
     "care_sign": {
       "title": "잎 모습이 달라 보일 때 확인해 볼 것",
+      "reason": "최근 사진({date})에서 잎 모습이 평소와 달라 보였어요.",
       "items": [
         {
           "fact_id": "water_refill_signal",

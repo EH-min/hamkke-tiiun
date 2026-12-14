@@ -281,7 +281,13 @@ load_context → check_inputs ─(실패)→ safe_fallback → save_plan
 | `growth_stall` | `step`이 `sprout`·`leaf`, 최근 저장 기록 2개의 `change.kind`가 모두 `similar`이고 두 기록이 5일 이상 떨어짐, 수확 확인 전 | `slow_growth_checklist` 순서에 관리 기록을 반영: 솎아주기 기록 없음(해당 키트) → 주간 관리 `overdue`·기록 없음 → 물 높이 → 영양제를 더 넣지 않았는지(`nutrient_dose`) → 연장 막대를 일찍 끼우지 않았는지(`extension_pole`). 기록으로 이미 한 항목은 `state=done`("12월 13일에 했어요")으로 아래로 내린다 |
 | `care_sign` | 최근 3일 안 기록에 `care_note`가 있음 | 물 높이 부표(`water_refill_signal`) → 마지막 주간 관리 날짜(`weekly_tank_change`, 기록 없음이면 "아직 기록 없음") → 잎이 노랗거나 연해 보여도 영양제는 1개씩만(`rda_nutrient_sign`). 원인·병명은 말하지 않는다 |
 
-여러 신호가 있으면 `germination_delay` → `growth_stall` → `care_sign` 하나만. 항목 문구는 `care_tasks.json`의 `checks`.
+여러 신호가 있으면 `germination_delay` → `growth_stall` → `care_sign` 하나만. 제목·이유·항목 문구는 `care_tasks.json`의 `checks`.
+
+| 점검 종류 | 이유 (`checks.{종류}.reason`, 값 치환) |
+|---|---|
+| `germination_delay` | 싹이 트는 데 보통 10~28일 걸려요. |
+| `growth_stall` | 최근 두 기록({first}, {second})에서 큰 변화가 보이지 않았어요. |
+| `care_sign` | 최근 사진({date})에서 잎 모습이 평소와 달라 보였어요. (보이는 모습만 말하고 원인·병명은 말하지 않는다) |
 
 ### 검사 (`validate`)
 

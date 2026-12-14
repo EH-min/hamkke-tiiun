@@ -30,12 +30,6 @@ DEFAULT_SOURCE = "https://www.lge.co.kr/support/solutions-20152666777834"
 SAFE_FALLBACK_CODES = {"waiting_early", "waiting", "just_sprouted", "waiting_long", "harvest_check"}
 OBSERVE_COPY_CODES = {"waiting_early", "waiting", "just_sprouted", "leaf_growing"}
 OBSERVE_FACTS = {"waiting_early": ["germination_days"], "waiting": ["germination_days"], "leaf_growing": ["extension_pole"]}
-# TODO(docs): 점검 카드 reason 문구가 care_tasks.json에 없다. Mock 문구를 그대로 쓴다 (기획 검토 때 json으로 옮긴다)
-CHECK_REASONS = {
-    "germination_delay": "싹이 트는 데 보통 10~28일 걸려요.",
-    "growth_stall": "최근 두 기록({first}, {second})에서 큰 변화가 보이지 않았어요.",
-    "care_sign": "최근 사진({date})에서 잎 모습이 평소와 달라 보였어요.",
-}
 # ponytail: 단순 문자열 목록. 문구가 늘면 draft_banned_phrases.json처럼 설정 파일로
 BANNED = ("영양제를 더", "{", "}", "진단", "처방", "물을 부어", "물을 붓고")
 COPY_VERSION = "2026-12-14"
@@ -290,11 +284,11 @@ def build_check(state: CareState) -> dict:
         (done if done_date else todo).append(entry)
     if kind == "growth_stall":
         first, second = signal["records"]
-        reason = CHECK_REASONS[kind].format(first=_md(first["record_date"]), second=_md(second["record_date"]))
+        reason = spec["reason"].format(first=_md(first["record_date"]), second=_md(second["record_date"]))
     elif kind == "care_sign":
-        reason = CHECK_REASONS[kind].format(date=_md(signal["record"]["record_date"]))
+        reason = spec["reason"].format(date=_md(signal["record"]["record_date"]))
     else:
-        reason = CHECK_REASONS[kind]
+        reason = spec["reason"]
     check = {"check_type": kind, "title": spec["title"], "reason": reason,
              "items": todo + done, "source_url": spec["source_url"]}
     return {"check": check, "path": _visit(state, "build_check")}
@@ -369,7 +363,8 @@ def _upcoming(state: CareState, today_key: str) -> list[dict[str, Any]]:
     snoozed_keys = {i["task_key"] for i in items}
     if dv["thinning_required"] and not dv["thinning_done"] and "thinning" not in snoozed_keys:
         if dv["step"] in ("plant", "wait"):
-            items.append({"task_key": "thinning", "task_type": "thinning", "when_text": "새싹이 나오면"})
+            items.append({"task_key": "thinning", "task_type": "thinning",
+                          "when_text": care_tasks()["tasks"]["thinning"]["when_text"]})
         elif dv["step"] == "sprout" and dv["sprout_at"]:
             items.append({"task_key": "thinning", "task_type": "thinning",
                           "due_date": _plus(dv["sprout_at"], THINNING_AFTER_SPROUT_DAYS + 1)})
