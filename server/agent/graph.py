@@ -1,7 +1,6 @@
 import json
 import logging
 import os
-import re
 from collections.abc import Iterable
 from datetime import date
 from functools import lru_cache
@@ -17,6 +16,7 @@ from app.firestore import get_firestore_client
 from app.services.account_deletion import account_deletion_pending
 from app.services.firestore import failure_updates, write_if_current
 from app.services.growth_situation import growth_situation, situation_copy
+from app.services.photo_guides import PhotoObservationCode
 from app.services.storage import get_storage_bucket, object_generation
 from agent.privacy import mask_child_name, restore_child_name
 from agent.vision import (
@@ -71,6 +71,7 @@ class AgentState(TypedDict, total=False):
     image_bytes: dict[int, bytes]
     analysis: dict[str, Any]
     care_note: dict[str, Any] | None
+    photo_guide_observation: PhotoObservationCode | None
     usable_photos: list[dict[str, Any]]
     recent_diaries: list[str]
     comparison_photo: dict[str, Any] | None
@@ -244,6 +245,7 @@ def load_context(state: AgentState) -> dict:
     photos = list(record.get("photos", []))
     analysis = dict(record.get("analysis") or {})
     analysis.pop("care_note", None)
+    analysis.pop("photo_guide", None)
     stored_change = analysis.get("change")
     if (
         stored_change is not None
@@ -424,6 +426,7 @@ def understand_photos_node(state: AgentState) -> dict:
                 item["child_emotion"] = emotion
         photos.append(item)
     relevant_any = any(item.get("relevant") for item in photos if item.get("usable"))
+    photo_guide_observation = None
     if guide_kit is not None and guidance and any(
         photo["index"] == guidance["photo_index"]
         and photo.get("usable")
@@ -431,13 +434,7 @@ def understand_photos_node(state: AgentState) -> dict:
         and photo.get("subject") in {"plant", "both"}
         for photo in photos
     ):
-        text = guidance["text"].strip()
-        user = state.get("user", {})
-        if (
-            re.fullmatch(r"[가-힣 ,]{1,80}(?:확인해 보세요|살펴보세요|비교해 보세요)\.", text)
-            and mask_child_name(text, user.get("call_name", ""), user.get("child_name", "")) == text
-        ):
-            analysis["photo_guide"] = text
+        photo_guide_observation = guidance["observation"]
     activities = [item.value if hasattr(item, "value") else item for item in analysis.get("activities", [])]
     analysis["activities"] = activities
     analysis["relevant_any"] = relevant_any
@@ -452,6 +449,7 @@ def understand_photos_node(state: AgentState) -> dict:
     return {
         "analysis": analysis,
         "care_note": care_note,
+        "photo_guide_observation": photo_guide_observation,
         "photos": photos,
         "comparison_photo": comparison_photo,
         "comparison_image_bytes": comparison_image_bytes,
@@ -537,7 +535,6 @@ def stage_gate(state: AgentState) -> dict:
     analysis = dict(state["analysis"])
     if not trusted:
         analysis.pop("stage_reason", None)
-        analysis.pop("photo_guide", None)
     return {
         "analysis": analysis,
         "candidate_step": candidate,
@@ -748,13 +745,15 @@ def save_result(state: AgentState) -> dict:
     draft_text = restore_child_name(
         mask_child_name(state["draft_text"], call_name, child_name), call_name
     )
+    analysis = dict(state.get("analysis", state["record"].get("analysis", {})))
+    analysis.pop("photo_guide", None)
     updates: dict[str, Any] = {
         "status": "draft",
         "progress": firestore.DELETE_FIELD,
         "draft_text": draft_text,
         "cover_index": state.get("cover_index", 0),
         "photos": photos,
-        "analysis": state.get("analysis", state["record"].get("analysis", {})),
+        "analysis": analysis,
         "error": firestore.DELETE_FIELD,
         "retake_reason": firestore.DELETE_FIELD,
         "retake_tip": firestore.DELETE_FIELD,
@@ -824,9 +823,15 @@ def save_result(state: AgentState) -> dict:
         })
     if is_redraft:
         updates["redraft_count"] = int(state["record"].get("redraft_count", 0)) + 1
+    guide_observation = (
+        state.get("photo_guide_observation")
+        if state["mode"] == "full" and not is_free_record and state.get("stage_source") == "ai"
+        else None
+    )
     saved = write_if_current(
         state["uid"], state["record_id"], state["run"],
         state["record_instance_id"], state["mode"], updates,
+        photo_guide_observation=guide_observation,
     )
     return {"active": saved}
 

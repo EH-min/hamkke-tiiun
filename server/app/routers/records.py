@@ -21,6 +21,7 @@ from app.models import (
     SaveRecordRequest,
 )
 from app.services.queue import analysis_task_name, enqueue_analyze_record
+from app.services.photo_guides import photo_guide_ref
 from app.services.stages import calculate_cultivation_progress
 from app.services.storage import delete_photos, object_generation
 
@@ -468,6 +469,8 @@ def save_record(
             "retake_tip": firestore.DELETE_FIELD,
         }
         current_change = current.get("change")
+        if "photo_guide" in (current.get("analysis") or {}):
+            updates["analysis.photo_guide"] = firestore.DELETE_FIELD
         if isinstance(current_change, dict):
             saved_index = retained_photo_indexes.get(current_change.get("photo_index"))
             if saved_index is None:
@@ -721,6 +724,8 @@ def _start_analysis(
         }
         if task_mode != "redraft":
             updates["analysis"] = firestore.DELETE_FIELD
+        elif "photo_guide" in (record.get("analysis") or {}):
+            updates["analysis.photo_guide"] = firestore.DELETE_FIELD
         if replacement_photos is not None:
             updates["photos"] = replacement_photos
         if task_mode == "free":
@@ -1086,6 +1091,7 @@ def _delete_record(
                 {str(p.get("path")) for p in current.get("photos", []) if isinstance(p, dict)},
             )
         transaction.delete(record_ref)
+        transaction.delete(photo_guide_ref(client, uid, rid))
         if progress is not None:
             transaction.update(cultivation_ref, progress)
         return "deleted"

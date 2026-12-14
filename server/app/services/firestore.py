@@ -4,6 +4,7 @@ from typing import Any
 from google.cloud import firestore
 
 from app.firestore import get_firestore_client
+from app.services.photo_guides import PhotoObservationCode, photo_guide_ref
 
 
 def failure_updates(mode: str, code: str) -> dict[str, Any]:
@@ -33,6 +34,8 @@ def write_if_current(
     record_instance_id: str,
     mode: str,
     values: dict[str, Any],
+    *,
+    photo_guide_observation: PhotoObservationCode | None = None,
 ) -> bool:
     """Write only for the active record incarnation, mode, and analysis run."""
     client = get_firestore_client()
@@ -60,6 +63,11 @@ def write_if_current(
             if (cultivation.get(transaction=transaction).to_dict() or {}).get("status") == "ended":
                 return False
         transaction.update(record_ref, updates)
+        if photo_guide_observation is not None:
+            transaction.set(photo_guide_ref(client, uid, record_id), {
+                "record_instance_id": record_instance_id,
+                "observation": photo_guide_observation,
+            })
         return True
 
     return write(client.transaction())

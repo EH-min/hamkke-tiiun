@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.models import Activity, CareSign, ChangeKind, GrowthStage
 from app.services.gemini import get_gemini_client, get_gemini_model
+from app.services.photo_guides import PhotoObservationCode
 from google.genai import types
 
 
@@ -49,7 +50,7 @@ class PhotoAnalysis(BaseModel):
 
 
 class PhotoGuidance(BaseModel):
-    text: str
+    observation: PhotoObservationCode
     photo_index: int = Field(ge=0)
 
 

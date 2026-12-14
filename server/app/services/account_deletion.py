@@ -8,6 +8,7 @@ from google.cloud import firestore
 
 from app.firebase import get_firebase_app
 from app.firestore import get_firestore_client
+from app.services.photo_guides import photo_guide_owner_ref
 from app.services.storage import get_storage_bucket
 
 
@@ -90,7 +91,6 @@ def _has_remaining_documents(doc_ref) -> bool:
 
 def _delete_firestore_tree(uid: str) -> None:
     client = get_firestore_client()
-    bulk_writer = client.bulk_writer()
     terminal_errors: list[str] = []
 
     def record_write_error(error, writer) -> bool:
@@ -103,15 +103,14 @@ def _delete_firestore_tree(uid: str) -> None:
         return False
 
     user_ref = client.collection("users").document(uid)
-    bulk_writer.on_write_error(record_write_error)
-    client.recursive_delete(
-        user_ref,
-        bulk_writer=bulk_writer,
-        chunk_size=400,
-    )
+    guide_owner_ref = photo_guide_owner_ref(client, uid)
+    for ref in (user_ref, guide_owner_ref):
+        bulk_writer = client.bulk_writer()
+        bulk_writer.on_write_error(record_write_error)
+        client.recursive_delete(ref, bulk_writer=bulk_writer, chunk_size=400)
     if terminal_errors:
         raise RuntimeError("Firestore account deletion had terminal write failures")
-    if _has_remaining_documents(user_ref):
+    if _has_remaining_documents(user_ref) or _has_remaining_documents(guide_owner_ref):
         raise RuntimeError("Firestore account deletion left remaining documents")
 
 

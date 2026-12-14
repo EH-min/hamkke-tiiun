@@ -10,6 +10,7 @@
 | `users/{uid}/cultivations/{cid}` | 서버 | 재배 1회 |
 | `users/{uid}/cultivations/{cid}/activity_recommendations/{activityId}` | 서버 | 재배별 가족 활동 추천 (회차별 1개) |
 | `users/{uid}/records/{rid}` | 서버 | 기록 1개 (사진 1~5장) |
+| `photo_guides/{uid}/records/{rid}` | 서버 전용 | 사진 가이드 관찰 후보. `observation`과 `record_instance_id`를 저장하며 앱의 Firestore 직접 접근은 기본 거부 규칙으로 차단 |
 | `users/{uid}/albums/{cid}` | 서버 | 재배 1회의 앨범 (문서 id = cultivation id) |
 | `users/{uid}/daily_push_state/current` | 서버 | 최근 가이드 변경 비교 기준 |
 | `users/{uid}/daily_push_deliveries/{YYYY-MM-DD}` | 서버 | 해당 KST 날짜의 가이드 푸시·Expo 영수증·중복 방지 상태 |
@@ -151,7 +152,7 @@ interface RecordDoc {
   redraft_count: number;           // 0~3
   analysis_run: number;            // 분석 회차. 새 분석을 시작할 때마다 +1 (처음 1). 작업 이름·워커 저장 확인에 씀 (04-api.md)
   error?: ErrorCode;
-  analysis?: object;               // 1차 분석 원본 JSON (앱은 읽지 않음). 서버 내부 photo_guide?: string 사용 가능
+  analysis?: object;               // 1차 분석 원본 JSON (다시 쓰기용, 가이드 데이터 제외)
   created_at: Timestamp; updated_at: Timestamp; saved_at?: Timestamp;
 }
 
