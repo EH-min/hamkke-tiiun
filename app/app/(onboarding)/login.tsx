@@ -1,13 +1,13 @@
 import { careMock } from '@/services/careApi';
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
 import { BottomSheet, SheetTitle } from '@/components/RecordParts';
 import { colors, fonts, type } from '@/config/theme';
 import { setAccountNotice, useAccountNotice } from '@/services/accountNotice';
 import { signInWithGoogle } from '@/services/auth';
-import { isFirebaseConfigured, missingConfigKeys } from '@/services/firebase';
+import { isFirebaseConfigured } from '@/services/firebase';
 
 // S1 로그인 (02-ux.md). 성공하면 루트 레이아웃이 로그인 상태를 보고 다음 화면으로 보낸다.
 // TODO(docs): 시연용 이메일 로그인(D10)은 Google 로그인이 막혔을 때만 연다. 지금은 만들지 않는다.
@@ -32,46 +32,50 @@ function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <View style={styles.hero}>
-        <View style={styles.brand}>
-          <Image source={require('../../assets/images/logo.png')} style={styles.logo} accessibilityIgnoresInvertColors />
-          <Text style={styles.name}>함께틔운</Text>
+      <ScrollView contentContainerStyle={styles.content} bounces={false}>
+        <View style={styles.hero}>
+          <View style={styles.brand}>
+            <View style={styles.symbol}>
+              <Image source={require('../../assets/images/hamkke-android-icon-512.png')} style={styles.logo} accessible={false} accessibilityIgnoresInvertColors />
+            </View>
+            <Text style={styles.name}>함께틔운</Text>
+          </View>
+          <Text style={styles.slogan}>{'아이와 함께 키운 식물이\n하루하루 일기가 돼요'}</Text>
         </View>
-        <Text style={styles.slogan}>{'오늘의 돌봄부터\n함께한 기억까지'}</Text>
-      </View>
 
-      <View style={styles.actions}>
-        {!isFirebaseConfigured && (
-          <Text style={[styles.notice, styles.error]} accessibilityRole="alert">
-            Firebase 설정이 비어 있어요. app/.env에 {missingConfigKeys.join(', ')} 값을 넣고 다시 빌드해 주세요.
-          </Text>
-        )}
-        {notice && (
-          <Text
-            style={[styles.notice, notice.kind === 'error' ? styles.error : styles.info]}
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
-          >
-            {notice.text}
-          </Text>
-        )}
-        {/* Figma: 흰 알약 버튼 + Google 공식 G. 공통 버튼(주·보조·삭제)에 없는 모양이라 여기서만 그린다. */}
-        <Pressable
-          onPress={onPress}
-          disabled={busy || !isFirebaseConfigured}
-          accessibilityRole="button"
-          accessibilityLabel="Google로 계속하기"
-          accessibilityState={{ disabled: busy || !isFirebaseConfigured, busy }}
-          style={({ pressed }) => [styles.google, (pressed || busy || !isFirebaseConfigured) && { backgroundColor: colors.surface }]}
-        >
-          {busy ? (
-            <ActivityIndicator size="small" color={colors.text} />
-          ) : (
-            <Image source={require('../../assets/images/google-g.png')} style={styles.g} accessibilityIgnoresInvertColors />
+        <View style={styles.actions}>
+          {!isFirebaseConfigured && (
+            <Text style={[styles.notice, styles.error]} accessibilityRole="alert">
+              로그인 설정을 불러오지 못했어요. 앱 설정을 확인해 주세요.
+            </Text>
           )}
-          <Text style={[type.buttonLabel, { color: colors.text }]}>{busy ? '로그인 중…' : 'Google로 계속하기'}</Text>
-        </Pressable>
-      </View>
+          {notice && (
+            <Text
+              style={[styles.notice, notice.kind === 'error' ? styles.error : styles.info]}
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+            >
+              {notice.text}
+            </Text>
+          )}
+          {/* Figma: 흰 알약 버튼 + Google 공식 G. 공통 버튼(주·보조·삭제)에 없는 모양이라 여기서만 그린다. */}
+          <Pressable
+            onPress={onPress}
+            disabled={busy || !isFirebaseConfigured}
+            accessibilityRole="button"
+            accessibilityLabel="Google로 계속하기"
+            accessibilityState={{ disabled: busy || !isFirebaseConfigured, busy }}
+            style={({ pressed }) => [styles.google, (pressed || busy || !isFirebaseConfigured) && { backgroundColor: colors.surface }]}
+          >
+            {busy ? (
+              <ActivityIndicator size="small" color={colors.text} />
+            ) : (
+              <Image source={require('../../assets/images/google-g.png')} style={styles.g} accessibilityIgnoresInvertColors />
+            )}
+            <Text style={[type.buttonLabel, { color: colors.text, flexShrink: 1, textAlign: 'center' }]}>{busy ? '로그인 중…' : 'Google로 계속하기'}</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
       {/* 계정 삭제를 요청한 직후에는 로그아웃된 이 화면에서 접수 안내를 보여 준다 (S12 계정 삭제 요청 접수) */}
       <BottomSheet visible={accountNotice === 'deletion-requested'} onClose={() => {}} bottom={24}>
         <SheetTitle title="삭제 요청을 받았어요" />
@@ -83,15 +87,17 @@ function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.raised, paddingHorizontal: 24 },
+  safe: { flex: 1, backgroundColor: colors.raised },
+  content: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 24 },
   hero: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
   brand: { alignItems: 'center', gap: 14 },
-  logo: { width: 76, height: 88 },
+  symbol: { width: 134, height: 88, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  logo: { width: 176, height: 176 },
   name: { fontFamily: fonts.bold, fontSize: 32, lineHeight: 40, color: colors.green800 },
   slogan: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 24, color: colors.textSub, textAlign: 'center' },
-  actions: { paddingTop: 18, paddingBottom: 16, gap: 12 },
+  actions: { paddingTop: 18, paddingBottom: 24, gap: 12 },
   google: {
-    height: 52,
+    minHeight: 52, paddingVertical: 12, paddingHorizontal: 12,
     borderRadius: 26,
     borderWidth: 1,
     borderColor: colors.gray300,

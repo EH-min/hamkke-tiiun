@@ -26,8 +26,8 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#ffffff",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 110
+          "image": "./assets/images/hamkke-foreground.png",
+          "imageWidth": 220
         }
       ],
       "@react-native-google-signin/google-signin",
