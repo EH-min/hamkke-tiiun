@@ -16,8 +16,13 @@ from app.services.kits import get_roadmap_templates
 
 logger = logging.getLogger(__name__)
 UNSUPPORTED_DEVICE = re.compile(
-    r"(?:대형|큰|일반)틔운|틔운(?:대형|일반형)|대형모델|미니(?:가|는)?아닌|미니(?:가|는)?아니[고라]"
+    r"(?:대형|큰|일반(?:형)?)\s*(?:lg\s*)?틔운|틔운\s*(?:대형|일반형)"
+    r"|대형\s*모델|미니\s*(?:가|는)?\s*(?:아닌|아니고|아니라)"
 )
+MINI_DEVICE = re.compile(r"(?:틔운\s*|(?<!\w))미니")
+DEVICE_EXCLUSION = re.compile(r"\s*(?:이|가|은|는|을|를)?\s*(?:말고|대신|빼고|제외(?:하고)?|아니(?:라|고)|아닌)")
+CROP_SUFFIX = r"(?=(?:지지대|키트|모종|줄기|잎)?(?:이랑|에는|에서|에게|하고|은|는|이|가|을|를|의|와|과|도|랑|에)?(?!\w))"
+TOMATO = re.compile(r"(?<!\w)방울\s*토마토" + CROP_SUFFIX)
 
 
 class Guide(TypedDict):
@@ -49,28 +54,35 @@ def _catalog() -> list[Guide]:
 
 
 @lru_cache(maxsize=1)
-def _other_crops() -> tuple[str, ...]:
+def _other_crops() -> re.Pattern[str]:
     names = {
-        kit["plant_name"].split("(", 1)[0].replace(" ", "").casefold()
+        kit["plant_name"].split("(", 1)[0].strip().casefold()
         for kit in get_roadmap_templates()["kits"]
         if kit["kit_id"] not in {"cherry_tomato", "yellow_cherry_tomato"}
     }
-    return tuple(names | {"바질", "basil", "상추", "오이", "고추", "딸기", "시금치", "청경채"})
+    names.update({"바질", "basil", "상추", "오이", "고추", "딸기", "시금치", "청경채"})
+    terms = "|".join(re.escape(name) for name in sorted(names, key=lambda name: (-len(name), name)))
+    return re.compile(r"(?<!\w)(?:" + terms + ")" + CROP_SUFFIX)
 
 
 def _retrieve(state: _State) -> dict:
-    question = re.sub(r"\s+", "", state["question"].casefold())
-    if UNSUPPORTED_DEVICE.search(question):
+    question = state["question"].casefold()
+    unsupported = list(UNSUPPORTED_DEVICE.finditer(question))
+    if unsupported and (
+        not MINI_DEVICE.search(question)
+        or any(not DEVICE_EXCLUSION.match(question, mention.end()) for mention in unsupported)
+    ):
         return {"guides": []}
+    normalized = re.sub(r"\s+", "", question)
     catalog = _catalog()
     matches = []
     for guide in catalog:
-        score = sum(term.replace(" ", "").casefold() in question for term in guide["terms"])
+        score = sum(term.replace(" ", "").casefold() in normalized for term in guide["terms"])
         if not score:
             continue
         if guide["id"] == "tomato_support" and (
-            any(crop in question for crop in _other_crops())
-            or not (state.get("tomato_kit") or "방울토마토" in question)
+            _other_crops().search(question)
+            or not (state.get("tomato_kit") or TOMATO.search(question))
         ):
             return {"guides": []}
         matches.append((score, guide))

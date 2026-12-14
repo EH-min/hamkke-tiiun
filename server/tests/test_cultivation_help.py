@@ -8,6 +8,34 @@ from app.routers import cultivation_help
 
 
 class CultivationHelpTests(unittest.TestCase):
+    def test_device_scope_checks_requested_device(self):
+        cases = (
+            ("대형 LG 틔운 물탱크 청소", "insufficient_evidence"),
+            ("큰 LG 틔운 물탱크 청소", "insufficient_evidence"),
+            ("틔운 미니 말고 대형 LG 틔운 물탱크 청소", "insufficient_evidence"),
+            ("대형 LG 틔운 말고 미니 물탱크 청소 방법", "answered"),
+            ("큰 틔운이 아니라 틔운 미니 물탱크 청소 방법", "answered"),
+            ("대형 틔운 말고 다른 모델 청소 방법", "insufficient_evidence"),
+        )
+        for question, status in cases:
+            with self.subTest(question=question):
+                result = help_agent.cultivation_help_graph.invoke({"question": question})
+                self.assertEqual(result["result"].status, status)
+
+    def test_crop_names_do_not_span_adjacent_words(self):
+        cases = (
+            ("방울토마토 지지대에 무엇을 쓰고 추천할 게 있나요?", False, "answered"),
+            ("방울 토마토는 지지대를 언제 세워요?", False, "answered"),
+            ("고추는 지지대를 언제 세워요?", True, "insufficient_evidence"),
+            ("바질 지지대를 세우려고 해요", True, "insufficient_evidence"),
+        )
+        for question, tomato_kit, status in cases:
+            with self.subTest(question=question):
+                result = help_agent.cultivation_help_graph.invoke({
+                    "question": question, "tomato_kit": tomato_kit,
+                })
+                self.assertEqual(result["result"].status, status)
+
     def test_water_level_and_after_washing_phrases(self):
         cases = (
             ("물 높이 보여주는 게 가라앉았어. 뭘 하면 돼?", {"water_refill"}),
