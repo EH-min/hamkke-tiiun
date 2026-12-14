@@ -11,6 +11,12 @@ export interface CreateCultivationResponse {
   cultivation_id: string;
 }
 
+export interface PhotoGuideResponse {
+  guide: {
+    text: string;
+  } | null;
+}
+
 export type UploadedPhoto = Pick<Photo, 'photo_id' | 'path'>;
 
 export interface CreateRecordRequest {

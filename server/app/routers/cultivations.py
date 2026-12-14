@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from google.cloud import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 from agent.kit_recommendation_graph import RecommendationAccountDeleting, kit_recommendation_graph
 from app.auth import require_user
@@ -20,10 +21,14 @@ from app.models import (
     KitRecommendationAcknowledgment,
     KitRecommendationRequest,
     KitRecommendationResponse,
+    PhotoGuide,
+    PhotoGuideResponse,
 )
 from app.routers.records import cleanup_ended_cultivation
+from app.services.growth_situation import growth_situation
 from app.services.kits import build_cultivation_schedule, get_kit
 from app.services.queue import enqueue_build_album
+from app.services.stages import STAGE_TO_STEP
 
 
 router = APIRouter(tags=["cultivations"])
@@ -189,6 +194,55 @@ def create_cultivation(
         )
 
     return CreateCultivationResponse(cultivation_id=cultivation_ref.id)
+
+
+@router.get(
+    "/cultivations/{cid}/photo-guide",
+    response_model=PhotoGuideResponse,
+    response_model_exclude_unset=True,
+)
+def get_photo_guide(
+    cid: str,
+    response: Response,
+    user: Annotated[dict[str, Any], Depends(require_user)],
+) -> PhotoGuideResponse:
+    response.headers["Cache-Control"] = "private, no-store"
+    user_ref = get_firestore_client().collection("users").document(user["uid"])
+    profile = user_ref.get(["consent_at"]).to_dict() or {}
+    if not profile.get("consent_at"):
+        raise HTTPException(403, detail={"code": "CONSENT_REQUIRED", "message": "보호자 동의가 필요해요."})
+
+    cultivation = user_ref.collection("cultivations").document(cid).get().to_dict()
+    if cultivation is None:
+        raise HTTPException(404, detail={"code": "CULTIVATION_NOT_FOUND", "message": "재배를 찾을 수 없어요."})
+    today = datetime.now(KST).date()
+    if cultivation.get("status") != "active":
+        return PhotoGuideResponse(guide=None)
+    if growth_situation(cultivation, today, None)["code"] == "nutrient_day":
+        return PhotoGuideResponse(guide=None)
+
+    records = (
+        user_ref.collection("records")
+        .where(filter=FieldFilter("cultivation_id", "==", cid))
+        .where(filter=FieldFilter("status", "==", "saved"))
+        .where(filter=FieldFilter("record_date", "==", today.isoformat()))
+        .order_by("created_at", direction=firestore.Query.DESCENDING)
+        .select(["kind", "step", "delete_pending", "analysis.photo_guide", "analysis.growth_stage"])
+    )
+    for snapshot in records.stream():
+        record = snapshot.to_dict() or {}
+        if record.get("kind", "roadmap") != "roadmap" or record.get("delete_pending") is True:
+            continue
+        analysis = record.get("analysis") or {}
+        text = analysis.get("photo_guide")
+        analyzed_step = STAGE_TO_STEP.get(analysis.get("growth_stage"))
+        if (
+            isinstance(text, str) and text and analyzed_step is not None
+            and analyzed_step == record.get("step") == cultivation.get("current_step")
+        ):
+            return PhotoGuideResponse(guide=PhotoGuide(text=text))
+        break
+    return PhotoGuideResponse(guide=None)
 
 
 def _cleanup_after_end(uid: str, cid: str) -> None:

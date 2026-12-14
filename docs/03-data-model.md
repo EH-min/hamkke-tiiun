@@ -151,7 +151,7 @@ interface RecordDoc {
   redraft_count: number;           // 0~3
   analysis_run: number;            // 분석 회차. 새 분석을 시작할 때마다 +1 (처음 1). 작업 이름·워커 저장 확인에 씀 (04-api.md)
   error?: ErrorCode;
-  analysis?: object;               // 1차 분석 원본 JSON (다시 쓰기용, 앱은 읽지 않음)
+  analysis?: object;               // 1차 분석 원본 JSON (앱은 읽지 않음). 서버 내부 photo_guide?: string 사용 가능
   created_at: Timestamp; updated_at: Timestamp; saved_at?: Timestamp;
 }
 

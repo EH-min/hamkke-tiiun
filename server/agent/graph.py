@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import re
 from collections.abc import Iterable
 from datetime import date
 from functools import lru_cache
@@ -355,6 +356,15 @@ def understand_photos_node(state: AgentState) -> dict:
     image_bytes = state.get("image_bytes", {})
     comparison_photo = state.get("comparison_photo")
     comparison_image_bytes = state.get("comparison_image_bytes")
+    guide_kit = None
+    if state["mode"] == "full" and state["record"].get("kind", "roadmap") == "roadmap":
+        template = state["template"]
+        guide_kit = {
+            "thinning_required": template.get("thinning_required") is True,
+            "support_required": (
+                template.get("support_required") is True and template.get("crop_id") == "cherry_tomato"
+            ),
+        }
     try:
         analysis_model = understand_photos(
             photos=usable,
@@ -362,6 +372,7 @@ def understand_photos_node(state: AgentState) -> dict:
             image_bytes=image_bytes,
             comparison_photo=comparison_photo,
             comparison_image_bytes=comparison_image_bytes,
+            guide_kit=guide_kit,
         )
     except SafetyBlockedError:
         if comparison_photo is None or comparison_image_bytes is None:
@@ -372,8 +383,10 @@ def understand_photos_node(state: AgentState) -> dict:
             photos=usable,
             plant_name=state["plant_name"],
             image_bytes=image_bytes,
+            guide_kit=guide_kit,
         )
     analysis = analysis_model.model_dump(mode="json", exclude_none=True)
+    guidance = analysis.pop("photo_guidance", None)
     care_note = analysis.pop("care_note", None)
     thresholds = quality_thresholds()
     if (
@@ -411,6 +424,20 @@ def understand_photos_node(state: AgentState) -> dict:
                 item["child_emotion"] = emotion
         photos.append(item)
     relevant_any = any(item.get("relevant") for item in photos if item.get("usable"))
+    if guide_kit is not None and guidance and any(
+        photo["index"] == guidance["photo_index"]
+        and photo.get("usable")
+        and photo.get("relevant")
+        and photo.get("subject") in {"plant", "both"}
+        for photo in photos
+    ):
+        text = guidance["text"].strip()
+        user = state.get("user", {})
+        if (
+            re.fullmatch(r"[가-힣 ,]{1,80}(?:확인해 보세요|살펴보세요|비교해 보세요)\.", text)
+            and mask_child_name(text, user.get("call_name", ""), user.get("child_name", "")) == text
+        ):
+            analysis["photo_guide"] = text
     activities = [item.value if hasattr(item, "value") else item for item in analysis.get("activities", [])]
     analysis["activities"] = activities
     analysis["relevant_any"] = relevant_any
@@ -510,6 +537,7 @@ def stage_gate(state: AgentState) -> dict:
     analysis = dict(state["analysis"])
     if not trusted:
         analysis.pop("stage_reason", None)
+        analysis.pop("photo_guide", None)
     return {
         "analysis": analysis,
         "candidate_step": candidate,
@@ -593,7 +621,9 @@ def banned_phrases() -> tuple[str, ...]:
 def draft_request(state: AgentState) -> dict[str, Any]:
     """write_draft가 draft_diary에 넘기는 값. Firestore를 건드리지 않아서 평가 스크립트(eval/run_demo_sequence.py)도 그대로 쓴다."""
     analysis = state.get("analysis") or state["record"].get("analysis") or {}
-    draft_analysis = {key: value for key, value in analysis.items() if key != "care_note"}
+    draft_analysis = {
+        key: value for key, value in analysis.items() if key not in {"care_note", "photo_guide"}
+    }
     change = draft_analysis.get("change")
     if (
         change is not None

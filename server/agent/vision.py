@@ -48,6 +48,15 @@ class PhotoAnalysis(BaseModel):
     photos: list[PhotoObservation]
 
 
+class PhotoGuidance(BaseModel):
+    text: str
+    photo_index: int = Field(ge=0)
+
+
+class GuidedPhotoAnalysis(PhotoAnalysis):
+    photo_guidance: PhotoGuidance | None = None
+
+
 class DiaryDraft(BaseModel):
     lines: list[str]
 
@@ -172,10 +181,17 @@ def understand_photos(
     image_bytes: dict[int, bytes],
     comparison_photo: dict | None = None,
     comparison_image_bytes: bytes | None = None,
+    *,
+    guide_kit: dict[str, bool] | None = None,
 ) -> PhotoAnalysis:
     prompt_path = Path(__file__).resolve().parent / "prompts" / "understand.txt"
     prompt = prompt_path.read_text(encoding="utf-8").format(plant_name=plant_name)
     contents: list[object] = [prompt]
+    if guide_kit is not None:
+        guide_prompt = prompt_path.with_name("photo_guide.txt").read_text(encoding="utf-8")
+        contents.append(
+            guide_prompt + "\n현재 키트 관리 조건: " + json.dumps(guide_kit, ensure_ascii=False)
+        )
     for photo in photos:
         contents.extend([
             f"Current photo, index {photo['index']}:",
@@ -207,7 +223,7 @@ def understand_photos(
             config=types.GenerateContentConfig(
                 temperature=0.1,
                 response_mime_type="application/json",
-                response_schema=PhotoAnalysis,
+                response_schema=GuidedPhotoAnalysis if guide_kit is not None else PhotoAnalysis,
             ),
         )
     except Exception as exc:

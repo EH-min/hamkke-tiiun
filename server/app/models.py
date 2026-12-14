@@ -108,6 +108,14 @@ class ManagementGuideMethod(_Model):
     source_url: str
 
 
+class PhotoGuide(_Model):
+    text: str
+
+
+class PhotoGuideResponse(BaseModel):
+    guide: PhotoGuide | None
+
+
 class ManagementScheduleItem(_Model):
     kind: Literal["management"]
     management_type: ManagementScheduleType
