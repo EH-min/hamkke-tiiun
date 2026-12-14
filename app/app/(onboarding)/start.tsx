@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
@@ -16,7 +16,7 @@ import { signOut } from '@/services/auth';
 import { useAuth } from '@/hooks/useAuth';
 import { useRefreshUser } from '@/hooks/useUser';
 import { formatMonthDay, parseDate, todayKst, toDateString } from '@/services/kst';
-import { KIT_GROUPS, KITS, type KitGroup } from '@/services/kits';
+import { KIT_GROUPS, KITS, kitImage, type KitGroup } from '@/services/kits';
 
 // S3 재배 시작 (02-ux.md, 04-api.md, Figma 재배 시작): ① 씨앗 키트 고르기(종류 칩 + 사진 카드) → ② 심은 날(달력, 기본 오늘) → POST /cultivations.
 // 성공하면 서버가 users/{uid}.active_cultivation_id를 채우고, users 문서 구독이 그걸 보고 루트 레이아웃이 홈으로 보낸다.
@@ -118,6 +118,7 @@ export default function StartScreen() {
   const kit = KITS.find((k) => k.kit_id === kitId);
 
   if (mode === 'calendar') {
+    const photo = kit && kitImage(kit.kit_id);
     return (
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <AppBar title="심은 날" variant="detail" onBack={() => !locked && setMode('kit')} />
@@ -128,6 +129,7 @@ export default function StartScreen() {
           </View>
           {kit && (
             <View style={styles.pickedKit} accessibilityLabel={`선택한 키트 ${kit.plant_name}`}>
+              {photo && <Image source={photo} resizeMode="contain" style={{ width: 40, height: 40 }} />}
               <View style={{ flex: 1 }}>
                 <Text style={styles.pickedLabel}>선택한 키트</Text>
                 <Text style={styles.pickedName}>{kit.plant_name}</Text>
@@ -295,18 +297,18 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.raised },
   content: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24 },
   intro: { gap: 8 },
-  title: { fontFamily: fonts.bold, fontSize: 31, lineHeight: 38, color: colors.text },
-  titleSmall: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 35, color: colors.text },
+  title: { fontFamily: fonts.bold, fontSize: 24, lineHeight: 32, color: colors.text },
+  titleSmall: { fontFamily: fonts.bold, fontSize: 21, lineHeight: 29, color: colors.text },
   subtitle: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.textSub },
   section: { gap: 7 },
   label: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22, color: colors.text },
   kits: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginLeft: -4, marginTop: -6 },
   count: { fontFamily: fonts.regular, fontSize: 12, color: colors.textSub },
-  pickedKit: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 14, paddingRight: 6, minHeight: 50, borderRadius: 8, backgroundColor: colors.surface },
-  changeKit: { minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' },
+  pickedKit: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 10, paddingRight: 6, minHeight: 50, borderRadius: 8, backgroundColor: colors.surface },
+  changeKit: { minHeight: 48, paddingHorizontal: 8, justifyContent: 'center' },
   pickedLabel: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 17, color: colors.textSub },
-  pickedName: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 19, color: colors.green800 },
+  pickedName: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   dateFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 4 },
   todayText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.green800 },
   manualLink: { minHeight: 44, justifyContent: 'center' },
@@ -315,7 +317,7 @@ const styles = StyleSheet.create({
   pickHintOn: { fontFamily: fonts.bold, color: colors.green800 },
   helper: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.textSub },
   dateRow: {
-    height: 52,
+    minHeight: 52,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.line,
@@ -327,7 +329,7 @@ const styles = StyleSheet.create({
   },
   dateText: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22, color: colors.text },
   chevron: { fontFamily: fonts.semibold, fontSize: 22, lineHeight: 32, color: colors.green800 },
-  textButton: { height: 48, alignItems: 'center', justifyContent: 'center' },
+  textButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   deleteLabel: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.tomatoText },
   textButtonLabel: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22, color: colors.green800 },
   ymd: { flexDirection: 'row', gap: 12 },

@@ -413,8 +413,8 @@ const styles = StyleSheet.create({
   sub: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
   headBlock: { gap: 2 },
   reason: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, color: colors.textSub },
-  questionBox: { gap: 4, padding: 12, borderRadius: 12, backgroundColor: colors.primarySoft },
-  questionLabel: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 17, color: colors.green800 },
+  questionBox: { gap: 6, padding: 16, borderRadius: 12, backgroundColor: colors.primarySoft },
+  questionLabel: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   questionText: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22, color: colors.text },
   questionHelper: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.textSub },
 
@@ -422,12 +422,12 @@ const styles = StyleSheet.create({
   sheetHeading: { fontFamily: fonts.bold, fontSize: 23, lineHeight: 33, color: colors.text },
   sheetTip: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: colors.textSub },
   laterRow: { flexDirection: 'row' },
-  later: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center' },
+  later: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   laterText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.textSub },
-  deleteLink: { height: 44, alignItems: 'center', justifyContent: 'center' },
+  deleteLink: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   deleteLinkText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.tomatoText },
 
-  redraft: { height: 44, justifyContent: 'center' },
+  redraft: { minHeight: 48, justifyContent: 'center' },
   redraftFailed: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, color: colors.textSub, marginTop: -8 },
   redraftText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.green800 },
 });

@@ -22,7 +22,7 @@ export function CaptureTabButton({ onPress }: { onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, height: 96, alignItems: 'center', gap: 6 },
+  root: { flex: 1, minHeight: 96, alignItems: 'center', gap: 6 },
   outline: { width: 68, height: 68, borderRadius: 34, borderWidth: 1, borderColor: colors.line, marginTop: -1 },
   circle: {
     width: 66,

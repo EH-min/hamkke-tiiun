@@ -220,7 +220,7 @@ export default function MyScreen() {
           <View style={{ gap: 4 }}>
             <Text style={styles.error}>{pushNotice.text}</Text>
             {pushNotice.settings && (
-              <Pressable onPress={() => Linking.openSettings()} accessibilityRole="button" style={{ height: 36, justifyContent: 'center' }}>
+              <Pressable onPress={() => Linking.openSettings()} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center' }}>
                 <Text style={styles.editText}>설정 열기</Text>
               </Pressable>
             )}
@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   section: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 22, color: colors.text },
   sub17: { marginTop: 4, fontFamily: fonts.bold, fontSize: 17, lineHeight: 23, color: colors.text },
   divider: { height: 1, backgroundColor: colors.line, marginVertical: 6 },
-  moreBtn: { height: 44, alignItems: 'center', justifyContent: 'center' },
+  moreBtn: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   moreText: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   empty: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textSub },
   error: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.tomatoText },
@@ -332,10 +332,10 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
   name: { fontFamily: fonts.bold, fontSize: 23, lineHeight: 29, color: colors.text },
   age: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
-  edit: { minWidth: 54, height: 44, alignItems: 'center', justifyContent: 'center' },
+  edit: { minWidth: 54, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   editText: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 19, color: colors.green800 },
 
-  past: { height: 78, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised },
+  past: { minHeight: 78, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised },
   pastPhoto: { width: 56, height: 56, borderRadius: 7 },
   pastTitle: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 23, color: colors.text },
   pastSub: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
