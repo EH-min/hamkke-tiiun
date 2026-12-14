@@ -27,7 +27,7 @@ export class ApiError extends Error {
 }
 
 // expectUid: 사용자가 확인한 계정과 요청을 보낼 계정이 같아야 할 때(되돌릴 수 없는 요청). 다르면 보내지 않는다.
-async function request<T>(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown, expectUid?: string): Promise<T> {
+export async function request<T>(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown, expectUid?: string): Promise<T> {
   if (!BASE_URL) throw new ApiError('NOT_CONFIGURED', 0, 'EXPO_PUBLIC_API_BASE_URL is empty');
   const user = getFirebaseAuth()?.currentUser;
   if (!user) throw new ApiError('UNAUTHENTICATED', 401, 'not signed in');
