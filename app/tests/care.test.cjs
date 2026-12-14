@@ -16,6 +16,7 @@ function load(file, mocks = {}) {
   new Function('exports', 'require', '__DEV__', js)(result, (id) => mocks[id] ?? createRequire(path)(id), false);
   return result;
 }
+const homeRead = load('services/homeRead', { './firebase': { getFirebaseAuth: () => null } });
 const fixture = (name) => require('../src/mocks/care/' + name + '.json');
 const { mockPlans, mockAction } = load('services/careMock');
 const { activityKey, safeGuide } = load('services/careGuide');
@@ -138,6 +139,7 @@ test('구독·포커스·복귀, 중복 탭과 늦은 응답, plan_error 3초 �
     },
   };
   const { useCarePlan, watchRecordQuestion } = load('hooks/useCarePlan', {
+    '@/services/homeRead': homeRead,
     react: {
       useState: (v) => [
         v,
@@ -154,6 +156,7 @@ test('구독·포커스·복귀, 중복 탭과 늦은 응답, plan_error 3초 �
     'expo-router': {
       useFocusEffect: (f) => {
         focus = f;
+        f();
       },
     },
     'firebase/firestore': {
@@ -357,9 +360,8 @@ test('운영 모드 요청 경로·본문·ID 토큰과 토큰 갱신 중 계정
   assert.equal(fetch.mock.callCount(), count);
 });
 
-test('가족 활동의 늦은 응답은 plan_error와 되돌리기 뒤에 노출하지 않는다', async () => {
-  const slots = [];
-  let cursor = 0;
+function activityHarness(request) {
+  let slots, focused, cursor;
   const react = {
     useState(initial) {
       const i = cursor++;
@@ -386,15 +388,30 @@ test('가족 활동의 늦은 응답은 plan_error와 되돌리기 뒤에 노출
   };
   const { useActivityRecommendation } = load('hooks/useActivityRecommendation', {
     react,
-    'expo-router': { useFocusEffect: () => {} },
+    'expo-router': { useIsFocused: () => focused },
+    '@/services/homeRead': homeRead,
     '@/services/api': { ApiError },
   });
+  return function mount() {
+    const instance = [];
+    return {
+      render(key, visible = true, uid = 'uid', cid = 'cid', day = date) {
+        slots = instance;
+        focused = visible;
+        cursor = 0;
+        return useActivityRecommendation(uid, cid, day, key, request);
+      },
+      unmount() {
+        instance.forEach((slot) => slot?.cleanup?.());
+      },
+    };
+  };
+}
+
+test('가족 활동의 늦은 응답은 plan_error와 되돌리기 뒤에 노출하지 않는다', async () => {
   const calls = [];
   const ask = () => new Promise((resolve) => calls.push((title) => resolve({ status: 'suggested', activity: { title } })));
-  function render(key) {
-    cursor = 0;
-    return useActivityRecommendation('uid', 'cid', date, key, ask);
-  }
+  const { render } = activityHarness(ask)();
   const a = 'sprout.thinning_check.-.thinning',
     b = 'sprout.none.-.observe';
   render(a);
@@ -482,4 +499,187 @@ test('복구 후 완료와 즉시 되돌리기는 회차 키를 유지하고 별
   assert.equal(calls[0].request_id, calls[1].request_id);
   assert.notEqual(calls[1].request_id, calls[2].request_id);
   assert.equal(calls[2].entry_key, 'weekly_care-2026-12-04');
+});
+
+test('활동 조회: 동시에 열린 홈·재마운트·가려진 홈의 저장 이벤트와 날짜 전환', async () => {
+  const calls = [];
+  const mount = activityHarness(() => new Promise((resolve, reject) => calls.push({ resolve, reject })));
+  const old = mount(), active = mount();
+  const a = 'wait.waiting.-.observe';
+  const b = 'sprout.waiting.2026-12-14.observe';
+  const respond = (n, title) => calls[n].resolve({ status: 'suggested', activity: { title } });
+  old.render(a);
+  active.render(a);
+  active.unmount();
+  const next = mount();
+  next.render(a);
+  assert.equal(calls.length, 1);
+  respond(0, '첫 추천');
+  await flush();
+  assert.equal(next.render(a).title, '첫 추천');
+  old.render(a, false);
+  old.render('wait.waiting.2026-12-14.observe', false);
+  old.render(b, false);
+  next.render(b, false);
+  assert.equal(calls.length, 1);
+  next.render(b);
+  next.render(b);
+  assert.equal(calls.length, 2);
+  respond(1, '새싹');
+  await flush();
+  assert.equal(next.render(b).title, '새싹');
+  next.render(b, false);
+  next.render(b);
+  assert.equal(calls.length, 2);
+  const tomorrow = () => next.render(b, true, 'uid', 'cid', '2026-12-15');
+  assert.equal(tomorrow(), null);
+  assert.equal(calls.length, 3);
+  calls[2].reject(new ApiError('NETWORK', 0));
+  await flush();
+  assert.equal(tomorrow(), null);
+  assert.equal(calls.length, 3);
+  next.render(b, false, 'uid', 'cid', '2026-12-15');
+  tomorrow();
+  assert.equal(calls.length, 4);
+  respond(3, '재시도');
+  await flush();
+  assert.equal(tomorrow().title, '재시도');
+});
+
+test('활동 조회: 로그아웃·계정·재배 전환 중 도착한 이전 응답과 완료된 A → B → A', async () => {
+  const calls = [];
+  const { render } = activityHarness(() => new Promise((resolve) => calls.push((title) => resolve({ status: 'suggested', activity: { title } }))))();
+  render('A');
+  render('', true, '', '');
+  render('A', true, 'other');
+  render('A', true, 'other', 'other-kit');
+  render('A');
+  assert.equal(calls.length, 4);
+  calls[3]('현재');
+  calls[2]('다른 재배');
+  calls[1]('다른 사용자');
+  calls[0]('로그아웃 전');
+  await flush();
+  assert.equal(render('A').title, '현재');
+  render('B');
+  assert.equal(render('A'), null);
+  assert.equal(calls.length, 6);
+  calls[4]('늦은 B');
+  calls[5]('다시 A');
+  await flush();
+  assert.equal(render('A').title, '다시 A');
+});
+
+test('홈 조회: 세션 교체, 쓰기 이후 무효화, 이전 Promise 정리와 실패 후 재시도', async () => {
+  const auth = { currentUser: { uid: 'u' } };
+  const reads = load('services/homeRead', { './firebase': { getFirebaseAuth: () => auth } }).createHomeRead();
+  const key = 'u/c/' + date;
+  const calls = [];
+  const run = () => reads.run(key, () => new Promise((resolve, reject) => calls.push({ resolve, reject })));
+  const first = run();
+  assert.equal(first, run());
+  auth.currentUser = { uid: 'u' };
+  const second = run();
+  reads.invalidate(key);
+  const third = run();
+  calls[0].resolve(1);
+  calls[1].resolve(2);
+  await Promise.all([first, second]);
+  assert.equal(run(), third);
+  calls[2].reject(new Error('network'));
+  await assert.rejects(third);
+  const retry = run();
+  calls[3].resolve(4);
+  assert.equal(await retry, 4);
+  const fresh = run();
+  calls[4].resolve(5);
+  assert.equal(await fresh, 5);
+  assert.equal(calls.length, 5);
+});
+
+test('로컬 HTTP: 자정에 남은 두 홈, 포커스·앱 복귀, 저장 후 구독 갱신', async (t) => {
+  const tomorrow = '2026-12-15';
+  const counts = { plan: 0, activity: 0 };
+  const server = require('node:http').createServer((req, res) => {
+    const plan = req.url.endsWith('/care-plan');
+    counts[plan ? 'plan' : 'activity']++;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(plan ? { plan: { ...mockPlans.weekly_due.plan, plan_date: tomorrow } } : { status: 'suggested', activity: { title: '추천' } }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const prev = process.env.EXPO_PUBLIC_API_BASE_URL;
+  process.env.EXPO_PUBLIC_API_BASE_URL = 'http://127.0.0.1:' + server.address().port;
+  const auth = { currentUser: { uid: 'uid', getIdToken: async () => 'local-only' } };
+  const firebase = { getFirebaseAuth: () => auth, getFirebaseDb: () => null };
+  const api = load('services/api', { './firebase': firebase });
+  if (prev === undefined) delete process.env.EXPO_PUBLIC_API_BASE_URL;
+  else process.env.EXPO_PUBLIC_API_BASE_URL = prev;
+  const requests = [];
+  const track = (promise) => {
+    requests.push(promise);
+    return promise;
+  };
+  const service = load('services/careApi', {
+    expo: { uuid: { v4: randomUUID } },
+    './api': { ...api, request: (...args) => track(api.request(...args)) },
+  });
+
+  let home;
+  const { useCarePlan } = load('hooks/useCarePlan', {
+    react: {
+      useState: (initial) => [initial, () => {}],
+      useRef: (current) => ({ current }),
+      useCallback: (fn) => fn,
+      useEffect: (fn) => { home.cleanup = fn(); },
+    },
+    'expo-router': { useFocusEffect: (fn) => { home.focus = fn; } },
+    'react-native': { AppState: { addEventListener: (_, fn) => { home.resume = fn; return { remove() {} }; } } },
+    'firebase/firestore': {},
+    '@/services/api': api,
+    '@/services/careApi': service,
+    '@/services/homeRead': homeRead,
+    '@/services/firebase': firebase,
+    '@/services/kst': { todayKst: () => tomorrow },
+    './useUser': { useRefreshUser: () => async () => {} },
+  });
+  const mount = activityHarness((...args) => track(api.recommendActivity(...args)));
+  const hidden = mount(), visible = mount();
+  for (home of [hidden, visible]) {
+    useCarePlan('uid', 'cid', tomorrow);
+    t.after(home.cleanup);
+  }
+  visible.focus();
+  hidden.resume('active');
+  visible.resume('active');
+  await Promise.all(requests);
+  const update = async (key) => {
+    hidden.render(key, false, 'uid', 'cid', tomorrow);
+    visible.render(key, true, 'uid', 'cid', tomorrow);
+    await Promise.all(requests);
+    await flush();
+    visible.render(key, true, 'uid', 'cid', tomorrow);
+  };
+  await update('wait.nutrient_day.-.weekly_care-2026-12-15');
+  const midnight = { ...counts };
+  await update('sprout.nutrient_day.2026-12-14.weekly_care-2026-12-15');
+  await update('sprout.nutrient_day.2026-12-14.weekly_care-2026-12-15');
+  assert.deepEqual({ midnight, afterSave: counts }, { midnight: { plan: 1, activity: 1 }, afterSave: { plan: 1, activity: 2 } });
+});
+
+test('포커스된 홈의 서로 다른 관리 기준은 합치지 않고 같은 기준의 연속 구독만 건너뛴다', async () => {
+  const replies = [];
+  const { render } = activityHarness(() => new Promise((resolve) => replies.push((title) => resolve({ status: 'suggested', activity: { title } }))))();
+  const first = 'wait.waiting.-.observe';
+  const saved = 'wait.waiting.2026-12-14.observe';
+  const latest = 'sprout.thinning_check.2026-12-14.thinning';
+  for (const key of [first, saved, saved, latest, latest]) render(key);
+  assert.equal(replies.length, 3);
+  replies[2]('현재 관리');
+  await flush();
+  replies[0]('저장 전');
+  replies[1]('단계 갱신 전');
+  await flush();
+  assert.equal(render(latest).title, '현재 관리');
+  assert.equal(replies.length, 3);
 });

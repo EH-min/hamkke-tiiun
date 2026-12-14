@@ -5,9 +5,12 @@ import { AppState } from 'react-native';
 import { ApiError } from '@/services/api';
 import { careApi, careMock, type ActionInput } from '@/services/careApi';
 import { getFirebaseDb } from '@/services/firebase';
+import { createHomeRead } from '@/services/homeRead';
 import { todayKst } from '@/services/kst';
-import type { CareLogView, CarePlan, CarePlanDoc } from '@/types/care';
+import type { CareLogView, CarePlan, CarePlanDoc, CarePlanResponse } from '@/types/care';
 import { useRefreshUser } from './useUser';
+
+const plans = createHomeRead<CarePlanResponse>();
 
 type ViewState = {
   key: string;
@@ -62,6 +65,7 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
   const key = [uid, cid, today, failPlan].join('/');
   const [state, set] = useState<ViewState>({ key, overlays: [] });
   if (state.key !== key) set({ key, overlays: [] });
+  const focused = useRef(false);
   const refreshUser = useRefreshUser();
   const session = useRef<{ key: string; focus: () => void; act: (input: ActionInput) => void } | null>(null);
   useEffect(() => {
@@ -135,7 +139,7 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
       loading = true;
       const start = revision;
       try {
-        const { plan } = await api.plan();
+        const { plan } = await (careMock ? api.plan() : plans.run(key, api.plan));
         if (live() && start === revision) accept(plan);
       } catch (e) {
         if (live() && start === revision) ended(e);
@@ -146,11 +150,14 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
       }
     }
     function focus() {
+      // 기록에서 돌아올 때 이전 탭 스택도 살아 있다. 구독은 유지하되 자동 조회는 보이는 홈만 한다.
+      if (!focused.current) return;
       if (!view.plan || (view.overlays.length && !retry)) void refresh();
     }
     async function act(input: ActionInput) {
       if (!live() || view.pending || view.plan?.source !== 'care_graph') return;
       revision++;
+      plans.invalidate(key);
       const at = Date.now() * 1000;
       const before = view.plan;
       update({ pending: input, snack: undefined });
@@ -215,7 +222,11 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
   }, [uid, cid, key, today, failPlan, refreshUser]);
   useFocusEffect(
     useCallback(() => {
+      focused.current = true;
       session.current?.focus();
+      return () => {
+        focused.current = false;
+      };
     }, []),
   );
   const current: ViewState = state.key === key ? state : { key, overlays: [] };
