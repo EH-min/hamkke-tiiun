@@ -83,7 +83,7 @@ function ActiveHome({ uid, cid, cultivation, care }: { care: CareView; uid?: str
   const situation = care.plan?.source === 'care_graph' ? null : growthSituation(cultivation, today, last);
   const copy = situation && safeGuide(situation.code) ? situationCopy(situation, cultivation) : null;
   const ready = care.ready && !care.ended && !care.overlays.length;
-  const stateKey = ready && result !== null ? activityKey(step, last, care.plan, situation?.code ?? null) : '';
+  const stateKey = ready && care.recommendationReady && result !== null ? activityKey(step, last, care.plan, situation?.code ?? null) : '';
   const activity = useActivityRecommendation(uid, cid, today, stateKey);
   const question = ready ? activity?.childQuestion || care.plan?.today.child_question || copy?.question || guide?.question : '';
 

@@ -683,3 +683,85 @@ test('포커스된 홈의 서로 다른 관리 기준은 합치지 않고 같은
   assert.equal(render(latest).title, '현재 관리');
   assert.equal(replies.length, 3);
 });
+
+for (const [label, delay, initial, retry] of [
+  ['500ms', 500, 'empty'],
+  ['3초 경계', 3000, 'empty'],
+  ['5초 지연', 5000, 'empty'],
+  ['Firestore 최초 응답 지연', 5000, 'late'],
+  ['자정 직후 어제 캐시', 5000, 'yesterday'],
+  ['일시 실패 후 복귀', 500, 'empty', true],
+  ['조회 중 앱 복귀', 5000, 'resume'],
+  ['오늘 캐시', 500, 'today'],
+]) {
+  test('계획과 추천 순서: ' + label, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.parse(date + 'T00:00:01+09:00') });
+    const events = [];
+    const plan = mockPlans.weekly_due.plan;
+    const expected = activityKey('wait', undefined, plan, null);
+    const fallback = activityKey('wait', undefined, undefined, 'waiting');
+    let view, cleanup, snapshot, resume, key, failed = false;
+    const home = activityHarness(async () => {
+      events.push(key);
+      return { status: 'not_due' };
+    })();
+    const api = {
+      async plan() {
+        events.push('plan');
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        if (retry && !failed) {
+          failed = true;
+          events.push('503');
+          throw new ApiError('CARE_PLAN_UNAVAILABLE', 503);
+        }
+        events.push('200');
+        return { plan };
+      },
+    };
+    const { useCarePlan } = load('hooks/useCarePlan', {
+      react: {
+        useRef: (current) => ({ current }),
+        useCallback: (f) => f,
+        useEffect: (f) => { cleanup = f(); },
+        useState: (v) => [v, (next) => {
+          view = next;
+          key = view.ready && view.recommendationReady ? activityKey('wait', undefined, view.plan, 'waiting') : '';
+          home.render(key);
+        }],
+      },
+      'expo-router': { useFocusEffect: (f) => f() },
+      'react-native': { AppState: { addEventListener: (_, f) => { resume = f; return { remove() {} }; } } },
+      'firebase/firestore': {
+        doc: () => null,
+        onSnapshot: (_, f) => {
+          snapshot = (day) => f({ data: () => day && { ...plan, plan_date: day, computed_at: { seconds: Date.now() / 1000, nanoseconds: 0 } } });
+          return () => {};
+        },
+      },
+      '@/services/api': { ApiError },
+      '@/services/homeRead': homeRead,
+      '@/services/careApi': { careApi: () => api },
+      '@/services/firebase': { getFirebaseDb: () => ({}) },
+      '@/services/kst': { todayKst: () => date },
+      './useUser': { useRefreshUser: () => async () => {} },
+    });
+    useCarePlan('uid', 'cid', date);
+    t.after(() => { cleanup(); home.unmount(); });
+    if (initial !== 'late') snapshot(initial === 'today' ? date : initial === 'yesterday' ? '2026-12-13' : undefined);
+    const advance = async (ms) => { t.mock.timers.tick(ms); await flush(); };
+    await advance(Math.min(delay, 3000));
+    if (delay > 3000) {
+      assert.ok(view.ready);
+      assert.ok(!view.recommendationReady);
+      if (initial === 'late') snapshot();
+      if (initial === 'resume') resume('active');
+      await advance(initial === 'late' ? delay : delay - 3000);
+    }
+    if (retry) {
+      resume('active');
+      await advance(delay);
+    }
+    await advance(5000);
+    assert.deepEqual(events, initial === 'today' ? [expected] : retry ? ['plan', '503', fallback, 'plan', '200', expected] : ['plan', '200', expected]);
+  });
+}

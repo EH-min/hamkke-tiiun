@@ -16,6 +16,7 @@ type ViewState = {
   key: string;
   plan?: CarePlan;
   ready?: boolean;
+  recommendationReady?: boolean;
   ended?: boolean;
   pending?: ActionInput;
   overlays: CareLogView[];
@@ -96,6 +97,7 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
     let dismiss: ReturnType<typeof setTimeout> | undefined;
     const fallback = setTimeout(() => {
       if (live()) {
+        // 3초가 지나면 관찰 안내만 연다. 조회 중 fallback 기준으로 추천을 생성하지 않는다.
         update({ ready: true });
         if (!received) {
           received = true;
@@ -127,7 +129,7 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
       clearTimeout(fallback);
       clearTimeout(retry);
       retry = undefined;
-      update({ plan, ready: true, overlays: [] });
+      update({ plan, ready: true, recommendationReady: true, overlays: [] });
     }
     async function refresh(force = false) {
       if (!live()) return;
@@ -145,7 +147,7 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
         if (live() && start === revision) ended(e);
       } finally {
         loading = false;
-        if (live()) update({ ready: true });
+        if (live()) update({ ready: true, recommendationReady: true });
         if (queued) void refresh(true);
       }
     }
