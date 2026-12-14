@@ -1,0 +1,99 @@
+{
+  "plan": {
+    "schema_version": 1,
+    "plan_date": "2026-12-14",
+    "source": "care_graph",
+    "trigger": "home",
+    "input_hash": "mock-2026-12-14-observe-2026-12-14",
+    "step": "leaf",
+    "days_grown": 24,
+    "today": {
+      "task_key": "observe-2026-12-14",
+      "task_type": "observe",
+      "state": "observe",
+      "headline": "잎이 얼마나 자랐을까요?",
+      "guide": "식물이 9cm 이상 또는 레벨 업 스티커까지 자라면 연장 막대를 끼워요. 너무 일찍 끼우면 빛이 멀어져요.",
+      "child_question": "자를 대 보면 어디까지 자랐을까?",
+      "can_complete": false,
+      "fact_ids": [
+        "extension_pole"
+      ],
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834",
+      "method_title": "연장 막대 설치 방법",
+      "method": {
+        "steps": [
+          "자를 대고 식물 키를 재거나 레벨 업 스티커와 비교해요.",
+          "9cm 이상이거나 스티커까지 자랐으면 연장 막대를 끼워요."
+        ],
+        "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+      }
+    },
+    "upcoming": [
+      {
+        "task_key": "weekly_care-2026-12-18",
+        "task_type": "weekly_care",
+        "title": "물탱크 청소·영양제",
+        "due_date": "2026-12-18"
+      },
+      {
+        "task_key": "harvest_check",
+        "task_type": "harvest_check",
+        "title": "수확 확인",
+        "due_date": "2026-12-18"
+      }
+    ],
+    "status_lines": [
+      {
+        "log_type": "weekly_care",
+        "text": "물탱크 청소·영양제 · 12월 11일 완료",
+        "can_undo": false,
+        "done_date": "2026-12-11"
+      },
+      {
+        "log_type": "thinning",
+        "text": "솎아주기 · 12월 3일 완료",
+        "can_undo": false,
+        "done_date": "2026-12-03"
+      },
+      {
+        "log_type": "extension_pole",
+        "text": "연장 막대 · 아직 기록 없음",
+        "can_undo": false
+      }
+    ],
+    "path": [
+      "load_context",
+      "check_inputs",
+      "derive_state",
+      "detect_signals",
+      "build_question",
+      "collect_tasks",
+      "apply_logs",
+      "prioritize",
+      "compose",
+      "validate",
+      "save_plan"
+    ],
+    "computed_at": "2026-12-14T09:01:00+09:00",
+    "situation": "leaf_growing",
+    "question": {
+      "question_key": "extension_height-2026-12-14",
+      "question_type": "extension_height",
+      "text": "식물이 레벨 업 스티커 높이까지 자랐나요?",
+      "options": [
+        {
+          "answer": "yes",
+          "label": "네"
+        },
+        {
+          "answer": "no",
+          "label": "아직이에요"
+        },
+        {
+          "answer": "unsure",
+          "label": "잘 모르겠어요"
+        }
+      ]
+    }
+  }
+}

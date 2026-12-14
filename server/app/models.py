@@ -31,6 +31,19 @@ ActivityRecommendationType = Literal["observe", "imagine", "draw", "talk", "deco
 ErrorCode = Literal["AI_BLOCKED", "AI_ERROR", "TIMEOUT", "INTERNAL", "CONSENT_REQUIRED"]
 ChangeKind = Literal["sprouted", "more_leaves", "grew", "flowered", "similar"]
 CareSign = Literal["brown_tips", "yellowing", "drooping", "white_spots"]
+# 2026-12-14 개인화 재배 가이드 개편 (05-agent.md "재배 관리 그래프")
+CareTaskType = Literal["weekly_care", "thinning", "extension_pole", "germination_check", "harvest_check", "observe"]
+CareLogType = Literal["weekly_care", "thinning", "extension_pole", "water_refill"]
+CareLogState = Literal["done", "snoozed", "canceled"]
+CareTaskState = Literal["due", "overdue", "observe"]
+CareQuestionType = Literal["confirm_thinning", "confirm_weekly_care", "extension_height"]
+CareAnswer = Literal["yes", "no", "unsure"]
+CareCheckType = Literal["germination_delay", "growth_stall", "care_sign"]
+CarePlanSource = Literal["care_graph", "rules_fallback"]
+CarePlanTrigger = Literal[
+    "cultivation_created", "home", "care_action", "record_saved", "record_deleted", "daily_push",
+]
+CareAction = Literal["done", "snooze", "undo", "answer"]
 
 
 def _validate_calendar_date(value: str) -> str:
@@ -160,6 +173,121 @@ class ActivityRecommendationDoc(_Model):
     description: str = Field(min_length=5, max_length=300)
     child_question: str = Field(min_length=2, max_length=120)
     created_at: AwareDatetime
+
+
+class CareLogDoc(_Model):
+    """users/{uid}/cultivations/{cid}/care_logs/{entry_key}. 할 일·질문 하나에 문서 하나."""
+
+    entry_key: str = Field(pattern=r"^[A-Za-z0-9_-]{1,160}$")
+    entry_type: Literal["task", "answer"]
+    log_type: Omittable[CareLogType] = None
+    state: Omittable[CareLogState] = None
+    performed_date: Omittable[KstDate] = None
+    snooze_until: Omittable[KstDate] = None
+    previous_state: Omittable[Literal["done", "snoozed"]] = None
+    question_type: Omittable[CareQuestionType] = None
+    answer: Omittable[CareAnswer] = None
+    answered_date: Omittable[KstDate] = None
+    source: Literal["user", "photo_confirm"]
+    record_id: Omittable[str] = None
+    last_request_id: str
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def _check_entry_type(self) -> Self:
+        if self.entry_type == "task":
+            if self.log_type is None or self.state is None:
+                raise ValueError("task entries need log_type and state")
+            if self.question_type is not None or self.answer is not None:
+                raise ValueError("task entries cannot carry an answer")
+        elif self.question_type is None or self.answer is None or self.answered_date is None:
+            raise ValueError("answer entries need question_type, answer, and answered_date")
+        return self
+
+
+class CareTask(_Model):
+    task_key: str
+    task_type: CareTaskType
+    state: CareTaskState
+    due_date: Omittable[KstDate] = None
+    headline: str = Field(min_length=1, max_length=60)
+    guide: str = Field(min_length=1, max_length=200)
+    reason: Omittable[str] = None
+    child_question: str
+    method_title: Omittable[str] = None
+    method: Omittable[ManagementGuideMethod] = None
+    can_complete: bool
+    push: Omittable[str] = None
+    fact_ids: list[str]
+    source_url: str
+
+
+class CareUpcoming(_Model):
+    task_key: str
+    task_type: CareTaskType
+    title: str
+    due_date: Omittable[KstDate] = None
+    when_text: Omittable[str] = None
+    snoozed: Omittable[bool] = None
+
+
+class CareStatusLine(_Model):
+    log_type: CareLogType
+    text: str
+    done_date: Omittable[KstDate] = None
+    can_undo: bool
+
+
+class CareQuestionOption(_Model):
+    answer: CareAnswer
+    label: str
+
+
+class CareQuestion(_Model):
+    question_key: str
+    question_type: CareQuestionType
+    text: str
+    options: list[CareQuestionOption] = Field(min_length=2, max_length=3)
+    record_id: Omittable[str] = None
+
+
+class CareCheckItem(_Model):
+    text: str
+    fact_id: str
+    state: Literal["check", "done"]
+    done_date: Omittable[KstDate] = None
+
+
+class CareCheck(_Model):
+    check_type: CareCheckType
+    title: str
+    reason: str
+    items: list[CareCheckItem] = Field(min_length=1)
+    source_url: str
+
+
+class CarePlan(_Model):
+    """care_plans/current 문서와 API 응답의 계획. 문서의 computed_at은 Timestamp로 저장한다."""
+
+    schema_version: Literal[1]
+    plan_date: KstDate
+    source: CarePlanSource
+    trigger: CarePlanTrigger
+    input_hash: str
+    step: RoadmapStep
+    days_grown: int = Field(ge=0)
+    situation: Omittable[SituationCode] = None
+    today: CareTask
+    upcoming: list[CareUpcoming] = Field(max_length=2)
+    status_lines: list[CareStatusLine] = Field(max_length=3)
+    question: Omittable[CareQuestion] = None
+    check: Omittable[CareCheck] = None
+    path: list[str]
+    computed_at: AwareDatetime
+
+
+CarePlanDoc = CarePlan
 
 
 class UploadedPhoto(_Model):
@@ -341,6 +469,52 @@ class BuildAlbumTask(_Model):
 class DeleteAccountTask(_Model):
     uid: str
     deletion_id: str
+
+
+class CarePlanResponse(_Model):
+    plan: CarePlan
+
+
+class CareActionRequest(_Model):
+    request_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    action: CareAction
+    entry_key: str = Field(pattern=r"^[A-Za-z0-9_-]{1,160}$")
+    performed_date: Omittable[KstDate] = None
+    snooze_until: Omittable[KstDate] = None
+    answer: Omittable[CareAnswer] = None
+
+    @model_validator(mode="after")
+    def _check_action_fields(self) -> Self:
+        if self.performed_date is not None and self.action != "done":
+            raise ValueError("performed_date is only for done")
+        if self.snooze_until is not None and self.action != "snooze":
+            raise ValueError("snooze_until is only for snooze")
+        if (self.answer is not None) != (self.action == "answer"):
+            raise ValueError("answer is required for answer and forbidden otherwise")
+        return self
+
+
+class CareLogView(_Model):
+    entry_key: str
+    entry_type: Literal["task", "answer"]
+    log_type: Omittable[CareLogType] = None
+    state: Omittable[CareLogState] = None
+    performed_date: Omittable[KstDate] = None
+    snooze_until: Omittable[KstDate] = None
+    previous_state: Omittable[Literal["done", "snoozed"]] = None
+    question_type: Omittable[CareQuestionType] = None
+    answer: Omittable[CareAnswer] = None
+    answered_date: Omittable[KstDate] = None
+    source: Literal["user", "photo_confirm"]
+    record_id: Omittable[str] = None
+
+
+class CareActionResponse(_Model):
+    entry: CareLogView
+    changed: bool
+    replayed: bool
+    plan: Omittable[CarePlan] = None
+    plan_error: Omittable[Literal["CARE_PLAN_UNAVAILABLE"]] = None
 
 
 class EmptyRequest(_Model):

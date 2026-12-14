@@ -1,0 +1,94 @@
+{
+  "entry": {
+    "entry_key": "extension_height-2026-12-14",
+    "entry_type": "answer",
+    "question_type": "extension_height",
+    "answer": "yes",
+    "answered_date": "2026-12-14",
+    "source": "user"
+  },
+  "changed": true,
+  "replayed": false,
+  "plan": {
+    "schema_version": 1,
+    "plan_date": "2026-12-14",
+    "source": "care_graph",
+    "trigger": "care_action",
+    "input_hash": "mock-2026-12-14-extension_pole",
+    "step": "leaf",
+    "days_grown": 24,
+    "today": {
+      "task_key": "extension_pole",
+      "task_type": "extension_pole",
+      "state": "due",
+      "due_date": "2026-12-14",
+      "headline": "오늘은 연장 막대를 끼워요",
+      "guide": "레벨 업 스티커까지 자랐다면 보호자가 전원을 끄고 연장 막대를 끼워 주세요. 너무 일찍 끼우면 빛이 멀어져요.",
+      "reason": "12월 14일에 스티커 높이까지 자랐다고 알려 주셨어요.",
+      "child_question": "스티커보다 얼마나 더 자랐을까?",
+      "method_title": "연장 막대 끼우는 방법",
+      "method": {
+        "steps": [
+          "보호자가 전원을 끄고 물탱크 모듈을 빼요.",
+          "연장 막대 보관함 커버를 열고 막대를 꺼내요.",
+          "LED 조명 모듈 양쪽 분리 버튼을 눌러 위아래로 나눠요.",
+          "연장 막대를 좌우를 맞춰 끼우고 조명 모듈을 다시 결합해요."
+        ],
+        "source_url": "https://www.lge.co.kr/support/solutions-20152886606063"
+      },
+      "can_complete": true,
+      "fact_ids": [
+        "extension_pole",
+        "extension_pole_steps"
+      ],
+      "source_url": "https://www.lge.co.kr/support/solutions-20152886606063"
+    },
+    "upcoming": [
+      {
+        "task_key": "weekly_care-2026-12-18",
+        "task_type": "weekly_care",
+        "title": "물탱크 청소·영양제",
+        "due_date": "2026-12-18"
+      },
+      {
+        "task_key": "harvest_check",
+        "task_type": "harvest_check",
+        "title": "수확 확인",
+        "due_date": "2026-12-18"
+      }
+    ],
+    "status_lines": [
+      {
+        "log_type": "weekly_care",
+        "text": "물탱크 청소·영양제 · 12월 11일 완료",
+        "can_undo": false,
+        "done_date": "2026-12-11"
+      },
+      {
+        "log_type": "thinning",
+        "text": "솎아주기 · 12월 3일 완료",
+        "can_undo": false,
+        "done_date": "2026-12-03"
+      },
+      {
+        "log_type": "extension_pole",
+        "text": "연장 막대 · 아직 기록 없음",
+        "can_undo": false
+      }
+    ],
+    "path": [
+      "load_context",
+      "check_inputs",
+      "derive_state",
+      "detect_signals",
+      "collect_tasks",
+      "apply_logs",
+      "prioritize",
+      "compose",
+      "validate",
+      "save_plan"
+    ],
+    "computed_at": "2026-12-14T09:01:00+09:00",
+    "situation": "leaf_growing"
+  }
+}

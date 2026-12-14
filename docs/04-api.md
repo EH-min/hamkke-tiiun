@@ -20,7 +20,79 @@
 | `POST /records/{rid}/redraft` | `{ expected_run }` | `202` | roadmap/free `draft`이고 `redraft_count<3`일 때만. `mode=redraft`; 기록 종류에 맞춰 필드를 저장. 실패하면 `failed`가 아니라 이전 초안 그대로 `draft` + `error` (`03-data-model.md` 상태 전이) |
 | `DELETE /records/{rid}` | query(선택): `expected_status`, `expected_run`, `expected_instance`, `confirmed_diary` | `204` | Claims deletion in Firestore first, which blocks saves, retries, and worker writes; `delete_claim` serializes concurrent DELETE calls and the final transaction verifies the same record incarnation. It deletes only the exact photo generations referenced by the record, then deletes the record and recalculates cultivation progress in one transaction. Claims expire after five minutes, so a later DELETE can recover an interrupted or unfinalized operation. 앨범이 `building`이면 무효화(`failed`)하고, `done`이면 지운 기록 ID와 그 사진 참조만 빼고 날짜·글은 유지한다. 표지 사진이 한 장만 지워지면 남은 사진을 단일 표지로 쓴다. 선택 query `expected_status`(허용하는 기록 상태. `analyzing`·`needs_retake`·`draft`·`saved`·`failed` 중에서 여러 번 줄 수 있고, 지금 상태가 이 안에 없으면 거절), `expected_run`(분석 회차), `expected_instance`(확인한 기록의 `record_instance_id`, 인스턴스 값이 없던 옛 기록은 빈 문자열. 같은 ID로 지우고 다시 만든 기록을 지우지 않기 위해서다), `confirmed_diary`(기본 `true`, `false`면 일기 글이 있는 기록은 거절)를 주면 삭제를 선점하는 같은 트랜잭션에서 현재 기록과 비교해 다르면 `409 RECORD_CHANGED`로 거절한다(앱이 확인을 받은 뒤 다른 기기에서 저장하거나 사진을 다시 올린 기록을 안내와 다르게 지우지 않기 위해서다). 삭제를 마치지 못해 다시 지우는 기록(`delete_pending`)은 `expected_instance`만 비교하고 나머지는 비교하지 않으며, 모두 생략하면 기존 동작과 같다. |
 | `DELETE /me` | — | `202` (본문 없음) | 새 요청은 Firebase ID 토큰 폐기 검사를 통과해야 한다. 서버 전용 `account_deletions/{uid}` tombstone을 먼저 기록해 앱 읽기와 새 업로드를 차단한다. 8일 뒤 첫 정리 후 Auth 삭제 시각을 기록하고, 발급된 ID 토큰이 만료되도록 2시간 더 기다린 뒤 두 번째 정리를 마치고 tombstone을 제거한다. Auth 계정이 이미 없어졌다면 기존 tombstone을 확인한 재시도만 허용한다. 접수 전에 실패하면 `503 ACCOUNT_DELETION_STATE_UNKNOWN`; 이 응답은 삭제가 이미 접수됐을 수도 있다는 뜻이며 같은 요청으로 재확인한다. tombstone 기록 후 Cloud Tasks 제출이나 Auth 삭제의 일시 실패는 `202`로 접수하고 Cloud Scheduler 복구 작업이 이어받는다. |
+| `POST /cultivations/{cid}/care-plan` | `{}` | `200 CarePlanResponse` | 2026-12-14 개편. 오늘의 관리 계획을 계산(입력이 같으면 저장된 것)해 `care_plans/current`에 저장하고 돌려준다. 아래 "관리 계획·관리 기록" |
+| `POST /cultivations/{cid}/care-actions` | `CareActionRequest` | `200 CareActionResponse` | 2026-12-14 개편. 완료·미루기·되돌리기·질문 답. `request_id`로 중복 저장을 막고, 같은 요청 안에서 계획을 다시 계산한다 |
 | `POST /cultivations/{cultivationId}/activity-recommendations` | 본문 없음 | `200` | Firebase ID 토큰 필수. 재배가 없으면 `404 NOT_FOUND`, 종료됐으면 `409 CULTIVATION_ENDED`, 보호자 동의가 없으면 `403 CONSENT_REQUIRED`. 추천 시 `suggested`와 활동을 반환하고, 아직 일정 전이면 `not_due`와 다음 추천일을 반환 |
+
+### 관리 계획·관리 기록 (2026-12-14 개인화 재배 가이드 개편)
+
+두 API 모두 Firebase 인증이 필요하다. 보호자 동의(`consent_at`)는 요구하지 않는다(외부 AI를 부르지 않음). 재배는 `users/{uid}/cultivations/{cid}`여야 한다. 응답의 계획 모양은 `care_plans/current` 문서와 같고, `computed_at`만 ISO 8601 문자열이다. 앱은 평소에는 Firestore 문서를 구독하고, 이 응답은 버튼을 누른 직후 화면을 바로 바꾸는 데 쓴다. Mock 응답: `app/src/mocks/care/`.
+
+#### `POST /cultivations/{cid}/care-plan`
+
+요청 `{}`. 오늘 KST 기준으로 계산한다. 저장된 계획의 `plan_date`가 오늘이고 입력이 같으면 다시 쓰지 않고 그대로 돌려준다. 그래프가 검사를 통과하지 못하면 `source: "rules_fallback"`인 관찰 계획을 저장하고 `200`으로 돌려준다.
+
+```json
+{ "plan": { "schema_version": 1, "plan_date": "2026-12-14", "source": "care_graph", "trigger": "home", "...": "CarePlanDoc 필드" } }
+```
+
+| 오류 | 뜻 | 앱 처리 |
+|---|---|---|
+| `404 CULTIVATION_NOT_FOUND` | 재배가 없다 | 홈을 갱신 |
+| `409 CULTIVATION_ENDED` | 수확·종료된 재배 | 계획 카드를 숨긴다 |
+| `503 CARE_PLAN_UNAVAILABLE` | 관리 기록이나 재배를 읽지 못했다(저장하지 않음) | 오늘 날짜의 저장된 계획이 있으면 그것, 없으면 3단계 대체(`06-app.md`) |
+
+#### `POST /cultivations/{cid}/care-actions`
+
+```json
+{
+  "request_id": "6f1c2a9e-3b7d-4e1a-9c55-2d8f0b7a1e44",
+  "action": "done",
+  "entry_key": "weekly_care-2026-12-08",
+  "performed_date": "2026-12-14"
+}
+```
+
+| 필드 | 필수 | 규칙 |
+|---|---|---|
+| `request_id` | 예 | 앱이 버튼을 한 번 누를 때마다 만드는 UUID(8~64자). **재시도는 같은 값**으로 보낸다 |
+| `action` | 예 | `done` · `snooze` · `undo` · `answer` |
+| `entry_key` | 예 | `done`·`snooze`·`undo`: `task_key`. `answer`: `question_key` |
+| `performed_date` | 아니요 | `done`만. 없으면 오늘. `planted_at` ~ 오늘 |
+| `snooze_until` | 아니요 | `snooze`만. 없으면 내일. 오늘+1 ~ 오늘+3 |
+| `answer` | `answer`일 때 예 | `yes` · `no` · `unsure` |
+
+허용하는 `entry_key`:
+- `done`·`snooze`·`undo`: `weekly_care-{YYYY-MM-DD}`, `thinning`(그 키트의 `thinning_required=true`일 때), `extension_pole`, `water_refill-{YYYY-MM-DD}`(`done`·`undo`만)
+- `answer`: `confirm_thinning-{record_id}`, `confirm_weekly_care-{record_id}`(그 기록이 이 재배의 저장된 기록이어야 함), `extension_height-{YYYY-MM-DD}`
+- `answer=yes`인 `confirm_thinning`은 `thinning`을, `confirm_weekly_care`는 그 기록 날짜가 속한 회차의 `weekly_care`를 같은 트랜잭션에서 `done`(`source=photo_confirm`, `performed_date`=기록 날짜)으로 만든다
+
+→ `200`
+
+```json
+{
+  "entry": { "entry_key": "weekly_care-2026-12-08", "entry_type": "task", "log_type": "weekly_care", "state": "done", "performed_date": "2026-12-14", "source": "user" },
+  "changed": true,
+  "replayed": false,
+  "plan": { "plan_date": "2026-12-14", "...": "다시 계산한 계획" }
+}
+```
+
+- `replayed: true` = 같은 `request_id`가 이미 처리됐다. `changed: false` = 이미 그 상태였다. 둘 다 오류가 아니다
+- `undo`: `done`·`snoozed`이면 `canceled`(`previous_state` 저장). 이미 `canceled`이거나 기록이 없으면 `changed: false`
+- `done`이 `canceled`·`snoozed` 위에 오면 `done`으로 바꾼다
+- 기록은 저장했는데 계획 계산이 실패하면 `200`에 `plan`을 빼고 `"plan_error": "CARE_PLAN_UNAVAILABLE"`을 넣는다. 앱은 그 할 일을 완료로 보이게 두고 잠시 뒤 `care-plan`을 다시 요청한다
+
+| 오류 | 뜻 | 앱 처리 |
+|---|---|---|
+| `422 INVALID_REQUEST` | 필드 형식·조합이 틀림 | 개발 오류. "잠시 뒤 다시 시도해 주세요" |
+| `422 INVALID_ENTRY_KEY` | 형식이 틀리거나 이 키트·재배에 해당하지 않음(딜의 `thinning`, 다른 재배의 기록) | 계획을 다시 요청해 화면을 맞춘다 |
+| `422 INVALID_CARE_DATE` | `performed_date`·`snooze_until`이 범위 밖 | 날짜 선택을 다시 보여 준다 |
+| `404 CULTIVATION_NOT_FOUND` | 재배가 없다 | 홈을 갱신 |
+| `409 CULTIVATION_ENDED` | 수확·종료된 재배 | 버튼을 숨긴다 |
+| `503 CARE_LOG_UNAVAILABLE` | 기록을 저장하지 못했다(아무것도 바뀌지 않음) | 같은 `request_id`로 최대 2번 다시 보낸다. 그래도 실패하면 "저장하지 못했어요" 안내 후 버튼을 원래대로 |
+
+인증 오류는 다른 공개 API와 같다(`401 UNAUTHENTICATED`, `401 INVALID_TOKEN`).
 
 ### 가족 활동 추천
 
@@ -194,7 +266,7 @@ Firebase 인증과 기본 `consent_at`이 필요하다. 앱에서 아래 안내�
 |---|---|---|---|
 | `POST /tasks/analyze-record` | `{ uid, record_id, record_instance_id, mode, run }` | Cloud Tasks | 일기 그래프 실행 (`05-agent.md`) |
 | `POST /tasks/build-album` | `{ uid, cultivation_id, build_id }` | Cloud Tasks | 현재 `build_id`의 `building` 앨범만 처리·저장. named task로 중복 등록을 막고 오래된 작업 결과는 폐기 |
-| `POST /tasks/daily-push` | `{}` | 전용 Cloud Scheduler 서비스 계정, 19:00 KST | 개편 전(현재 구현): 활성 재배의 가이드가 전날과 달라졌거나 마지막 저장 기록(roadmap/free)이 3일 이상 지난 사용자에게 템플릿 가이드 푸시. **2026-12-13 개편(개발 예정, P2)**: 오늘 지금 상태가 푸시 대상 코드일 때만 그 코드의 `push` 문구를 보낸다(`07-infra.md`). 성공 티켓 기록 후 재호출 시 중복 발송하지 않음 |
+| `POST /tasks/daily-push` | `{}` | 전용 Cloud Scheduler 서비스 계정, 19:00 KST | 개편 전(현재 구현): 활성 재배의 가이드가 전날과 달라졌거나 마지막 저장 기록(roadmap/free)이 3일 이상 지난 사용자에게 템플릿 가이드 푸시. **2026-12-14 개인화 개편(명세 확정, 12/18까지 핵심 기능이 안정되면 구현)**: 사용자마다 재배 관리 그래프로 오늘 계획을 만들고, 알림 대상 할 일이 있을 때만 그 `push` 문구를 보낸다. 3일 무기록 조건은 없앤다(`07-infra.md`). 요청·응답 형식은 같다. 성공 티켓 기록 후 재호출 시 중복 발송하지 않음 |
 | `POST /tasks/push-receipts` | `{}` | 전용 Cloud Scheduler 서비스 계정, 매시 20분 KST | 발송 15분 이상 지난 Expo 티켓의 영수증을 조회하고, `DeviceNotRegistered`면 발송 당시 토큰이 현재 토큰과 같을 때만 제거. 이번 호출에서 미확인 영수증을 만료 처리하면 기존 `500 PUSH_RECEIPTS_RETRYABLE` 응답으로 알림 |
 | `POST /tasks/delete-account` | `{ uid, deletion_id }` | Cloud Tasks (삭제 요청 8일 뒤 예약) | 동일한 tombstone 세대만 정리. Storage 세션 만료 후 Storage 및 Firestore 데이터 삭제, Firebase Auth 삭제를 재확인하고 마지막에 tombstone 제거. 실패 시 Cloud Tasks 재시도 |
 | `POST /tasks/cleanup` | `{}` | Cloud Scheduler 03:00 KST | 만료된 계정 삭제 tombstone을 재처리한다. |

@@ -10,7 +10,7 @@
       { "kind": "growth", "key": "harvest" }
     ],
     "growth_steps": {
-      "plant": { "title": "씨앗 심기", "guides": ["{plant_name} 키트를 심고 물과 영양제를 넣어 보세요."], "questions": ["씨앗은 어떤 모양이야?"] },
+      "plant": { "title": "씨앗 심기", "guides": ["{plant_name} 키트를 심고 물탱크에 물만 채워요. 영양제는 일주일 뒤부터 넣어요."], "questions": ["씨앗은 어떤 모양이야?"] },
       "wait": { "title": "싹 기다리기", "guides": ["싹이 나오는지 살펴봐요."], "questions": ["싹이 나오면 무슨 색일까?"] },
       "sprout": { "title": "새싹 만나기", "guides": ["새싹의 모양과 색을 살펴봐요."], "questions": ["처음 나온 잎은 어떤 모양이야?"] },
       "leaf": { "title": "잎이 자라요", "guides": ["잎이 몇 장인지 세어 봐요.", "자를 대고 키를 재 봐요."], "questions": ["잎이 몇 장일까?", "어제보다 얼마나 자랐을까?"] },

@@ -1,0 +1,60 @@
+{
+  "plan": {
+    "schema_version": 1,
+    "plan_date": "2026-12-14",
+    "source": "care_graph",
+    "trigger": "home",
+    "input_hash": "mock-2026-12-14-observe-2026-12-14",
+    "step": "wait",
+    "days_grown": 14,
+    "today": {
+      "task_key": "observe-2026-12-14",
+      "task_type": "observe",
+      "state": "observe",
+      "headline": "아직 싹을 기다리는 중이에요",
+      "guide": "아직 싹이 안 보여도 괜찮아요. 틔운 미니는 싹이 트는 데 10~28일 걸리고, 방 온도가 17~27℃일 때 잘 자라요.",
+      "child_question": "싹이 나오면 무슨 색일까?",
+      "can_complete": false,
+      "fact_ids": [
+        "germination_days"
+      ],
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+    },
+    "upcoming": [
+      {
+        "task_key": "weekly_care-2026-12-15",
+        "task_type": "weekly_care",
+        "title": "물탱크 청소·영양제",
+        "due_date": "2026-12-15"
+      },
+      {
+        "task_key": "thinning",
+        "task_type": "thinning",
+        "title": "솎아주기",
+        "when_text": "새싹이 나오면"
+      }
+    ],
+    "status_lines": [
+      {
+        "log_type": "weekly_care",
+        "text": "물탱크 청소·영양제 · 12월 8일 완료",
+        "can_undo": false,
+        "done_date": "2026-12-08"
+      }
+    ],
+    "path": [
+      "load_context",
+      "check_inputs",
+      "derive_state",
+      "detect_signals",
+      "collect_tasks",
+      "apply_logs",
+      "prioritize",
+      "compose",
+      "validate",
+      "save_plan"
+    ],
+    "computed_at": "2026-12-14T09:01:00+09:00",
+    "situation": "waiting"
+  }
+}

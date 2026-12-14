@@ -1,0 +1,68 @@
+{
+  "plan": {
+    "schema_version": 1,
+    "plan_date": "2026-12-14",
+    "source": "care_graph",
+    "trigger": "home",
+    "input_hash": "mock-2026-12-14-harvest_check",
+    "step": "leaf",
+    "days_grown": 29,
+    "today": {
+      "task_key": "harvest_check",
+      "task_type": "harvest_check",
+      "state": "due",
+      "headline": "수확할 준비가 되었는지 확인해요",
+      "guide": "심은 지 4주가 지나 수확할 수 있는 시기예요. 잘 자란 잎부터 먼저 잘라도 돼요.",
+      "reason": "심은 지 4주가 지났어요.",
+      "child_question": "가장 큰 잎은 어디 있을까?",
+      "can_complete": false,
+      "push": "청치마상추의 수확 시기가 가까워졌어요. 아이와 가장 큰 잎을 찾아보세요.",
+      "fact_ids": [
+        "harvest_timing"
+      ],
+      "source_url": "https://www.lge.co.kr/support/solutions-20153722445753"
+    },
+    "upcoming": [
+      {
+        "task_key": "weekly_care-2026-12-18",
+        "task_type": "weekly_care",
+        "title": "물탱크 청소·영양제",
+        "due_date": "2026-12-18"
+      }
+    ],
+    "status_lines": [
+      {
+        "log_type": "weekly_care",
+        "text": "물탱크 청소·영양제 · 12월 11일 완료",
+        "can_undo": false,
+        "done_date": "2026-12-11"
+      },
+      {
+        "log_type": "thinning",
+        "text": "솎아주기 · 11월 30일 완료",
+        "can_undo": false,
+        "done_date": "2026-11-30"
+      },
+      {
+        "log_type": "extension_pole",
+        "text": "연장 막대 · 12월 6일 완료",
+        "can_undo": false,
+        "done_date": "2026-12-06"
+      }
+    ],
+    "path": [
+      "load_context",
+      "check_inputs",
+      "derive_state",
+      "detect_signals",
+      "collect_tasks",
+      "apply_logs",
+      "prioritize",
+      "compose",
+      "validate",
+      "save_plan"
+    ],
+    "computed_at": "2026-12-14T09:01:00+09:00",
+    "situation": "harvest_check"
+  }
+}

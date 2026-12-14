@@ -1,0 +1,113 @@
+{
+  "plan": {
+    "schema_version": 1,
+    "plan_date": "2026-12-14",
+    "source": "care_graph",
+    "trigger": "home",
+    "input_hash": "mock-2026-12-14-observe-2026-12-14",
+    "step": "leaf",
+    "days_grown": 22,
+    "today": {
+      "task_key": "observe-2026-12-14",
+      "task_type": "observe",
+      "state": "observe",
+      "headline": "잎이 얼마나 자랐을까요?",
+      "guide": "식물이 9cm 이상 또는 레벨 업 스티커까지 자라면 연장 막대를 끼워요. 너무 일찍 끼우면 빛이 멀어져요.",
+      "child_question": "자를 대 보면 어디까지 자랐을까?",
+      "can_complete": false,
+      "fact_ids": [
+        "extension_pole"
+      ],
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834",
+      "method_title": "연장 막대 설치 방법",
+      "method": {
+        "steps": [
+          "자를 대고 식물 키를 재거나 레벨 업 스티커와 비교해요.",
+          "9cm 이상이거나 스티커까지 자랐으면 연장 막대를 끼워요."
+        ],
+        "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+      }
+    },
+    "upcoming": [
+      {
+        "task_key": "weekly_care-2026-12-18",
+        "task_type": "weekly_care",
+        "title": "물탱크 청소·영양제",
+        "due_date": "2026-12-18"
+      },
+      {
+        "task_key": "harvest_check",
+        "task_type": "harvest_check",
+        "title": "수확 확인",
+        "due_date": "2026-12-20"
+      }
+    ],
+    "status_lines": [
+      {
+        "log_type": "weekly_care",
+        "text": "물탱크 청소·영양제 · 12월 11일 완료",
+        "can_undo": false,
+        "done_date": "2026-12-11"
+      },
+      {
+        "log_type": "thinning",
+        "text": "솎아주기 · 아직 기록 없음",
+        "can_undo": false
+      },
+      {
+        "log_type": "extension_pole",
+        "text": "연장 막대 · 아직 기록 없음",
+        "can_undo": false
+      }
+    ],
+    "path": [
+      "load_context",
+      "check_inputs",
+      "derive_state",
+      "detect_signals",
+      "build_check",
+      "collect_tasks",
+      "apply_logs",
+      "prioritize",
+      "compose",
+      "validate",
+      "save_plan"
+    ],
+    "computed_at": "2026-12-14T09:01:00+09:00",
+    "situation": "leaf_growing",
+    "check": {
+      "check_type": "growth_stall",
+      "title": "잘 자라도록 확인해 볼 것",
+      "reason": "최근 두 기록(12월 8일, 12월 13일)에서 큰 변화가 보이지 않았어요.",
+      "items": [
+        {
+          "text": "한 구멍에 새싹이 여러 개라면 솎아 줘요",
+          "fact_id": "thinning_rule",
+          "state": "check"
+        },
+        {
+          "text": "부표가 물탱크 커버와 맞는지 물 높이를 봐요",
+          "fact_id": "water_refill_signal",
+          "state": "check"
+        },
+        {
+          "text": "영양제를 1개씩보다 많이 넣지 않았는지 봐요",
+          "fact_id": "nutrient_dose",
+          "state": "check"
+        },
+        {
+          "text": "연장 막대를 너무 일찍 끼우지 않았는지 봐요",
+          "fact_id": "extension_pole",
+          "state": "check"
+        },
+        {
+          "text": "물탱크 청소와 영양제를 이번 주에 했는지 봐요",
+          "fact_id": "weekly_tank_change",
+          "state": "done",
+          "done_date": "2026-12-11"
+        }
+      ],
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+    }
+  }
+}

@@ -107,12 +107,103 @@ switch (record?.status) {
 
 | 화면 | 읽는 것 |
 |---|---|
-| S4 홈 | `users/{uid}`, 진행 중 재배, 최근 `saved` 기록 3개, `draft` 기록 수(초안 도착 배지) |
+| S4 홈 | `users/{uid}`, 진행 중 재배, 최근 `saved` 기록 3개, `draft` 기록 수(초안 도착 배지), 2026-12-14 개편 뒤 `cultivations/{cid}/care_plans/current` |
 | S5 로드맵 | 재배 문서 + 템플릿 + 단계별 기록 |
 | S8 달력 | `records where cultivation_id == X and record_date >= 월초 and <= 월말` |
 | S11 앨범 | 재배 중이면 빈 화면 + `cultivations where status == done`의 앨범들, 완료면 `albums/{cid}` |
 | S12 마이 | `users/{uid}`, 지난 재배 |
 | S13 그때와 지금 | 첫 기록과 최신 기록의 식물 클로즈업(없으면 대표 사진), `step_done_at` |
+
+## 개인화 재배 가이드 (2026-12-14 개편, 명세 확정·구현 전)
+
+서버 계약은 `04-api.md` "관리 계획·관리 기록", 판단 규칙은 `05-agent.md` "재배 관리 그래프", 화면은 `02-ux.md` S4. 앱은 **관리 행동을 직접 판단하지 않는다.** 서버 계획을 보여 주고, 버튼 결과를 서버로 보낸다.
+
+### 새 파일 (앱 담당이 만든다)
+
+```
+app/src/types/care.ts                 # 타입 (이번 명세 PR에 포함, 03-data-model.md와 같음)
+app/src/mocks/care/*.json             # 상황별 Mock 응답 (이번 명세 PR에 포함)
+app/src/hooks/useCarePlan.ts          # care_plans/current 구독 + 필요할 때 다시 계산 요청 + 대체 단계 결정
+app/src/services/careApi.ts           # care-plan, care-actions 호출 (request_id 재사용, 재시도)
+app/src/components/CareTaskCard.tsx   # 오늘 할 일 카드 (S4)
+app/src/components/CareQuestionCard.tsx, CareCheckCard.tsx, CareStatusList.tsx
+```
+
+`EXPO_PUBLIC_CARE_MOCK=true`이면 `careApi`가 `app/src/mocks/care/`의 응답을 돌려준다(서버 구현 전 개발용, 시연 APK에서는 끈다).
+
+| Mock 파일 | 화면 상태 |
+|---|---|
+| `plan_user_a_thinning_due` · `plan_user_b_waiting` | 같은 키트·같은 날 두 사용자 (시연 비교 장면) |
+| `plan_weekly_due` · `plan_weekly_overdue` | 주간 관리 예정일 / 지난 일 |
+| `plan_question_extension_height` · `plan_extension_pole_due` | 높이 질문 / [네] 뒤 연장 막대 |
+| `plan_question_confirm_thinning` | 사진에서 본 솎아주기 확인 질문 |
+| `plan_check_growth_stall` · `plan_germination_delay` | 점검 카드 (완료 항목 표시 포함) / 발아 지연 |
+| `plan_harvest_check` | 수확 확인 |
+| `plan_rules_fallback` | 서버 대체 계획 (버튼 없음) |
+| `plan_user_a_after_done` | 완료 뒤 상태 줄과 [되돌리기] |
+| `action_done` · `action_snooze` · `action_undo` · `action_replayed` | 버튼 응답 (중복 재전송은 `replayed=true`) |
+| `action_answer_extension_yes` · `action_answer_confirm_thinning_yes` | 질문 답 응답 |
+| `action_plan_error` | 기록은 저장됐지만 계획을 못 만든 경우 |
+| `errors.json` | 404·409·422·503 오류 본문 |
+
+모든 Mock은 서버 모델(`CarePlanResponse`, `CareActionResponse`)로 검증해 만들었다. 로딩·빈 상태(계획 문서 없음)는 Mock 없이 훅 상태로 만든다.
+
+### 계획을 고르는 순서 (서버 장애 대비)
+
+| 단계 | 조건 | 보여 줄 것 |
+|---|---|---|
+| 1 | `care_plans/current`가 있고 `plan_date` = 오늘(KST) | 그 계획. 버튼 직후에는 `care-actions` 응답의 `plan`을 먼저 보여 주고, Firestore 구독이 같은 계획을 받으면 그대로 둔다 |
+| 2 | 다시 계산 요청이 실패(`503`, 네트워크)했지만 1의 문서가 있다 | 그 계획(Firestore 오프라인 캐시 포함). 이번 세션에 앱이 완료·미루기한 `entry_key`는 숨긴다 |
+| 3 | 오늘 날짜 계획이 없고 요청도 실패 | `situation.ts`로 계산한 **안전한 관찰 가이드**(`05-agent.md` "안전한 대체 계획" 표). `nutrient_day`·`thinning_check`·`leaf_growing`은 단계 가이드로 바꾼다. 버튼·질문·점검·다음 일정·상태 줄 없음. 카드 아래 회색 한 줄 "관리 기록을 불러오지 못해 기본 안내를 보여 드려요" |
+
+어제 날짜의 계획은 보여 주지 않는다(완료한 관리가 다시 나올 수 있다).
+
+### 다시 계산을 요청하는 때
+
+- 홈 화면이 포커스를 받을 때 `care_plans/current`가 없거나 `plan_date`가 오늘이 아니면 `POST /cultivations/{cid}/care-plan`을 **한 번** 부른다(포커스마다 한 번, 진행 중이면 다시 부르지 않음)
+- 앱이 백그라운드에서 돌아왔는데 KST 날짜가 바뀌었으면 위와 같이 한 번
+- 기록 저장·삭제 뒤에는 서버가 다시 계산하므로 앱은 부르지 않는다(구독으로 받음)
+
+### `situation.ts`를 쓰는 곳
+
+| 곳 | 개편 뒤 |
+|---|---|
+| 홈 오늘의 재배 가이드 (`(tabs)/index.tsx`) | 계획 1·2단계면 계획을 쓴다. 3단계에서만 `growthSituation` + 안전 코드 표 |
+| 홈 가족 활동 `stateKey` (`(tabs)/index.tsx`) | 그대로 `growthSituation`으로 만든다(서버 가족 활동 API와 같은 값이어야 함) |
+| 기록 질문 (`services/recordQuestion.ts`) | 기록 날짜가 오늘이고 1·2단계 계획이 있으면 `plan.today.child_question`. 아니면 지금처럼 기록 날짜로 계산하되 안전 코드 표를 적용(지난 날짜 기록에 영양제 질문을 내지 않음) |
+| 로드맵 (`roadmap.tsx`) | `expectedHarvestDate`만 쓰므로 바꾸지 않는다. 솎아주기 카드의 완료 표시는 `02-ux.md` S5(여유 시) |
+
+### 버튼 처리 (완료·미루기·되돌리기·답)
+
+1. 누르는 순간 `request_id = uuid()`를 만들고 버튼을 비활성화(진행 표시)
+2. `care-actions` 호출. 네트워크 오류·`503 CARE_LOG_UNAVAILABLE`이면 **같은 `request_id`로** 1초, 3초 뒤 최대 2번 다시 보낸다
+3. `200`이면 응답의 `plan`으로 화면을 바꾼다. `plan_error`가 있으면 그 할 일만 완료로 바꾸고 3초 뒤 `care-plan`을 한 번 부른다
+4. 완료 직후 하단 스낵바 "기록했어요 · 되돌리기"(5초). [되돌리기] = `undo` (새 `request_id`). 오늘 완료한 항목은 상태 줄에서도 [되돌리기]가 된다(`can_undo`)
+5. 최종 실패면 버튼을 원래대로 돌리고 "저장하지 못했어요. 잠시 뒤 다시 눌러 주세요"
+6. `409 CULTIVATION_ENDED`면 카드를 숨기고 홈을 갱신, `422 INVALID_ENTRY_KEY`면 `care-plan`을 다시 불러 화면을 맞춘다
+
+같은 버튼을 빠르게 두 번 눌러도 1의 비활성화로 한 번만 보낸다. 서버도 같은 할 일을 문서 하나로 저장하므로 중복이 생기지 않는다.
+
+### 화면 상태
+
+| 상태 | 처리 |
+|---|---|
+| 로딩 (계획 문서도 없고 요청 중) | 카드 자리에 스켈레톤. 3초 넘으면 3단계 대체를 보여 주고 응답이 오면 바꾼다 |
+| 정상 | `02-ux.md` S4 |
+| 빈 상태 (재배 없음) | 기존 홈 그대로. 계획 요청 안 함 |
+| 재배 종료·수확 | 계획 카드 없음. 기존 화면 |
+| 오류 | 위 2·3단계 |
+| 대체 계획 (`source=rules_fallback`) | 버튼 없는 관찰 카드. 회색 안내 한 줄은 3단계와 같음 |
+
+### 재배 알림 (마이·알림 누르기)
+
+- S12 마이: 이름 "재배 알림", 설명 "영양제, 솎아주기 등 확인할 일이 있는 날 오후 7시에 알려드려요." ON/OFF만(`push_enabled`). 시간·요일 설정은 없다
+- 알림을 누르면 `data.type == "care_task"`일 때 홈 탭으로 이동하고 `care-plan`을 한 번 요청한다(앱이 꺼져 있었으면 시작 후 같은 처리). `data`가 없는 개편 전 알림은 지금처럼 앱만 연다
+- 알림 채널 `guide`, 토큰 등록(`services/push.ts`)은 바꾸지 않는다
+
+### 구버전 앱 호환
+
+서버는 재배 문서·기록 문서의 기존 필드를 바꾸지 않는다. 구버전 APK는 새 컬렉션을 읽지 않고 지금처럼 `situation.ts`로 홈을 그린다(영양제 안내가 완료 기록과 무관하게 나온다). 알림 본문만 새 문구로 받는다.
 
 ## 사진 표시와 공유
 

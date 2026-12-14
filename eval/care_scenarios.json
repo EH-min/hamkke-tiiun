@@ -1,0 +1,1488 @@
+{
+ "version": "2026-12-14",
+ "spec": "docs/05-agent.md 재배 관리 그래프",
+ "fields": {
+  "input.records": "이 재배의 저장된 roadmap 기록 (record_date 오름차순). change_kind·care_note_sign은 있을 때만",
+  "expect.today": "오늘 할 일에서 확인할 필드만",
+  "upcoming_keys": "순서까지 비교. 날짜 있는 일이 날짜순으로 먼저, 날짜 없는 일(when_text)이 뒤",
+  "not_in_plan": "today·upcoming 어디에도 없어야 하는 task_key"
+ },
+ "scenarios": [
+  {
+   "id": "C01",
+   "title": "사용자 A: 새싹 4일째, 솎아주기 기록 없음, 어제 주간 관리 완료",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-30",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "sprout",
+    "step_done_at": {
+     "plant": "2026-11-30",
+     "wait": "2026-12-01",
+     "sprout": "2026-12-10"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-07",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-13",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rA1",
+      "record_date": "2026-12-10",
+      "stage": "sprout",
+      "activities": []
+     }
+    ]
+   },
+   "expect": {
+    "source": "care_graph",
+    "today": {
+     "task_type": "thinning",
+     "state": "due",
+     "task_key": "thinning",
+     "can_complete": true
+    },
+    "upcoming_keys": [
+     "weekly_care-2026-12-20"
+    ],
+    "no_question": true,
+    "no_check": true
+   },
+   "note": "C02와 같은 키트·같은 날. 오늘 할 일이 달라야 한다"
+  },
+  {
+   "id": "C02",
+   "title": "사용자 B: 같은 날 심었고 아직 새싹 없음, 12/8 주간 관리 완료",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-30",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "wait",
+    "step_done_at": {
+     "plant": "2026-11-30",
+     "wait": "2026-12-01"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-07",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-08",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rB1",
+      "record_date": "2026-12-12",
+      "stage": "no_sprout",
+      "activities": []
+     }
+    ]
+   },
+   "expect": {
+    "source": "care_graph",
+    "today": {
+     "task_type": "observe",
+     "state": "observe",
+     "task_key": "observe-2026-12-14",
+     "situation": "waiting"
+    },
+    "upcoming_keys": [
+     "weekly_care-2026-12-15",
+     "thinning"
+    ]
+   }
+  },
+  {
+   "id": "C03",
+   "title": "사용자 A가 솎아주기 [했어요] 뒤 다시 계산",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-30",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "sprout",
+    "step_done_at": {
+     "plant": "2026-11-30",
+     "wait": "2026-12-01",
+     "sprout": "2026-12-10"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-07",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-13",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-12-14",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rA1",
+      "record_date": "2026-12-10",
+      "stage": "sprout",
+      "activities": []
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "observe",
+     "state": "observe",
+     "task_key": "observe-2026-12-14"
+    },
+    "status_lines": [
+     {
+      "log_type": "thinning",
+      "done_date": "2026-12-14",
+      "can_undo": true
+     }
+    ],
+    "not_in_plan": [
+     "thinning"
+    ]
+   }
+  },
+  {
+   "id": "C04",
+   "title": "솎아주기를 내일로 미룸",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-30",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "sprout",
+    "step_done_at": {
+     "plant": "2026-11-30",
+     "wait": "2026-12-01",
+     "sprout": "2026-12-10"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-07",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-13",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "snoozed",
+      "snooze_until": "2026-12-15",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rA1",
+      "record_date": "2026-12-10",
+      "stage": "sprout",
+      "activities": []
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "observe",
+     "state": "observe",
+     "task_key": "observe-2026-12-14"
+    },
+    "upcoming_keys": [
+     "thinning",
+     "weekly_care-2026-12-20"
+    ],
+    "upcoming_snoozed": [
+     "thinning"
+    ]
+   }
+  },
+  {
+   "id": "C05",
+   "title": "미룬 날이 되면 솎아주기가 다시 할 일",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-30",
+    "today": "2026-12-15",
+    "status": "active",
+    "current_step": "sprout",
+    "step_done_at": {
+     "plant": "2026-11-30",
+     "wait": "2026-12-01",
+     "sprout": "2026-12-10"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-07",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-13",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "snoozed",
+      "snooze_until": "2026-12-15",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rA1",
+      "record_date": "2026-12-10",
+      "stage": "sprout",
+      "activities": []
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "thinning",
+     "state": "due",
+     "task_key": "thinning"
+    }
+   }
+  },
+  {
+   "id": "C06",
+   "title": "솎아주기 완료를 되돌리면 다시 할 일",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-30",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "sprout",
+    "step_done_at": {
+     "plant": "2026-11-30",
+     "wait": "2026-12-01",
+     "sprout": "2026-12-10"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-07",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-13",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "canceled",
+      "previous_state": "done",
+      "performed_date": "2026-12-14",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rA1",
+      "record_date": "2026-12-10",
+      "stage": "sprout",
+      "activities": []
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "thinning",
+     "state": "due",
+     "task_key": "thinning"
+    }
+   }
+  },
+  {
+   "id": "C07",
+   "title": "첫 주간 관리 예정일 (심은 지 7일)",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-12-07",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "wait",
+    "step_done_at": {
+     "plant": "2026-12-07",
+     "wait": "2026-12-08"
+    },
+    "care_logs": [],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "weekly_care",
+     "state": "due",
+     "task_key": "weekly_care-2026-12-14",
+     "can_complete": true,
+     "has_push": true
+    },
+    "reason_contains": "첫 주간 관리"
+   }
+  },
+  {
+   "id": "C08",
+   "title": "주간 관리 기록 없이 3일 지남 → overdue",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-30",
+    "today": "2026-12-10",
+    "status": "active",
+    "current_step": "wait",
+    "step_done_at": {
+     "plant": "2026-11-30",
+     "wait": "2026-12-01"
+    },
+    "care_logs": [],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "weekly_care",
+     "state": "overdue",
+     "task_key": "weekly_care-2026-12-07",
+     "has_push": false
+    }
+   }
+  },
+  {
+   "id": "C09",
+   "title": "예정일 6일 뒤까지는 overdue",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-30",
+    "today": "2026-12-13",
+    "status": "active",
+    "current_step": "wait",
+    "step_done_at": {
+     "plant": "2026-11-30",
+     "wait": "2026-12-01"
+    },
+    "care_logs": [],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "weekly_care",
+     "state": "overdue",
+     "task_key": "weekly_care-2026-12-07"
+    }
+   }
+  },
+  {
+   "id": "C10",
+   "title": "기록 없이 다음 예정일이 되면 새 회차가 due",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-30",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "wait",
+    "step_done_at": {
+     "plant": "2026-11-30",
+     "wait": "2026-12-01"
+    },
+    "care_logs": [],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "weekly_care",
+     "state": "due",
+     "task_key": "weekly_care-2026-12-14"
+    }
+   }
+  },
+  {
+   "id": "C11",
+   "title": "늦게 한 주간 관리는 실제 완료일 + 7로 다음 회차",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-30",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "wait",
+    "step_done_at": {
+     "plant": "2026-11-30",
+     "wait": "2026-12-01"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-07",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-09",
+      "source": "user"
+     }
+    ],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "observe",
+     "state": "observe",
+     "task_key": "observe-2026-12-14"
+    },
+    "upcoming_keys": [
+     "weekly_care-2026-12-16",
+     "thinning"
+    ]
+   },
+   "note": "개편 전 규칙(경과일 7의 배수)이면 오늘이 영양제 날이었다"
+  },
+  {
+   "id": "C12",
+   "title": "예정일보다 일찍 한 주간 관리",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-12-07",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "wait",
+    "step_done_at": {
+     "plant": "2026-12-07",
+     "wait": "2026-12-08"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-14",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-12",
+      "source": "user"
+     }
+    ],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "observe",
+     "state": "observe",
+     "task_key": "observe-2026-12-14"
+    },
+    "upcoming_keys": [
+     "weekly_care-2026-12-19",
+     "thinning"
+    ]
+   }
+  },
+  {
+   "id": "C13",
+   "title": "주간 관리를 내일로 미룸",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-12-07",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "wait",
+    "step_done_at": {
+     "plant": "2026-12-07",
+     "wait": "2026-12-08"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-14",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "snoozed",
+      "snooze_until": "2026-12-15",
+      "source": "user"
+     }
+    ],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "observe",
+     "state": "observe",
+     "task_key": "observe-2026-12-14"
+    },
+    "upcoming_keys": [
+     "weekly_care-2026-12-14",
+     "thinning"
+    ],
+    "upcoming_snoozed": [
+     "weekly_care-2026-12-14"
+    ]
+   }
+  },
+  {
+   "id": "C14",
+   "title": "딜(허브)은 솎아주기가 없다",
+   "input": {
+    "kit_id": "dill",
+    "planted_at": "2026-11-30",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "sprout",
+    "step_done_at": {
+     "plant": "2026-11-30",
+     "wait": "2026-12-01",
+     "sprout": "2026-12-10"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-07",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-13",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rD1",
+      "record_date": "2026-12-10",
+      "stage": "sprout",
+      "activities": []
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "observe",
+     "state": "observe",
+     "task_key": "observe-2026-12-14"
+    },
+    "not_in_plan": [
+     "thinning"
+    ],
+    "status_log_types_exclude": [
+     "thinning"
+    ]
+   }
+  },
+  {
+   "id": "C15",
+   "title": "발아 지연: 30일째, 최근 사진에도 새싹 없음",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-14",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "wait",
+    "step_done_at": {
+     "plant": "2026-11-14",
+     "wait": "2026-11-15"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-05",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-12",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rG1",
+      "record_date": "2026-12-13",
+      "stage": "no_sprout",
+      "activities": []
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "germination_check",
+     "state": "due",
+     "task_key": "germination_check",
+     "can_complete": false
+    },
+    "check_type": "germination_delay",
+    "reason_contains": "최근 사진"
+   }
+  },
+  {
+   "id": "C16",
+   "title": "발아 지연: 29일째, 사진 기록 없음",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-15",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "wait",
+    "step_done_at": {
+     "plant": "2026-11-15",
+     "wait": "2026-11-16"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-06",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-13",
+      "source": "user"
+     }
+    ],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "germination_check",
+     "state": "due",
+     "task_key": "germination_check"
+    },
+    "check_type": "germination_delay",
+    "reason_not_contains": "최근 사진"
+   }
+  },
+  {
+   "id": "C17",
+   "title": "사진에서 솎아주기 활동 → 확인 질문",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-28",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "sprout",
+    "step_done_at": {
+     "plant": "2026-11-28",
+     "wait": "2026-11-29",
+     "sprout": "2026-12-09"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-05",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-13",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rT1",
+      "record_date": "2026-12-13",
+      "stage": "sprout",
+      "activities": [
+       "thinning",
+       "observe"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "thinning",
+     "state": "due",
+     "task_key": "thinning"
+    },
+    "question": {
+     "question_type": "confirm_thinning",
+     "question_key": "confirm_thinning-rT1"
+    }
+   }
+  },
+  {
+   "id": "C18",
+   "title": "확인 질문에 [네] → 솎아주기 완료(photo_confirm)",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-28",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "sprout",
+    "step_done_at": {
+     "plant": "2026-11-28",
+     "wait": "2026-11-29",
+     "sprout": "2026-12-09"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-05",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-13",
+      "source": "user"
+     },
+     {
+      "entry_key": "confirm_thinning-rT1",
+      "entry_type": "answer",
+      "question_type": "confirm_thinning",
+      "answer": "yes",
+      "answered_date": "2026-12-14",
+      "source": "user",
+      "record_id": "rT1"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-12-13",
+      "source": "photo_confirm"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rT1",
+      "record_date": "2026-12-13",
+      "stage": "sprout",
+      "activities": [
+       "thinning",
+       "observe"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "observe",
+     "state": "observe",
+     "task_key": "observe-2026-12-14"
+    },
+    "no_question": true
+   }
+  },
+  {
+   "id": "C19",
+   "title": "확인 질문에 [아직이에요] → 질문은 사라지고 솎아주기는 남음",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-28",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "sprout",
+    "step_done_at": {
+     "plant": "2026-11-28",
+     "wait": "2026-11-29",
+     "sprout": "2026-12-09"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-05",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-13",
+      "source": "user"
+     },
+     {
+      "entry_key": "confirm_thinning-rT1",
+      "entry_type": "answer",
+      "question_type": "confirm_thinning",
+      "answer": "no",
+      "answered_date": "2026-12-14",
+      "source": "user",
+      "record_id": "rT1"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rT1",
+      "record_date": "2026-12-13",
+      "stage": "sprout",
+      "activities": [
+       "thinning",
+       "observe"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "thinning",
+     "state": "due",
+     "task_key": "thinning"
+    },
+    "no_question": true
+   }
+  },
+  {
+   "id": "C20",
+   "title": "주간 관리 예정일 전날 사진에 물·영양제 활동 → 확인 질문",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-12-07",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "wait",
+    "step_done_at": {
+     "plant": "2026-12-07",
+     "wait": "2026-12-08"
+    },
+    "care_logs": [],
+    "records": [
+     {
+      "record_id": "rW1",
+      "record_date": "2026-12-13",
+      "stage": "no_sprout",
+      "activities": [
+       "water_nutrient"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "weekly_care",
+     "state": "due",
+     "task_key": "weekly_care-2026-12-14"
+    },
+    "question": {
+     "question_type": "confirm_weekly_care",
+     "question_key": "confirm_weekly_care-rW1"
+    }
+   }
+  },
+  {
+   "id": "C21",
+   "title": "잎 단계 6일째 → 연장 막대 높이 질문",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-20",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-20",
+     "wait": "2026-11-21",
+     "sprout": "2026-12-01",
+     "leaf": "2026-12-08"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-11",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-12-03",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rL1",
+      "record_date": "2026-12-13",
+      "stage": "leaf_growth",
+      "activities": [
+       "observe"
+      ],
+      "change_kind": "grew"
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "observe",
+     "state": "observe",
+     "task_key": "observe-2026-12-14",
+     "situation": "leaf_growing"
+    },
+    "question": {
+     "question_type": "extension_height",
+     "question_key": "extension_height-2026-12-14"
+    },
+    "upcoming_keys": [
+     "weekly_care-2026-12-18",
+     "harvest_check"
+    ]
+   }
+  },
+  {
+   "id": "C22",
+   "title": "높이 질문에 [네] → 오늘 연장 막대",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-20",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-20",
+     "wait": "2026-11-21",
+     "sprout": "2026-12-01",
+     "leaf": "2026-12-08"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-11",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-12-03",
+      "source": "user"
+     },
+     {
+      "entry_key": "extension_height-2026-12-14",
+      "entry_type": "answer",
+      "question_type": "extension_height",
+      "answer": "yes",
+      "answered_date": "2026-12-14",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rL1",
+      "record_date": "2026-12-13",
+      "stage": "leaf_growth",
+      "activities": [
+       "observe"
+      ],
+      "change_kind": "grew"
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "extension_pole",
+     "state": "due",
+     "task_key": "extension_pole",
+     "can_complete": true
+    },
+    "no_question": true
+   }
+  },
+  {
+   "id": "C23",
+   "title": "높이 질문에 [아직] 2일 뒤 → 다시 묻지 않음",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-20",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-20",
+     "wait": "2026-11-21",
+     "sprout": "2026-12-01",
+     "leaf": "2026-12-08"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-11",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-12-03",
+      "source": "user"
+     },
+     {
+      "entry_key": "extension_height-2026-12-12",
+      "entry_type": "answer",
+      "question_type": "extension_height",
+      "answer": "no",
+      "answered_date": "2026-12-12",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rL1",
+      "record_date": "2026-12-13",
+      "stage": "leaf_growth",
+      "activities": [
+       "observe"
+      ],
+      "change_kind": "grew"
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "observe",
+     "state": "observe",
+     "task_key": "observe-2026-12-14"
+    },
+    "no_question": true
+   }
+  },
+  {
+   "id": "C24",
+   "title": "높이 질문에 [아직] 3일 뒤 → 다시 묻는다",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-20",
+    "today": "2026-12-15",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-20",
+     "wait": "2026-11-21",
+     "sprout": "2026-12-01",
+     "leaf": "2026-12-08"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-11",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-12-03",
+      "source": "user"
+     },
+     {
+      "entry_key": "extension_height-2026-12-12",
+      "entry_type": "answer",
+      "question_type": "extension_height",
+      "answer": "no",
+      "answered_date": "2026-12-12",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rL1",
+      "record_date": "2026-12-13",
+      "stage": "leaf_growth",
+      "activities": [
+       "observe"
+      ],
+      "change_kind": "grew"
+     }
+    ]
+   },
+   "expect": {
+    "question": {
+     "question_type": "extension_height",
+     "question_key": "extension_height-2026-12-15"
+    }
+   }
+  },
+  {
+   "id": "C25",
+   "title": "연장 막대를 끼운 뒤에는 연장 막대 안내 대신 단계 가이드",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-20",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-20",
+     "wait": "2026-11-21",
+     "sprout": "2026-12-01",
+     "leaf": "2026-12-08"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-11",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-12-03",
+      "source": "user"
+     },
+     {
+      "entry_key": "extension_pole",
+      "entry_type": "task",
+      "log_type": "extension_pole",
+      "state": "done",
+      "performed_date": "2026-12-12",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rL1",
+      "record_date": "2026-12-13",
+      "stage": "leaf_growth",
+      "activities": [
+       "observe"
+      ],
+      "change_kind": "grew"
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "observe",
+     "state": "observe",
+     "task_key": "observe-2026-12-14",
+     "headline": "잎이 자라요"
+    },
+    "no_question": true
+   }
+  },
+  {
+   "id": "C26",
+   "title": "성장 정체: 최근 두 기록이 비슷함, 솎아주기 기록 없음",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-22",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-22",
+     "wait": "2026-11-23",
+     "sprout": "2026-12-02",
+     "leaf": "2026-12-06"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-11",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rS1",
+      "record_date": "2026-12-08",
+      "stage": "leaf_growth",
+      "activities": [
+       "observe"
+      ],
+      "change_kind": "similar"
+     },
+     {
+      "record_id": "rS2",
+      "record_date": "2026-12-13",
+      "stage": "leaf_growth",
+      "activities": [
+       "observe"
+      ],
+      "change_kind": "similar"
+     }
+    ]
+   },
+   "expect": {
+    "check_type": "growth_stall",
+    "check_first_fact": "thinning_rule",
+    "check_done_facts": [
+     "weekly_tank_change"
+    ]
+   }
+  },
+  {
+   "id": "C27",
+   "title": "관찰 메모(잎 끝 갈색) → 확인할 것 카드",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-22",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-22",
+     "wait": "2026-11-23",
+     "sprout": "2026-12-02",
+     "leaf": "2026-12-06"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-11",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-12-04",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rC1",
+      "record_date": "2026-12-13",
+      "stage": "leaf_growth",
+      "activities": [
+       "observe"
+      ],
+      "change_kind": "grew",
+      "care_note_sign": "brown_tips"
+     }
+    ]
+   },
+   "expect": {
+    "check_type": "care_sign",
+    "check_first_fact": "water_refill_signal"
+   }
+  },
+  {
+   "id": "C28",
+   "title": "수확 시기 (엽채 4주)",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-15",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-15",
+     "wait": "2026-11-16",
+     "sprout": "2026-11-26",
+     "leaf": "2026-12-02"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-11",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-11-30",
+      "source": "user"
+     },
+     {
+      "entry_key": "extension_pole",
+      "entry_type": "task",
+      "log_type": "extension_pole",
+      "state": "done",
+      "performed_date": "2026-12-06",
+      "source": "user"
+     }
+    ],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "harvest_check",
+     "state": "due",
+     "task_key": "harvest_check",
+     "can_complete": false
+    }
+   }
+  },
+  {
+   "id": "C29",
+   "title": "수확 시기와 주간 관리가 같은 날 → 주간 관리가 먼저",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-15",
+    "today": "2026-12-18",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-15",
+     "wait": "2026-11-16",
+     "sprout": "2026-11-26",
+     "leaf": "2026-12-02"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-11",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-11-30",
+      "source": "user"
+     },
+     {
+      "entry_key": "extension_pole",
+      "entry_type": "task",
+      "log_type": "extension_pole",
+      "state": "done",
+      "performed_date": "2026-12-06",
+      "source": "user"
+     }
+    ],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "weekly_care",
+     "state": "due",
+     "task_key": "weekly_care-2026-12-18"
+    }
+   }
+  },
+  {
+   "id": "C30",
+   "title": "관리 기록을 읽지 못함 + 영양제 날 → 안전한 대체(관찰)",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-30",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "wait",
+    "step_done_at": {
+     "plant": "2026-11-30",
+     "wait": "2026-12-01"
+    },
+    "care_logs": [],
+    "records": [],
+    "inputs_unavailable": true
+   },
+   "expect": {
+    "source": "rules_fallback",
+    "today": {
+     "task_type": "observe",
+     "state": "observe",
+     "task_key": "observe-2026-12-14",
+     "can_complete": false,
+     "headline": "싹 기다리기"
+    },
+    "no_question": true,
+    "no_check": true,
+    "upcoming_keys": []
+   },
+   "note": "d=14라 개편 전 규칙에서는 nutrient_day"
+  },
+  {
+   "id": "C31",
+   "title": "관리 기록을 읽지 못함 + 발아 지연 → waiting_long 문구는 허용",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-14",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "wait",
+    "step_done_at": {
+     "plant": "2026-11-14",
+     "wait": "2026-11-15"
+    },
+    "care_logs": [],
+    "records": [],
+    "inputs_unavailable": true
+   },
+   "expect": {
+    "source": "rules_fallback",
+    "today": {
+     "task_type": "germination_check",
+     "state": "due",
+     "task_key": "germination_check",
+     "can_complete": false
+    },
+    "no_check": true
+   }
+  },
+  {
+   "id": "C32",
+   "title": "심은 날: 물만 채우는 안내, 주간 관리 없음",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-12-14",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "plant",
+    "step_done_at": {
+     "plant": "2026-12-14"
+    },
+    "care_logs": [],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "observe",
+     "state": "observe",
+     "task_key": "observe-2026-12-14",
+     "headline": "씨앗 심기",
+     "guide_contains": "물만"
+    },
+    "upcoming_keys": [
+     "weekly_care-2026-12-21",
+     "thinning"
+    ]
+   }
+  },
+  {
+   "id": "C33",
+   "title": "끝난 재배는 계산하지 않는다",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-15",
+    "today": "2026-12-14",
+    "status": "ended",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-15"
+    },
+    "care_logs": [],
+    "records": []
+   },
+   "expect": {
+    "error": "CULTIVATION_ENDED"
+   }
+  }
+ ]
+}

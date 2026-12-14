@@ -1,0 +1,42 @@
+fact_id,topic,fact,applies_when,source_url,in_current_guide
+water_refill_signal,물 보충,조명 LED가 깜빡이거나 물 높이 부표가 내려가면 부표가 물탱크 커버와 맞을 때까지 물만 보충한다,언제나,https://www.lge.co.kr/support/solutions-20152666777834,아니오
+water_early_use,물 보충,씨앗키트를 처음 장착하면 키트를 적시느라 하루~이틀 만에 물 보충 알람이 울릴 수 있다,심은 뒤 1~2일,https://www.lge.co.kr/support/solutions-20152666778870,아니오
+water_late_use,물 보충,수확이 가까워질수록 물 소비가 늘어 물 보충 주기가 짧아진다,잎 단계 후반·수확 무렵,https://www.lge.co.kr/support/solutions-20152666778870,아니오
+water_away,물 보충,연휴 등으로 며칠 집을 비우면 물을 미리 보충한다,장기 외출 전,https://www.lge.co.kr/support/solutions-20152666777834,아니오
+weekly_tank_change,주간 관리,주 1회 물탱크를 세척한 뒤 양액을 갈 때 물과 함께 미니용 영양제 A·B를 1개씩 넣는다,재배 7일차 이후 매주,https://www.lge.co.kr/story/faq/tiiun-faq,일부(영양제만 안내·물탱크 세척 없음)
+nutrient_dose,주간 관리,영양제 A·B는 반드시 1개씩만 넣고 물 없이 영양제만 넣지 않는다,영양제 넣을 때,https://www.lge.co.kr/support/solutions-20152666777834,아니오
+nutrient_first_week,주간 관리,처음 재배를 시작할 때는 물만 넣고 재배 2주 차부터 매주 영양제 A·B를 1개씩 넣는다,심은 날~1주,https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit,예
+no_hole_watering,주의,식물이 말라 보여도 씨앗키트 구멍에 직접 물을 붓지 않는다(어린 모종은 곰팡이·녹조 원인),언제나·특히 새싹,https://www.lge.co.kr/support/solutions-20152666777834,아니오
+germination_days,발아,싹이 트는 데 씨앗키트 투입 후 10~28일 걸리고 환경에 따라 달라진다,싹 기다리기,https://www.lge.co.kr/support/solutions-20152666777834,예
+temp_range,환경,재배 보증 온도 17~27℃. 너무 덥거나 추우면 발아하지 않거나 곰팡이가 생길 수 있다,언제나,https://www.lge.co.kr/story/faq/tiiun-faq,예(싹 기다리기만)
+light_cycle,환경,전원을 켜면 조명이 14시간 켜지고 10시간 꺼지는 주기를 반복하며 끄지 않아도 된다,언제나,https://www.lge.co.kr/story/faq/tiiun-faq,아니오
+thinning_rule,솎아주기,구멍 한 개당 튼튼한 한 개체만 남기고 가위로 솎는다. 솎지 않으면 잘 자라지 않을 수 있다,새싹·솎아주기 키트,https://www.lge.co.kr/support/solutions-20152666777834,예
+thinning_exception,솎아주기,출시 식물 중 솎아주기를 하지 않는 식물은 루꼴라다(키트 상부 커버·설명서 참고),키트 확인,https://www.lge.co.kr/support/solutions-20152666777834,해당 없음(루꼴라 미지원)
+extension_pole,연장 막대,식물이 9cm 이상 또는 레벨 업 스티커까지 자랐을 때만 연장 막대를 끼운다. 일찍 끼우면 빛이 멀어져 잘 자라지 않는다,잎 단계,https://www.lge.co.kr/support/solutions-20152666777834,예
+slow_growth_checklist,문제 점검,잘 안 자라거나 마를 때 확인 순서: 발아기인지 → 솎았는지 → 물 보충 → 주간 세척·영양제 → 영양제 과다 → 물탱크 청소 → 연장 막대를 일찍 끼웠는지,성장이 느리거나 마른 것 같을 때,https://www.lge.co.kr/support/solutions-20152666777834,아니오
+harvest_timing,수확,권장 수확기는 엽채류 4주·허브류 6주·화훼류 8주 이후. 잘 자란 잎부터 먼저 수확해도 된다,수확 무렵,https://www.lge.co.kr/support/solutions-20153722445753,예(엽채·허브만)
+harvest_wash,수확,재배한 식용 채소는 먹어도 되며 수확 후 깨끗이 씻어 먹는다,수확,https://www.lge.co.kr/story/faq/tiiun-faq,아니오
+water_low_level,물 보충,물탱크 수위가 약 0.35L 미만이면 수위 센서가 감지해 조명 LED가 깜빡인다(조명이 켜진 낮 시간에만),언제나,https://www.lge.co.kr/support/solutions-20152665991367,아니오
+water_only_between,물 보충,7일이 되기 전에 물 부족 알람이 나면 영양제 없이 물만 부표 윗면이 물탱크 커버와 맞을 때까지 채운다,주간 교체 사이,https://www.lge.co.kr/support/solutions-20152665991367,아니오
+tank_clean_steps,주간 관리,물탱크 청소 순서: 본체에서 물탱크 분리 → 씨앗키트 빼기 → 물탱크와 커버 분리 → 남은 양액 버리고 흐르는 물·부드러운 수세미로 세척 → 조립(후크 딸깍) 후 키트 끼우기 → 본체에 끝까지 밀어 넣기 → 영양제 A·B 1개씩 + 물을 부표가 커버와 맞을 때까지,재배 7일마다,https://www.lge.co.kr/support/solutions-20152564788535,아니오
+tank_clean_caution,주간 관리,거친 솔·치약·락스·알코올 등으로 닦지 않는다. 부표를 잃어버리지 않게 주의. 물탱크를 끝까지 밀어 넣지 않으면 빛이 키트에 제대로 닿지 않는다,물탱크 청소,https://www.lge.co.kr/support/solutions-20152564788535,아니오
+tank_skip_smell,문제 점검,주 1회 물탱크를 세척하지 않으면 물탱크 안이 오염돼 냄새가 날 수 있다. 영양제를 새로 넣을 때 나는 냄새는 비료 냄새라 정상이다,냄새가 날 때,https://www.lge.co.kr/support/solutions-20152564687669,아니오
+salt_crystal,문제 점검,재배블록 주위의 갈색·주황색·흰색 알갱이는 영양제 원소가 결정화된 것이라 걱정하지 않아도 된다,블록 위 알갱이가 보일 때,https://www.lge.co.kr/support/solutions-20152564559083,아니오
+germination_guarantee,발아,"발아기가 지난 뒤 보증 발아율은 엽채류 10구 중 8구, 허브류 7구, 화훼류 7구 이상. 그 이상 났으면 정상이고 미만이면 구멍 안을 확인한 뒤 싹이 전혀 없으면 서비스 접수",싹 기다리기 이후 빈 구멍이 있을 때,https://www.lge.co.kr/support/solutions-20152666785003,아니오(상품 페이지 발아율 70·60·50%와 숫자가 다름. 확인 필요)
+empty_hole_no_water,주의,싹이 안 난 구멍이 있어도 구멍에 직접 물을 붓지 않는다,빈 구멍이 있을 때,https://www.lge.co.kr/support/solutions-20152666785003,아니오
+other_plant,문제 점검,다른 식물이 자라면 상부 커버지 불량(재배에는 영향 없음)이거나 종자 조립 불량(서비스 접수),다른 식물이 보일 때,https://www.lge.co.kr/support/solutions-20152564656055,아니오
+temp_led,환경,주위 온도가 17~27℃를 벗어나면 온도 상태 표시등이 깜빡인다,언제나,https://www.lge.co.kr/support/solutions-20152564799852,아니오
+placement,환경,베란다·창가처럼 온도 변화가 큰 곳은 피하고 평평한 바닥에 둔다,설치·여름·겨울,https://www.lge.co.kr/support/solutions-20152564803936,아니오
+light_off_normal,환경,하루 한 번 조명이 10시간 꺼지는 것은 광합성(켜짐)과 호흡(꺼짐)을 위한 정상 동작이며 켜지는 시각은 ThinQ 앱에서 바꿀 수 있다,조명이 꺼졌을 때,https://www.lge.co.kr/support/solutions-20152564728593,아니오
+herb_no_thinning,솎아주기,허브류는 솎아주기를 권장하지 않는다,허브 키트,https://www.lge.co.kr/support/solutions-20152886606063,예(딜 thinning_required=false)
+extension_pole_steps,연장 막대,연장 막대는 식물이 연결 표시선까지 자라면 끼운다: 전원 끄기 → 물탱크 모듈 분리 → 보관함에서 막대 꺼내기 → LED 모듈 분리 버튼 눌러 분리 → 막대 연결 → LED 모듈 결합,잎 단계,https://www.lge.co.kr/support/solutions-20152886606063,일부(기준만 안내)
+harvest_cut,수확,잎이나 줄기는 키트 가까이 가위를 대고 자르고 허브는 줄기를 자르거나 잎을 딴다,수확,https://www.lge.co.kr/support/solutions-20152886606063,일부
+after_harvest_clean,수확,다 수확했으면 물탱크를 청소한다. 오래 쓰지 않으면 전원을 뽑고 물탱크를 씻어 말린다(방치하면 곰팡이·냄새),수확 후,https://www.lge.co.kr/support/solutions-20152564687669,아니오
+flower_bloom_weeks,개화,화훼 키트 개화시기는 약 8주(22℃·습도 60% 기준 평균),꽃 키트,https://www.lge.co.kr/product/lg-tiiun/lpm15,예(expected_days)
+seed_storage,씨앗,씨앗 봉투는 냉장 보관하고 냉동하지 않는다. 오래 두면 발아율이 떨어지니 발아보증시한 안에 쓴다,심기 전,https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit,아니오
+seed_insert,씨앗,흰 종이를 깔고 손이나 집게로 봉투에 적힌 개수만큼 빈 구멍에 넣는다. 코팅이 부서지면 성한 씨앗부터 넣고 부서진 것은 빈 구멍에 고루 넣는다,심는 날,https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit,아니오
+tomato_center_hole,방울토마토,방울토마토는 가운데 구멍만 남기고 나머지 구멍을 스티커로 막은 뒤 가운데에 씨앗 3알을 심는다,토마토 심는 날,https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit,아니오
+tomato_side_shoot,방울토마토,노란 꽃이 피면 줄기 아래 오래된 잎을 정리하고 키트 표면에서 5cm 높이까지 곁가지를 가위로 자른다. 연장 막대를 리본으로 감싸 묶어 지지대 대신 쓸 수 있다,토마토 꽃,https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit,일부(곁가지·리본 없음)
+rda_weekly_water,수경 일반,수경재배는 뿌리가 물속 산소로 호흡하므로 물을 일주일에 한 번은 갈아 주는 것이 좋다,참고(국립원예특작과학원),https://rda.go.kr/webzine/2024/09/sub2-6.html,아니오
+rda_nutrient_sign,수경 일반,잎이 작아지고 노랗거나 연하게 변하면 양분 부족 신호일 수 있다. 수경재배는 농도 변화가 바로 영향을 주므로 양을 늘리지 않는다,참고(국립원예특작과학원),https://rda.go.kr/webzine/2024/09/sub2-6.html,아니오
+rda_algae,수경 일반,빛에 노출된 물에는 녹조가 생기고 녹조가 산소를 소비해 뿌리가 까맣고 물렁하게 썩을 수 있다,참고(국립원예특작과학원),https://rda.go.kr/webzine/2024/09/sub2-6.html,아니오

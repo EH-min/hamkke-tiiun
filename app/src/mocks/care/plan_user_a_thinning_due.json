@@ -1,0 +1,72 @@
+{
+  "plan": {
+    "schema_version": 1,
+    "plan_date": "2026-12-14",
+    "source": "care_graph",
+    "trigger": "home",
+    "input_hash": "mock-2026-12-14-thinning",
+    "step": "sprout",
+    "days_grown": 14,
+    "today": {
+      "task_key": "thinning",
+      "task_type": "thinning",
+      "state": "due",
+      "due_date": "2026-12-14",
+      "headline": "한 칸에 새싹이 몇 개 자랐나요?",
+      "guide": "한 구멍에 새싹이 여러 개라면 가장 튼튼한 새싹 하나만 남기고, 나머지는 보호자가 가위로 잘라 줘요.",
+      "reason": "새싹이 나온 지 4일이 지났고 아직 솎아주기 기록이 없어요.",
+      "child_question": "어떤 새싹이 가장 튼튼해 보이니?",
+      "method_title": "솎아주기 방법",
+      "method": {
+        "steps": [
+          "씨앗 키트의 한 구멍에 새싹이 여러 개라면 가장 튼튼해 보이는 하나를 골라요.",
+          "보호자가 남길 새싹을 피해 나머지 새싹 줄기를 가위로 잘라요."
+        ],
+        "image_url": "https://gscs.lge.com/gscs/support/fileupload/downloadFile.do?fileId=ITkOPxUDMy1dtFJytzkPg&portalId=P1",
+        "image_alt": "씨앗 키트에서 새싹 줄기를 가위로 솎아주는 모습",
+        "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+      },
+      "can_complete": true,
+      "push": "새싹이 자랐어요. 한 구멍에 새싹이 여러 개인지 확인해 보세요.",
+      "fact_ids": [
+        "thinning_rule"
+      ],
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+    },
+    "upcoming": [
+      {
+        "task_key": "weekly_care-2026-12-20",
+        "task_type": "weekly_care",
+        "title": "물탱크 청소·영양제",
+        "due_date": "2026-12-20"
+      }
+    ],
+    "status_lines": [
+      {
+        "log_type": "weekly_care",
+        "text": "물탱크 청소·영양제 · 12월 13일 완료",
+        "can_undo": false,
+        "done_date": "2026-12-13"
+      },
+      {
+        "log_type": "thinning",
+        "text": "솎아주기 · 아직 기록 없음",
+        "can_undo": false
+      }
+    ],
+    "path": [
+      "load_context",
+      "check_inputs",
+      "derive_state",
+      "detect_signals",
+      "collect_tasks",
+      "apply_logs",
+      "prioritize",
+      "compose",
+      "validate",
+      "save_plan"
+    ],
+    "computed_at": "2026-12-14T09:01:00+09:00",
+    "situation": "thinning_check"
+  }
+}

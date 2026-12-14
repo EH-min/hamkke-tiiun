@@ -1,0 +1,261 @@
+{
+ "version": "2026-12-14",
+ "spec": "docs/07-infra.md 재배 알림 개인화",
+ "note": "care_scenario의 입력으로 계획을 만든 뒤 push_state로 발송 여부를 판단한다. 하루 한 통",
+ "scenarios": [
+  {
+   "id": "P01",
+   "title": "주간 관리 예정일 당일 → 보낸다",
+   "care_scenario": "C07",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": []
+   },
+   "expect": {
+    "send": true,
+    "push_key": "weekly_care-2026-12-14",
+    "push_type": "weekly_care"
+   }
+  },
+  {
+   "id": "P02",
+   "title": "같은 회차를 이미 보냄 → 보내지 않는다",
+   "care_scenario": "C07",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": [
+     "weekly_care-2026-12-14"
+    ]
+   },
+   "expect": {
+    "send": false,
+    "skip_reason": "already_pushed"
+   }
+  },
+  {
+   "id": "P03",
+   "title": "주간 관리 overdue → 보내지 않는다 (재촉 없음)",
+   "care_scenario": "C08",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": []
+   },
+   "expect": {
+    "send": false,
+    "skip_reason": "no_push_task"
+   }
+  },
+  {
+   "id": "P04",
+   "title": "주간 관리를 이미 완료 → 보내지 않는다",
+   "care_scenario": "C12",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": []
+   },
+   "expect": {
+    "send": false,
+    "skip_reason": "no_push_task"
+   }
+  },
+  {
+   "id": "P05",
+   "title": "주간 관리를 내일로 미룸 → 보내지 않는다",
+   "care_scenario": "C13",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": []
+   },
+   "expect": {
+    "send": false,
+    "skip_reason": "no_push_task"
+   }
+  },
+  {
+   "id": "P06",
+   "title": "솎아주기 할 일 → 보낸다",
+   "care_scenario": "C01",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": []
+   },
+   "expect": {
+    "send": true,
+    "push_key": "thinning",
+    "push_type": "thinning"
+   }
+  },
+  {
+   "id": "P07",
+   "title": "솎아주기는 한 번만 → 다음 날 다시 보내지 않는다",
+   "care_scenario": "C05",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": [
+     "thinning"
+    ]
+   },
+   "expect": {
+    "send": false,
+    "skip_reason": "already_pushed"
+   },
+   "note": "미뤘다가 다시 할 일이 되어도 알림은 한 번"
+  },
+  {
+   "id": "P08",
+   "title": "잎 단계 높이 질문 → 보낸다",
+   "care_scenario": "C21",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": []
+   },
+   "expect": {
+    "send": true,
+    "push_key": "extension_height",
+    "push_type": "extension_height"
+   }
+  },
+  {
+   "id": "P09",
+   "title": "발아 지연 → 보낸다",
+   "care_scenario": "C15",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": []
+   },
+   "expect": {
+    "send": true,
+    "push_key": "germination_check",
+    "push_type": "germination_check"
+   }
+  },
+  {
+   "id": "P10",
+   "title": "수확 시기 → 보낸다",
+   "care_scenario": "C28",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": []
+   },
+   "expect": {
+    "send": true,
+    "push_key": "harvest_check",
+    "push_type": "harvest_check"
+   }
+  },
+  {
+   "id": "P11",
+   "title": "관찰만 있는 날 (기록 3일 이상 없어도) → 보내지 않는다",
+   "care_scenario": "C02",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": [],
+    "last_record_date": "2026-12-08"
+   },
+   "expect": {
+    "send": false,
+    "skip_reason": "no_push_task"
+   },
+   "note": "개편 전에는 3일 무기록 알림이 갔다"
+  },
+  {
+   "id": "P12",
+   "title": "대체 계획(rules_fallback) → 보내지 않는다",
+   "care_scenario": "C30",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": []
+   },
+   "expect": {
+    "send": false,
+    "skip_reason": "plan_unavailable"
+   }
+  },
+  {
+   "id": "P13",
+   "title": "알림을 끔 → 계산하지 않고 건너뛴다",
+   "care_scenario": "C07",
+   "push_state": {
+    "enabled": false,
+    "has_token": true,
+    "pushed_keys": []
+   },
+   "expect": {
+    "send": false,
+    "skip_reason": "disabled"
+   }
+  },
+  {
+   "id": "P14",
+   "title": "푸시 토큰 없음 → 건너뛴다",
+   "care_scenario": "C07",
+   "push_state": {
+    "enabled": true,
+    "has_token": false,
+    "pushed_keys": []
+   },
+   "expect": {
+    "send": false,
+    "skip_reason": "no_token"
+   }
+  },
+  {
+   "id": "P15",
+   "title": "끝난 재배 → 건너뛴다",
+   "care_scenario": "C33",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": []
+   },
+   "expect": {
+    "send": false,
+    "skip_reason": "no_active_cultivation"
+   }
+  },
+  {
+   "id": "P16",
+   "title": "발송 직전에 사용자가 완료 → 보내지 않는다",
+   "care_scenario": "C07",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": [],
+    "resolved_before_send": true
+   },
+   "expect": {
+    "send": false,
+    "skip_reason": "task_resolved"
+   },
+   "note": "_claim_delivery 안에서 관리 기록을 다시 읽는다"
+  },
+  {
+   "id": "P17",
+   "title": "주간 관리와 수확이 같은 날 → 주간 관리 하나만",
+   "care_scenario": "C29",
+   "push_state": {
+    "enabled": true,
+    "has_token": true,
+    "pushed_keys": []
+   },
+   "expect": {
+    "send": true,
+    "push_key": "weekly_care-2026-12-18",
+    "count": 1,
+    "push_type": "weekly_care"
+   }
+  }
+ ]
+}
