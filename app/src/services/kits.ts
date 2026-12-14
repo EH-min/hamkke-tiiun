@@ -28,7 +28,7 @@ export const plantTypeLabel = (type: PlantType) => PLANT_TYPE_LABEL[type];
 
 // 키트 사진 (Figma "씨앗 키트 이미지" 사진형). 키트 17종 모두 있다.
 const KIT_IMAGES: Record<string, ImageSourcePropType> = {
-  cheongchima_lettuce: require('../../assets/images/kits/cheongchima_lettuce.jpg'),
+  cheongchima_lettuce: require('../../assets/images/kits/cheongchima_lettuce.png'),
   vitamin_greens: require('../../assets/images/kits/vitamin_greens.jpg'),
   dill: require('../../assets/images/kits/dill.jpg'),
   kale: require('../../assets/images/kits/kale.jpg'),
