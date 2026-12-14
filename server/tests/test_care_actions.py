@@ -49,40 +49,45 @@ def failing_refresh(*_args, **_kwargs):
 
 class CareActionScenarioTests(StoreCase):
     def test_scenarios(self):
-        for scenario in SCENARIOS["scenarios"]:
-            with self.subTest(scenario["id"]):
-                self.use(setup_store(scenario))
-                today = scenario["input"]["today"]
-                plan_error = "plan_error" in json.dumps(scenario["expect"].get("responses", []))
-                refresh = failing_refresh if plan_error else care.refresh_plan
-                responses = [self.act(r, today, refresh=refresh) for r in scenario["requests"]]
-                for got, want in zip(responses, scenario["expect"].get("responses", [])):
-                    CareActionResponse.model_validate(json.loads(json.dumps(got, default=str)), strict=False)
-                    for field, value in want.items():
-                        if field in ("changed", "replayed", "plan_error"):
-                            self.assertEqual(got.get(field), value, field)
-                        elif field == "has_plan":
-                            self.assertEqual("plan" in got, value)
-                        else:
-                            self.assertEqual(got["entry"].get(field), value, field)
-                final = scenario["expect"].get("final", {})
-                key = scenario["requests"][0]["entry_key"]
-                doc = self.log(key)
-                for field, value in final.items():
-                    if field == "exists":
-                        self.assertEqual(doc is not None, value)
-                    elif field == "thinning":
-                        self.assertEqual({k: self.log("thinning").get(k) for k in value}, value)
-                    elif field == "answer_request_ids":
-                        self.assertEqual(doc["request_ids"], value)
-                    elif field == "request_ids_len":
-                        self.assertEqual(len(doc["request_ids"]), value)
-                    elif field == "request_ids_first":
-                        self.assertEqual(doc["request_ids"][0], value)
-                    elif field == "request_ids_last":
-                        self.assertEqual(doc["request_ids"][-1], value)
-                    else:
-                        self.assertEqual(doc.get(field), value, field)
+        for replay in (False, True):
+            for scenario in SCENARIOS["scenarios"]:
+                with self.subTest(scenario["id"], replay=replay):
+                    self.run_scenario(scenario, replay)
+
+    def run_scenario(self, scenario, replay):
+        self.use(setup_store(scenario))
+        self.store.replay = replay
+        today = scenario["input"]["today"]
+        plan_error = "plan_error" in json.dumps(scenario["expect"].get("responses", []))
+        refresh = failing_refresh if plan_error else care.refresh_plan
+        responses = [self.act(r, today, refresh=refresh) for r in scenario["requests"]]
+        for got, want in zip(responses, scenario["expect"].get("responses", [])):
+            CareActionResponse.model_validate(json.loads(json.dumps(got, default=str)), strict=False)
+            for field, value in want.items():
+                if field in ("changed", "replayed", "plan_error"):
+                    self.assertEqual(got.get(field), value, field)
+                elif field == "has_plan":
+                    self.assertEqual("plan" in got, value)
+                else:
+                    self.assertEqual(got["entry"].get(field), value, field)
+        final = scenario["expect"].get("final", {})
+        key = scenario["requests"][0]["entry_key"]
+        doc = self.log(key)
+        for field, value in final.items():
+            if field == "exists":
+                self.assertEqual(doc is not None, value)
+            elif field == "thinning":
+                self.assertEqual({k: self.log("thinning").get(k) for k in value}, value)
+            elif field == "answer_request_ids":
+                self.assertEqual(doc["request_ids"], value)
+            elif field == "request_ids_len":
+                self.assertEqual(len(doc["request_ids"]), value)
+            elif field == "request_ids_first":
+                self.assertEqual(doc["request_ids"][0], value)
+            elif field == "request_ids_last":
+                self.assertEqual(doc["request_ids"][-1], value)
+            else:
+                self.assertEqual(doc.get(field), value, field)
 
 
 def base_scenario(**cultivation):

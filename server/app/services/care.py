@@ -34,6 +34,7 @@ class CareError(Exception):
 NOT_FOUND = ("CULTIVATION_NOT_FOUND", 404, "재배 기록을 찾을 수 없어요")
 ENDED = ("CULTIVATION_ENDED", 409, "끝난 재배예요")
 BAD_KEY = ("INVALID_ENTRY_KEY", 422, "이 재배에 없는 할 일이에요")
+TX_ATTEMPTS = 10
 BAD_DATE = ("INVALID_CARE_DATE", 422, "날짜를 다시 골라 주세요")
 
 
@@ -54,8 +55,10 @@ def _valid_date(value: str) -> bool:
 
 
 def _transact(fn: Callable[[Any], Any]) -> Any:
-    """테스트는 이 함수를 가짜 트랜잭션으로 바꾼다."""
-    return firestore.transactional(fn)(get_firestore_client().transaction())
+    """테스트는 이 함수를 가짜 트랜잭션으로 바꾼다.
+    재시도 10회: 에뮬레이터에서 같은 기록에 3개가 동시에 오면 기본 5회로는 1/9이 실패했다(10회는 0/9).
+    ponytail: 한도를 넘으면 503이고, 앱이 같은 request_id로 다시 보내면 중복 없이 반영된다."""
+    return firestore.transactional(fn)(get_firestore_client().transaction(max_attempts=TX_ATTEMPTS))
 
 
 def _refs(uid: str, cid: str):
