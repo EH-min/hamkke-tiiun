@@ -137,7 +137,7 @@ test('구독·포커스·복귀, 중복 탭과 늦은 응답, plan_error 3초 �
       return fixture('action_plan_error');
     },
   };
-  const { useCarePlan } = load('hooks/useCarePlan', {
+  const { useCarePlan, watchRecordQuestion } = load('hooks/useCarePlan', {
     react: {
       useState: (v) => [
         v,
@@ -159,7 +159,11 @@ test('구독·포커스·복귀, 중복 탭과 늦은 응답, plan_error 3초 �
     'firebase/firestore': {
       doc: () => null,
       onSnapshot: (_, f) => {
-        snapshot = (plan) => f({ data: () => plan && { ...plan, computed_at: { toDate: () => new Date(plan.computed_at) } } });
+        snapshot = (plan) =>
+          f({
+            data: () =>
+              plan && { ...plan, computed_at: { seconds: Math.floor(Date.parse(plan.computed_at) / 1000), nanoseconds: plan.nanos ?? 0 } },
+          });
         return () => removed++;
       },
     },
@@ -185,12 +189,18 @@ test('구독·포커스·복귀, 중복 탭과 늦은 응답, plan_error 3초 �
   assert.equal(plans, 1);
   assert.ok(view.ready && !view.plan);
   snapshot(a);
+  let question;
+  const stop = watchRecordQuestion('u', 'c', date, (q) => {
+    question = q;
+  });
+  assert.equal(question, a.today.child_question);
   focus();
   assert.equal(plans, 1);
   care.act(action);
   care.act(action);
   await flush();
   assert.equal(writes, 1);
+  assert.equal(question, undefined);
   assert.equal(view.snack.undo, action.entry_key);
   snapshot({ ...a, computed_at: date + 'T10:00:00+09:00' });
   assert.equal(view.overlays[0].state, 'done');
@@ -210,6 +220,19 @@ test('구독·포커스·복귀, 중복 탭과 늦은 응답, plan_error 3초 �
   snapshot(a);
   assert.equal(view.overlays.length, 0);
   assert.equal(view.plan.today.task_type, 'observe');
+  assert.equal(question, view.plan.today.child_question);
+  stop();
+  // Firestore → ISO → FastAPI 응답. 같은 밀리초에 1μs 차이로 도착한 이전 계획도 무시한다.
+  const sameSecond = date + 'T11:00:07+09:00';
+  snapshot({ ...a, computed_at: sameSecond, nanos: 123456000 });
+  assert.equal(view.plan.computed_at, date + 'T02:00:07.123456Z');
+  api.act = async () => ({ ...fixture('action_done'), plan: { ...fixture('action_done').plan, computed_at: date + 'T11:00:07.123457+09:00' } });
+  care.act(action);
+  await flush();
+  snapshot({ ...a, computed_at: sameSecond, nanos: 123456000 });
+  assert.equal(view.plan.today.task_type, 'observe');
+  snapshot({ ...a, computed_at: sameSecond, nanos: 123458000 });
+  assert.equal(view.plan.today.task_type, 'thinning');
   cleanup();
   assert.equal(removed, 2);
   const previous = view;
@@ -272,4 +295,158 @@ test('기록 질문은 오늘 계획 또는 기록 날짜의 안전한 질문', 
   assert.equal(pickRecordQuestion(args), '오늘 계획 질문');
   assert.equal(pickRecordQuestion({ ...args, recordDate: '2026-12-13' }), '단계 질문');
   assert.equal(pickRecordQuestion({ ...args, childQuestion: undefined }), '단계 질문');
+});
+
+test('운영 모드 요청 경로·본문·ID 토큰과 토큰 갱신 중 계정 전환', async (t) => {
+  const original = { ...process.env };
+  t.after(() => {
+    for (const k of ['EXPO_PUBLIC_API_BASE_URL', 'EXPO_PUBLIC_CARE_MOCK']) {
+      if (original[k] === undefined) delete process.env[k];
+      else process.env[k] = original[k];
+    }
+  });
+  process.env.EXPO_PUBLIC_API_BASE_URL = 'https://integration.invalid/';
+  process.env.EXPO_PUBLIC_CARE_MOCK = 'true';
+  const user = { uid: 'u', getIdToken: async () => 'test-only' };
+  const auth = { currentUser: user };
+  const api = load('services/api', { './firebase': { getFirebaseAuth: () => auth } });
+  const { careApi, careMock } = load('services/careApi', { expo: { uuid: { v4: randomUUID } }, './api': api });
+  assert.equal(careMock, false);
+  const requests = [];
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(init.method, 'POST');
+    assert.equal(init.headers.Authorization, 'Bearer test-only');
+    requests.push([url, init.body]);
+    return Response.json(mockPlans.user_a_thinning_due);
+  });
+  const client = careApi('u', 'c');
+  await client.plan();
+  await client.act({ ...action, performed_date: undefined }, new AbortController().signal);
+  await api.recommendActivity('c', 'u');
+  const base = 'https://integration.invalid/cultivations/c/';
+  assert.deepEqual(requests[0], [base + 'care-plan', '{}']);
+  assert.equal(requests[1][0], base + 'care-actions');
+  const body = JSON.parse(requests[1][1]);
+  assert.deepEqual(body, { ...action, request_id: body.request_id });
+  assert.match(body.request_id, /^[A-Za-z0-9_-]{8,64}$/);
+  assert.deepEqual(requests[2], [base + 'activity-recommendations', undefined]);
+  for (const [status, code] of [
+    [401, 'INVALID_TOKEN'],
+    [403, 'ACCOUNT_DELETION_PENDING'],
+    [503, 'ACCOUNT_STATE_UNAVAILABLE'],
+  ]) {
+    fetch.mock.mockImplementation(async () => Response.json({ error: { code, message: 'test' } }, { status }));
+    await assert.rejects(client.act(action, new AbortController().signal), { status, code });
+  }
+  const count = fetch.mock.callCount();
+  const pending = client.plan();
+  auth.currentUser = { uid: 'other' };
+  await assert.rejects(pending, { code: 'ACCOUNT_CHANGED' });
+  auth.currentUser = null;
+  await assert.rejects(client.plan(), { code: 'UNAUTHENTICATED' });
+  assert.equal(fetch.mock.callCount(), count);
+});
+
+test('가족 활동의 늦은 응답은 plan_error와 되돌리기 뒤에 노출하지 않는다', async () => {
+  const slots = [];
+  let cursor = 0;
+  const react = {
+    useState(initial) {
+      const i = cursor++;
+      slots[i] ??= initial;
+      return [
+        slots[i],
+        (v) => {
+          slots[i] = v;
+        },
+      ];
+    },
+    useRef(current) {
+      const i = cursor++;
+      return (slots[i] ??= { current });
+    },
+    useCallback: (f) => f,
+    useEffect(fn, deps) {
+      const i = cursor++,
+        prev = slots[i];
+      if (prev && deps.every((d, j) => Object.is(d, prev.deps[j]))) return;
+      prev?.cleanup?.();
+      slots[i] = { deps, cleanup: fn() };
+    },
+  };
+  const { useActivityRecommendation } = load('hooks/useActivityRecommendation', {
+    react,
+    'expo-router': { useFocusEffect: () => {} },
+    '@/services/api': { ApiError },
+  });
+  const calls = [];
+  const ask = () => new Promise((resolve) => calls.push((title) => resolve({ status: 'suggested', activity: { title } })));
+  function render(key) {
+    cursor = 0;
+    return useActivityRecommendation('uid', 'cid', date, key, ask);
+  }
+  const a = 'sprout.thinning_check.-.thinning',
+    b = 'sprout.none.-.observe';
+  render(a);
+  render(a);
+  assert.equal(calls.length, 1);
+  render(b);
+  render(a);
+  calls[0]('old');
+  calls[1]('other');
+  await flush();
+  assert.equal(render(a), null);
+  calls[2]('current');
+  await flush();
+  assert.equal(render(a).title, 'current');
+  assert.equal(render(''), null);
+  assert.equal(render(b), null);
+  assert.equal(calls.length, 4);
+  calls[3]('observe');
+  await flush();
+  assert.equal(render(b).title, 'observe');
+  assert.equal(calls.length, 4);
+});
+
+test('삭제 대기 중인 최근 기록을 건너뛰고 구버전 기록을 포함해 세 건만 노출', () => {
+  let receive, cleanup, view;
+  const counts = [],
+    closed = [];
+  const { useRecentRecords } = load('hooks/useRecentRecords', {
+    react: {
+      useState: () => [
+        null,
+        (v) => {
+          view = v;
+        },
+      ],
+      useEffect: (f) => {
+        cleanup = f();
+      },
+    },
+    '@/services/firebase': { getFirebaseDb: () => ({}) },
+    'firebase/firestore': {
+      collection: () => ({}),
+      where: () => null,
+      orderBy: () => null,
+      limit: (n) => n,
+      query: (...args) => args.at(-1),
+      onSnapshot: (n, fn) => {
+        counts.push(n);
+        receive = fn;
+        return () => closed.push(n);
+      },
+    },
+  });
+  useRecentRecords('u', 'c');
+  const docs = Array.from({ length: 6 }, (_, i) => ({ id: String(i), data: () => (i < 2 ? { delete_pending: true } : { record_date: date }) }));
+  receive({ size: 3, docs: docs.slice(0, 3) });
+  assert.deepEqual(counts, [3, 6]);
+  receive({ size: 6, docs });
+  assert.deepEqual(
+    view.items.map((item) => item.id),
+    ['2', '3', '4'],
+  );
+  cleanup();
+  assert.deepEqual(closed, counts);
 });

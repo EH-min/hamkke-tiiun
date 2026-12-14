@@ -13,23 +13,19 @@ const isTransient = (e: unknown): boolean => !(e instanceof ApiError) || e.code 
 
 export function useActivityRecommendation(uid: string | undefined, cid: string | undefined, today: string, stateKey: string, request: typeof recommendActivity = recommendActivity): FamilyActivity | null {
   const key = uid && cid && stateKey ? `${uid}/${cid}/${today}/${stateKey}` : '';
-  const [result, setResult] = useState<{ key: string; activity: FamilyActivity | null } | null>(null);
+  const [result, setResult] = useState<{ key: string; activity: FamilyActivity | null; final: boolean } | null>(null);
   const [visit, setVisit] = useState(0); // 홈이 화면에 다시 보일 때마다 늘어난다(처음 열릴 때는 제외)
   const firstFocus = useRef(true);
-  const settled = useRef(''); // 더 물을 필요가 없는 답을 받은 key
-  const loading = useRef(new Set<string>()); // 지금 요청 중인 key (같은 회차를 동시에 두 번 만들지 않게 한다)
-  const current = useRef(key); // 늦게 온 응답이 지금의 key인지 가린다
-  const mounted = useRef(true);
-
+  // 같은 키로 돌아와도 이전 요청은 다른 관리 상태에서 처리됐을 수 있다.
+  const generation = useRef<object | null>(null);
+  const loading = useRef('');
   useEffect(() => {
-    current.current = key;
-  }, [key]);
-  useEffect(() => {
-    mounted.current = true;
+    generation.current = {};
     return () => {
-      mounted.current = false;
+      generation.current = null;
+      loading.current = '';
     };
-  }, []);
+  }, [key]);
   useFocusEffect(
     useCallback(() => {
       // 처음 열릴 때의 포커스는 위 요청이 이미 맡고 있다. 다른 화면에 갔다가 돌아왔을 때만 다시 묻는다.
@@ -38,21 +34,21 @@ export function useActivityRecommendation(uid: string | undefined, cid: string |
     }, []),
   );
 
+  const settled = result?.key === key && result.final;
   useEffect(() => {
-    if (!uid || !cid || !key || settled.current === key || loading.current.has(key)) return;
-    loading.current.add(key);
+    if (!uid || !cid || !key || settled || loading.current === key) return;
+    const started = generation.current;
+    loading.current = key;
     const done = (activity: FamilyActivity | null, final: boolean) => {
-      loading.current.delete(key);
-      // 화면이 없어졌거나 날짜·재배가 바뀐 뒤 늦게 온 응답은 버린다. settled도 갱신하지 않는다(settled는 key 하나만 기억해서, 전날 응답이 새 날짜의 완료 상태를 덮어쓰면 다음 홈 진입에서 불필요한 요청이 나간다).
-      if (!mounted.current || current.current !== key) return;
-      if (final) settled.current = key;
-      setResult({ key, activity });
+      if (generation.current !== started) return;
+      loading.current = '';
+      setResult({ key, activity, final });
     };
     request(cid, uid).then(
       (r) => done(r.status === 'suggested' ? r.activity : null, true),
       (e: unknown) => done(null, !isTransient(e)),
     );
-  }, [uid, cid, key, request, visit]);
+  }, [uid, cid, key, request, visit, settled]);
 
   return result?.key === key ? result.activity : null;
 }

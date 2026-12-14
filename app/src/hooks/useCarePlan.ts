@@ -19,7 +19,33 @@ type ViewState = {
   snack?: { text: string; undo?: string };
 };
 
-export function watchPlan(uid: string, cid: string, receive: (plan?: CarePlan) => void) {
+// FastAPI datetime과 Firestore는 마이크로초까지 저장한다. Date만 비교하면 같은 밀리초의 순서를 잃는다.
+function planMicros(iso: string): number {
+  const match = typeof iso === 'string' && /^(.*T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/.exec(iso);
+  if (!match) return NaN;
+  return Date.parse(match[1] + match[3]) * 1000 + Number((match[2] ?? '').padEnd(6, '0').slice(0, 6));
+}
+
+function fromDocument(data?: CarePlanDoc): CarePlan | undefined {
+  const stamp = data?.computed_at;
+  if (!data || data.schema_version !== 1 || !stamp || !Number.isInteger(stamp.seconds) || !Number.isInteger(stamp.nanoseconds)) return;
+  const seconds = new Date(stamp.seconds * 1000);
+  if (!Number.isFinite(seconds.getTime()) || stamp.nanoseconds < 0 || stamp.nanoseconds >= 1e9) return;
+  const micros = String(Math.floor(stamp.nanoseconds / 1000)).padStart(6, '0');
+  return { ...data, computed_at: seconds.toISOString().replace('.000Z', '.' + micros + 'Z') };
+}
+
+// S7은 홈에서 이미 수신한 API 결과와 plan_error를 공유한다. 홈 없이 열린 기록만 직접 구독한다.
+type QuestionListener = (question?: string) => void;
+const homeQuestions = new Map<string, (listener: QuestionListener) => () => void>();
+
+export function watchRecordQuestion(uid: string, cid: string, today: string, receive: QuestionListener) {
+  const subscribe = homeQuestions.get([uid, cid, today].join('/'));
+  if (subscribe) return subscribe(receive);
+  return watchPlan(uid, cid, (plan) => receive(plan?.plan_date === today ? plan.today.child_question : undefined));
+}
+
+function watchPlan(uid: string, cid: string, receive: (plan?: CarePlan) => void) {
   const db = careMock ? null : getFirebaseDb();
   if (!db) {
     receive();
@@ -27,10 +53,7 @@ export function watchPlan(uid: string, cid: string, receive: (plan?: CarePlan) =
   }
   return onSnapshot(
     doc(db, 'users', uid, 'cultivations', cid, 'care_plans', 'current'),
-    (snapshot) => {
-      const data = snapshot.data() as CarePlanDoc | undefined;
-      receive(data?.computed_at ? { ...data, computed_at: data.computed_at.toDate().toISOString() } : undefined);
-    },
+    (snapshot) => receive(fromDocument(snapshot.data() as CarePlanDoc | undefined)),
     () => receive(),
   );
 }
@@ -47,9 +70,20 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
     const controller = new AbortController();
     const live = () => !controller.signal.aborted && !view.ended && (careMock || today === todayKst());
     let view: ViewState = { key, overlays: [] };
+    const questionKey = [uid, cid, today].join('/');
+    const listeners = new Set<QuestionListener>();
+    const question = () => (view.overlays.length ? undefined : view.plan?.today.child_question);
+    if (!careMock)
+      homeQuestions.set(questionKey, (receive) => {
+        listeners.add(receive);
+        receive(question());
+        return () => listeners.delete(receive);
+      });
     function update(patch: Partial<ViewState>) {
+      const previous = question();
       view = { ...view, ...patch };
       set(view);
+      if (question() !== previous) listeners.forEach((receive) => receive(question()));
     }
     let received = false,
       loading = false,
@@ -81,9 +115,10 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
     let pressedAt = 0;
     let queued = false;
     function accept(plan: CarePlan, action = false) {
-      const time = Date.parse(plan.computed_at);
-      if (plan.plan_date !== today || !Number.isFinite(time)) return;
-      if (view.plan && (time < Date.parse(view.plan.computed_at) || (!action && time === Date.parse(view.plan.computed_at)))) return;
+      const time = planMicros(plan.computed_at);
+      if (plan.plan_date !== today || plan.schema_version !== 1 || !Number.isFinite(time)) return;
+      const previous = view.plan ? planMicros(view.plan.computed_at) : -Infinity;
+      if (time < previous || (time === previous && !(action && careMock))) return;
       if (view.overlays.length && time <= pressedAt && !careMock) return;
       clearTimeout(fallback);
       clearTimeout(retry);
@@ -116,7 +151,8 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
     async function act(input: ActionInput) {
       if (!live() || view.pending || view.plan?.source !== 'care_graph') return;
       revision++;
-      const at = Date.now();
+      const at = Date.now() * 1000;
+      const before = view.plan;
       update({ pending: input, snack: undefined });
       try {
         const { plan, entry } = await api.act(input, controller.signal);
@@ -124,7 +160,7 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
         if (plan) {
           accept(plan, true);
           queued = !!view.overlays.length;
-        } else if (!view.plan || Date.parse(view.plan.computed_at) <= at || careMock) {
+        } else if (view.plan === before || planMicros(view.plan.computed_at) <= at || careMock) {
           queued = false;
           pressedAt = at;
           update({ overlays: [...view.overlays.filter((e) => e.entry_key !== entry.entry_key), entry] });
@@ -167,6 +203,8 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
     });
     return () => {
       controller.abort();
+      if (!careMock) homeQuestions.delete(questionKey);
+      listeners.clear();
       session.current = null;
       unsubscribe?.();
       sub.remove();

@@ -21,7 +21,7 @@ import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
 import { freeRecord, redraftRecord, retryRecord, saveRecord } from '@/services/api';
 import { formatDateDay, formatMonthDay } from '@/services/kst';
-import { watchPlan } from '@/hooks/useCarePlan';
+import { watchRecordQuestion } from '@/hooks/useCarePlan';
 import { pickRecordQuestion } from '@/services/recordQuestion';
 import type { RecordStatus, RoadmapStep } from '@/types/enums';
 import type { RecordDoc } from '@/types/record';
@@ -270,7 +270,7 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
   const key = showQuestion && user && today === record.record_date ? [user.uid, cid, today].join('/') : '';
   const [saved, setSaved] = useState<{ key: string; question?: string }>();
   useEffect(() => {
-    if (user && key) return watchPlan(user.uid, cid, plan => setSaved({ key, question: plan?.plan_date === today ? plan.today.child_question : undefined }));
+    if (user && key) return watchRecordQuestion(user.uid, cid, today, (question) => setSaved({ key, question }));
   }, [user, key, cid, today]);
   const childQuestion = saved?.key === key ? saved.question : undefined;
   const question = showQuestion ? pickRecordQuestion({ childQuestion, recordDate: record.record_date, today, step, cultivation }) : '';
