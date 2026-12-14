@@ -92,6 +92,21 @@ export type ActivityRecommendationResponse = { status: 'suggested'; activity: Fa
 // Used by /cultivations/{cid}/complete, /cultivations/{cid}/end, /tasks/daily-push, and /tasks/cleanup.
 export type EmptyRequest = Record<string, never>;
 
+export interface CultivationHelpRequest {
+  question: string;
+}
+
+export interface CultivationHelpSource {
+  title: string;
+  url: string;
+}
+
+export interface CultivationHelpResponse {
+  status: 'answered' | 'insufficient_evidence';
+  answer: string;
+  sources: CultivationHelpSource[];
+}
+
 export interface ApiErrorDetail {
   code: string;
   message: string;

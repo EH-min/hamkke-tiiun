@@ -9,6 +9,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StringConstraints,
     field_validator,
     model_validator,
 )
@@ -341,6 +342,21 @@ class BuildAlbumTask(_Model):
 class DeleteAccountTask(_Model):
     uid: str
     deletion_id: str
+
+
+class CultivationHelpRequest(_Model):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class CultivationHelpSource(_Model):
+    title: str
+    url: str
+
+
+class CultivationHelpResponse(_Model):
+    status: Literal["answered", "insufficient_evidence"]
+    answer: str
+    sources: list[CultivationHelpSource]
 
 
 class EmptyRequest(_Model):

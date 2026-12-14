@@ -9,6 +9,12 @@
 
 ## 공개 API
 
+### 재배 도움 챗봇
+
+`POST /cultivation-help`는 Firebase 인증과 보호자 동의를 확인한 뒤 틔운 미니 관리 질문에 답한다. 요청은 `{"question":"물 부족 알림이 뜨면 영양제도 넣나요?"}` 형식이며 앞뒤 공백을 제외해 1~500자다. 여러 번 질문할 때는 각 요청에 필요한 상황을 포함한다.
+
+응답은 `status`(`answered` 또는 `insufficient_evidence`), `answer`(한국어 문자열), `sources`(각각 `title`, `url`을 가진 배열)다. 근거가 없으면 출처 배열은 비어 있다. 생성에 실패하면 확인된 공식 자료의 요약을 표시한다. 보호자 동의가 없으면 `403 CONSENT_REQUIRED`를 반환한다.
+
 | 메서드 · 경로 | 요청 | 응답 | 규칙 |
 |---|---|---|---|
 | `POST /cultivations` | `{ kit_id, planted_at }` | `201 { cultivation_id }` | 키트는 로드맵 템플릿에 등록된 `kit_id`만 허용. 진행 중인 재배가 있으면 `409 ACTIVE_EXISTS`. 사용자 문서가 없으면 `404 USER_NOT_FOUND`. `users/{uid}.active_cultivation_id` 설정 |

@@ -8,6 +8,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.firebase import get_firebase_app
 from app.routers.activity_recommendations import router as activity_recommendations_router
+from app.routers.cultivation_help import router as cultivation_help_router
 from app.routers.cultivations import router as cultivations_router
 from app.routers.records import router as records_router
 from app.routers.tasks import router as tasks_router
@@ -26,6 +27,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Together Tiiun API", lifespan=lifespan)
 app.include_router(activity_recommendations_router)
+app.include_router(cultivation_help_router)
 app.include_router(cultivations_router)
 app.include_router(records_router)
 app.include_router(tasks_router)
