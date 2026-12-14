@@ -35,6 +35,9 @@ import { coverPath } from '@/services/records';
 import { growthSituation, situationCopy } from '@/services/situation';
 import type { CultivationDoc } from '@/types/cultivation';
 
+// S4 홈. 오늘의 관리 판단은 서버 계획을 따르고 계획이 없을 때만 관찰 안내를 쓴다.
+// TODO(docs): 초안 외 상태(분석 중·다시 찍기·실패)의 홈 줄 문구는 시안에 없어 "작성 중인 기록"으로 임시로 둔다.
+// TODO(docs): 새 시안의 "첫 일기를 남겼어요"(씨앗 심은 날 첫 기록 뒤)와 "새 재배" 홈 상태는 기록 API·문서가 정해지면 만든다.
 function HomeScreen() {
   const { user } = useAuth();
   const { user: profile } = useUser(user?.uid);
@@ -51,6 +54,8 @@ function HomeScreen() {
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {cultivation?.status === 'active' ? (
           <ActiveHome key={care.key} care={care} uid={user?.uid} cid={activeId} cultivation={cultivation} />
+        ) : cultivation && activeId ? (
+          cultivation.status === 'ended' ? <EndedHome uid={user?.uid} id={activeId} cultivation={cultivation} /> : <PostHarvest uid={user?.uid} id={activeId} cultivation={cultivation} who={who} />
         ) : !activeId && past[0] ? (
           past[0].data.status === 'ended' ? <EndedHome uid={user?.uid} id={past[0].id} cultivation={past[0].data} /> : <PostHarvest uid={user?.uid} id={past[0].id} cultivation={past[0].data} who={who} />
         ) : activeId && !loading ? (
@@ -75,10 +80,10 @@ function ActiveHome({ uid, cid, cultivation, care }: { care: CareView; uid?: str
   const title = stepTitle(cultivation, step) ?? '';
   const [menu, setMenu] = useState(false);
   const last = records?.[0]?.data.record_date;
-  const situation = growthSituation(cultivation, today, last);
-  const copy = safeGuide(situation.code) ? situationCopy(situation, cultivation) : null;
+  const situation = care.plan?.source === 'care_graph' ? null : growthSituation(cultivation, today, last);
+  const copy = situation && safeGuide(situation.code) ? situationCopy(situation, cultivation) : null;
   const ready = care.ready && !care.ended && !care.overlays.length;
-  const stateKey = ready && result !== null ? activityKey(step, last, care.plan, situation.code) : '';
+  const stateKey = ready && result !== null ? activityKey(step, last, care.plan, situation?.code ?? null) : '';
   const activity = useActivityRecommendation(uid, cid, today, stateKey);
   const question = ready ? activity?.childQuestion || care.plan?.today.child_question || copy?.question || guide?.question : '';
 

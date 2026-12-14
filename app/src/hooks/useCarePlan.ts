@@ -38,13 +38,11 @@ export function watchPlan(uid: string, cid: string, receive: (plan?: CarePlan) =
 export function useCarePlan(uid: string, cid: string, today: string, failPlan = false) {
   const key = [uid, cid, today, failPlan].join('/');
   const [state, set] = useState<ViewState>({ key, overlays: [] });
+  if (state.key !== key) set({ key, overlays: [] });
   const refreshUser = useRefreshUser();
-  const session = useRef<{ focus: () => void; act: (input: ActionInput) => void } | null>(null);
+  const session = useRef<{ key: string; focus: () => void; act: (input: ActionInput) => void } | null>(null);
   useEffect(() => {
-    if (!uid || !cid) {
-      set({ key, overlays: [] });
-      return;
-    }
+    if (!uid || !cid) return;
     const api = careApi(uid, cid, failPlan);
     const controller = new AbortController();
     const live = () => !controller.signal.aborted && !view.ended && (careMock || today === todayKst());
@@ -53,7 +51,6 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
       view = { ...view, ...patch };
       set(view);
     }
-    update({});
     let received = false,
       loading = false,
       revision = 0;
@@ -87,7 +84,8 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
       const time = Date.parse(plan.computed_at);
       if (plan.plan_date !== today || !Number.isFinite(time)) return;
       if (view.plan && (time < Date.parse(view.plan.computed_at) || (!action && time === Date.parse(view.plan.computed_at)))) return;
-      if (view.overlays.length && time <= pressedAt && !action) return;
+      if (view.overlays.length && time <= pressedAt && !careMock) return;
+      clearTimeout(fallback);
       clearTimeout(retry);
       retry = undefined;
       update({ plan, ready: true, overlays: [] });
@@ -124,8 +122,8 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
         const { plan, entry } = await api.act(input, controller.signal);
         if (!live()) return;
         if (plan) {
-          queued = false;
           accept(plan, true);
+          queued = !!view.overlays.length;
         } else if (!view.plan || Date.parse(view.plan.computed_at) <= at || careMock) {
           queued = false;
           pressedAt = at;
@@ -150,6 +148,7 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
       }
     }
     session.current = {
+      key,
       focus: () => {
         if (received) focus();
       },
@@ -186,7 +185,7 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
     ...current,
     today,
     act: (input: ActionInput) => {
-      if (state.key === key) session.current?.act(input);
+      if (session.current?.key === key) session.current.act(input);
     },
   };
 }
