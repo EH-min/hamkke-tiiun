@@ -15,13 +15,13 @@ export function KitCard({ kit, selected, onPress, disabled }: { kit: Kit; select
       accessibilityState={{ selected, checked: selected, disabled }}
       style={[styles.card, { borderColor: selected ? colors.green700 : colors.line, borderWidth: selected ? 1.5 : 1 }]}
     >
-      <View style={styles.photoBox}>{photo ? <Image source={photo} style={styles.photo} resizeMode="contain" accessibilityIgnoresInvertColors /> : null}</View>
+      <View style={styles.photoBox}>{photo ? <Image source={photo} style={styles.photo} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}</View>
       <View style={styles.text}>
-        <Text style={styles.name}>
+        <Text style={styles.name} numberOfLines={1}>
           {name}
         </Text>
         {!!detail && (
-          <Text style={styles.detail}>
+          <Text style={styles.detail} numberOfLines={1}>
             {detail}
           </Text>
         )}
@@ -36,11 +36,11 @@ export function KitCard({ kit, selected, onPress, disabled }: { kit: Kit; select
 }
 
 const styles = StyleSheet.create({
-  card: { width: '48%', borderRadius: 12, backgroundColor: colors.raised, overflow: 'hidden' },
-  photoBox: { aspectRatio: 150 / 116, backgroundColor: colors.warm },
+  card: { width: '48.5%', borderRadius: 12, backgroundColor: colors.raised, overflow: 'hidden' },
+  photoBox: { aspectRatio: 1.05, backgroundColor: colors.warm },
   photo: { width: '100%', height: '100%' },
   text: { paddingHorizontal: 10, paddingTop: 8, paddingBottom: 10, minHeight: 56 },
-  name: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: colors.text },
+  name: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.text },
   detail: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 17, color: colors.textSub },
   check: { position: 'absolute', top: 8, right: 8, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.green700, alignItems: 'center', justifyContent: 'center' },
   checkMark: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 17, color: colors.onPrimary },

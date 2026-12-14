@@ -1,6 +1,6 @@
 import { useCanGoBack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
@@ -16,7 +16,7 @@ import { signOut } from '@/services/auth';
 import { useAuth } from '@/hooks/useAuth';
 import { useRefreshUser } from '@/hooks/useUser';
 import { formatMonthDay, parseDate, todayKst, toDateString } from '@/services/kst';
-import { KIT_GROUPS, KITS, kitImage, type KitGroup } from '@/services/kits';
+import { KIT_GROUPS, KITS, type KitGroup } from '@/services/kits';
 
 // S3 재배 시작 (02-ux.md, 04-api.md, Figma 재배 시작): ① 씨앗 키트 고르기(종류 칩 + 사진 카드) → ② 심은 날(달력, 기본 오늘) → POST /cultivations.
 // 성공하면 서버가 users/{uid}.active_cultivation_id를 채우고, users 문서 구독이 그걸 보고 루트 레이아웃이 홈으로 보낸다.
@@ -119,7 +119,6 @@ export default function StartScreen() {
   const kit = KITS.find((k) => k.kit_id === kitId);
 
   if (mode === 'calendar') {
-    const photo = kit && kitImage(kit.kit_id);
     return (
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <AppBar title="심은 날" variant="detail" onBack={() => !locked && setMode('kit')} />
@@ -130,7 +129,6 @@ export default function StartScreen() {
           </View>
           {kit && (
             <View style={styles.pickedKit} accessibilityLabel={`선택한 키트 ${kit.plant_name}`}>
-              {photo && <Image source={photo} resizeMode="contain" style={{ width: 40, height: 40 }} />}
               <View style={{ flex: 1 }}>
                 <Text style={styles.pickedLabel}>선택한 키트</Text>
                 <Text style={styles.pickedName}>{kit.plant_name}</Text>
@@ -306,7 +304,7 @@ const styles = StyleSheet.create({
   kits: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginLeft: -4, marginTop: -6 },
   count: { fontFamily: fonts.regular, fontSize: 12, color: colors.textSub },
-  pickedKit: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 10, paddingRight: 6, minHeight: 50, borderRadius: 8, backgroundColor: colors.surface },
+  pickedKit: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 14, paddingRight: 6, minHeight: 50, borderRadius: 8, backgroundColor: colors.surface },
   changeKit: { minHeight: 48, paddingHorizontal: 8, justifyContent: 'center' },
   pickedLabel: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 17, color: colors.textSub },
   pickedName: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.green800 },
