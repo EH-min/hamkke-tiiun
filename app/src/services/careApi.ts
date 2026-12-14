@@ -23,7 +23,7 @@ function delay(ms: number, signal: AbortSignal) {
 export function careApi(uid: string, cid: string, failPlan = false) {
   const path = '/cultivations/' + encodeURIComponent(cid);
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- 개발 모드에서만 fixture를 읽는다.
-  const fixtures = careMock ? (require('./careMock') as typeof import('./careMock')) : null;
+  const fixtures = __DEV__ && careMock ? (require('./careMock') as typeof import('./careMock')) : null;
   let current = fixtures?.mockPlans[cid];
   return {
     async plan(): Promise<CarePlanResponse> {

@@ -265,4 +265,4 @@ const styles = StyleSheet.create({
 });
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- 개발 미리보기에서만 로드
-export default careMock ? require('@/components/CarePreview').CarePreview : HomeScreen;
+export default __DEV__ && careMock ? require('@/components/CarePreview').CarePreview : HomeScreen;
