@@ -20,6 +20,7 @@ from app.models import (
     RoadmapStep,
     SaveRecordRequest,
 )
+from app.services.care import refresh_plan_best_effort
 from app.services.queue import analysis_task_name, enqueue_analyze_record
 from app.services.stages import calculate_cultivation_progress
 from app.services.storage import delete_photos, object_generation
@@ -521,6 +522,7 @@ def save_record(
         raise _error("INVALID_COVER_INDEX", "Select an available cover photo.", 422)
     if outcome == "album_building":
         raise _error("ALBUM_BUILDING", "앨범을 만드는 중이에요. 잠시 뒤 다시 저장해 주세요.", 409)
+    refresh_plan_best_effort(user["uid"], cultivation_id, "record_saved")
     if cleanup_paths:
         try:
             delete_photos(cleanup_paths)
@@ -934,7 +936,7 @@ def delete_record(
     expected_instance: Annotated[str | None, Query(max_length=64)] = None,
     confirmed_diary: Annotated[bool, Query()] = True,
 ) -> Response:
-    _delete_record(
+    cultivation_id = _delete_record(
         user["uid"],
         rid,
         expected_status=expected_status,
@@ -942,6 +944,7 @@ def delete_record(
         expected_instance=expected_instance,
         confirmed_diary=confirmed_diary,
     )
+    refresh_plan_best_effort(user["uid"], cultivation_id, "record_deleted")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -955,7 +958,7 @@ def _delete_record(
     expected_run: int | None = None,
     expected_instance: str | None = None,
     confirmed_diary: bool = True,
-) -> None:
+) -> str | None:
     client = get_firestore_client()
     user_ref = client.collection("users").document(uid)
     record_ref = user_ref.collection("records").document(rid)
@@ -1093,6 +1096,7 @@ def _delete_record(
     result = finalize_deletion(client.transaction())
     if result == "not_claimed":
         raise _error("RECORD_DELETE_CONFLICT", "Record changed while deletion was in progress.", 409)
+    return (initial_snapshot.to_dict() or {}).get("cultivation_id")
 
 
 def cleanup_ended_cultivation(uid: str, cid: str) -> None:

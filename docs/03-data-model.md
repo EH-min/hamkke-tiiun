@@ -9,9 +9,11 @@
 | `users/{uid}` | 앱(허용 필드) + 서버 | 아이 프로필, 설정, 진행 중인 재배 |
 | `users/{uid}/cultivations/{cid}` | 서버 | 재배 1회 |
 | `users/{uid}/cultivations/{cid}/activity_recommendations/{activityId}` | 서버 | 재배별 가족 활동 추천 (회차별 1개) |
+| `users/{uid}/cultivations/{cid}/care_logs/{entry_key}` | 서버 | 관리 완료·미룸·취소와 확인 질문 답 (2026-12-14 개편. 할 일·질문 하나에 문서 하나) |
+| `users/{uid}/cultivations/{cid}/care_plans/current` | 서버 | 오늘의 관리 계획 (재배 관리 그래프 결과, `05-agent.md`) |
 | `users/{uid}/records/{rid}` | 서버 | 기록 1개 (사진 1~5장) |
 | `users/{uid}/albums/{cid}` | 서버 | 재배 1회의 앨범 (문서 id = cultivation id) |
-| `users/{uid}/daily_push_state/current` | 서버 | 최근 가이드 변경 비교 기준 |
+| `users/{uid}/daily_push_state/current` | 서버 | 최근 가이드 변경 비교 기준. 2026-12-14 개편 뒤에는 이미 보낸 알림 키(`pushed_keys`) |
 | `users/{uid}/daily_push_deliveries/{YYYY-MM-DD}` | 서버 | 해당 KST 날짜의 가이드 푸시·Expo 영수증·중복 방지 상태 |
 
 ## 공통 값 (enums)
@@ -33,6 +35,17 @@ export type StageSource = 'ai' | 'parent' | 'date';
 export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL' | 'CONSENT_REQUIRED';
 export type ChangeKind = 'sprouted' | 'more_leaves' | 'grew' | 'flowered' | 'similar';  // 지난 기록 대비 변화
 export type CareSign = 'brown_tips' | 'yellowing' | 'drooping' | 'white_spots';  // 관찰 메모 신호
+// 2026-12-14 개인화 재배 가이드 개편 (05-agent.md "재배 관리 그래프")
+export type CareTaskType = 'weekly_care' | 'thinning' | 'extension_pole' | 'germination_check' | 'harvest_check' | 'observe';
+export type CareLogType = 'weekly_care' | 'thinning' | 'extension_pole' | 'water_refill';   // 완료를 기록할 수 있는 것
+export type CareLogState = 'done' | 'snoozed' | 'canceled';
+export type CareTaskState = 'due' | 'overdue' | 'observe';
+export type CareQuestionType = 'confirm_thinning' | 'confirm_weekly_care' | 'extension_height';
+export type CareAnswer = 'yes' | 'no' | 'unsure';
+export type CareCheckType = 'germination_delay' | 'growth_stall' | 'care_sign';
+export type CarePlanSource = 'care_graph' | 'rules_fallback';
+export type CarePlanTrigger = 'cultivation_created' | 'home' | 'care_action' | 'record_saved' | 'record_deleted' | 'daily_push';
+export type CareAction = 'done' | 'snooze' | 'undo' | 'answer';
 ```
 
 `GrowthStage` → `RoadmapStep`: `no_sprout`→`wait` (심은 날 기록은 `plant`) · `sprout`→`sprout` · `leaf_growth`→`leaf` · `harvest_bloom`→`harvest`
@@ -102,7 +115,7 @@ interface ActivityRecommendationDoc {
   status: 'suggested';
   source: 'gemini';
   cadence_slot: number;             // 0부터 시작해 5일마다 증가. 지난 회차는 보충하지 않음
-  state_key?: string;               // 만들 때의 지금 상태 '{display_step}.{situation|none}.{마지막 기록일|-}' (05-agent.md)
+  state_key?: string;               // 만들 때의 지금 상태 '{display_step}.{activity_situation}.{마지막 기록일|-}.{care_basis}' (05-agent.md "관리 계획 연동", 2026-12-14). 개편 전 문서는 '{display_step}.{situation|none}.{마지막 기록일|-}'
   situation?: SituationCode;        // 만들 때의 상황 코드. 해당 상황이 없으면 없음
   scheduled_date: string;           // 'YYYY-MM-DD' KST
   activity_type: ActivityRecommendationType;
@@ -117,6 +130,94 @@ type ActivityRecommendationType = 'observe' | 'imagine' | 'draw' | 'talk' | 'dec
 // 개편 전에 저장된 추천 문서의 situation에는 'long_gap'이 남아 있을 수 있다. 읽을 때는 모르는 값으로 보고 무시한다.
 type SituationCode = 'waiting_early' | 'waiting' | 'waiting_long' | 'just_sprouted' | 'thinning_check'
   | 'nutrient_day' | 'leaf_growing' | 'harvest_check';
+
+// users/{uid}/cultivations/{cid}/care_logs/{entry_key}  — 2026-12-14 개편
+// 문서 id = entry_key. 같은 할 일·질문은 문서 하나를 고쳐 쓴다(두 번 눌러도 하나).
+interface CareLogDoc {
+  entry_key: string;               // task_key(할 일) 또는 question_key(질문). 형식은 05-agent.md
+  entry_type: 'task' | 'answer';
+  log_type?: CareLogType;          // entry_type=task일 때만
+  state?: CareLogState;            // entry_type=task일 때만
+  performed_date?: string;         // state=done. 'YYYY-MM-DD' KST, planted_at ~ 오늘
+  snooze_until?: string;           // state=snoozed. 오늘+1 ~ 오늘+3
+  previous_state?: 'done' | 'snoozed';  // state=canceled일 때 취소 직전 상태
+  question_type?: CareQuestionType;  // entry_type=answer일 때만
+  answer?: CareAnswer;             // entry_type=answer일 때만
+  answered_date?: string;          // entry_type=answer. KST
+  source: 'user' | 'photo_confirm';  // photo_confirm = 사진 분석 확인 질문에 [네]로 완료
+  record_id?: string;              // source=photo_confirm이거나 confirm_* 답일 때 근거 기록
+  request_ids: string[];           // 이 기록에 적용한 요청 id(앱이 누를 때마다 만든 UUID), 오래된 것부터 최대 20개. 여기 있는 id가 다시 오면 바꾸지 않는다 (2026-12-14 교차 검토)
+  created_at: Timestamp; updated_at: Timestamp;
+}
+
+// users/{uid}/cultivations/{cid}/care_plans/current  — 2026-12-14 개편, 재배 관리 그래프 결과
+interface CarePlanDoc {
+  schema_version: 1;
+  plan_date: string;               // 계산한 KST 날짜. 오늘이 아니면 앱은 다시 계산을 요청한다
+  source: CarePlanSource;          // rules_fallback = 관리 행동 없이 관찰만
+  trigger: CarePlanTrigger;
+  input_hash: string;              // 같은 입력이면 다시 쓰지 않는다
+  step: RoadmapStep;               // display_step
+  days_grown: number;              // d
+  situation?: SituationCode;       // 기존 지금 상태 코드(가족 활동·일기 호환). 없으면 없음
+  today: CareTask;                 // 항상 하나 (관찰 포함)
+  upcoming: CareUpcoming[];        // 최대 2, 날짜순
+  status_lines: CareStatusLine[];  // 최대 3
+  question?: CareQuestion;
+  check?: CareCheck;
+  path: string[];                  // 지나온 그래프 노드 이름 (발표·디버그용, 개인정보 없음)
+  computed_at: Timestamp;
+}
+
+interface CareTask {
+  task_key: string;                // weekly_care-2026-12-08 · thinning · extension_pole · germination_check · harvest_check · observe-2026-12-14
+  task_type: CareTaskType;
+  state: CareTaskState;
+  due_date?: string;               // weekly_care·thinning·extension_pole
+  headline: string;
+  guide: string;
+  reason?: string;                 // 왜 오늘인지 한 줄 (observe에는 없음)
+  child_question: string;
+  method_title?: string;
+  method?: ManagementGuideMethod;
+  can_complete: boolean;           // [했어요]·[내일 할게요] 버튼을 보여 줄지 (weekly_care·thinning·extension_pole)
+  push?: string;                   // 알림 대상일 때 본문
+  fact_ids: string[];              // server/config/care_facts.json
+  source_url: string;
+}
+
+interface CareUpcoming {
+  task_key: string;
+  task_type: CareTaskType;
+  title: string;                   // "물탱크 청소·영양제", "솎아주기", "수확 확인"
+  due_date?: string;               // 없으면 when_text
+  when_text?: string;              // "새싹이 나오면"
+  snoozed?: boolean;
+}
+
+interface CareStatusLine {
+  log_type: CareLogType;
+  text: string;                    // "물탱크 청소·영양제 · 12월 13일 완료" / "솎아주기 · 아직 기록 없음"
+  done_date?: string;
+  entry_key?: string;              // 이 줄이 가리키는 관리 기록(`care_logs` 문서 id). done_date나 can_undo가 있으면 필수. [되돌리기]는 이 값으로 `undo`를 보낸다
+  can_undo: boolean;               // 오늘(KST) 만들거나 바꾼 완료 기록이면 true. 사진 확인으로 지난 날짜에 완료한 기록도 오늘 만들었으면 true
+}
+
+interface CareQuestion {
+  question_key: string;            // confirm_thinning-{record_id} · confirm_weekly_care-{record_id} · extension_height-{날짜}
+  question_type: CareQuestionType;
+  text: string;
+  options: { answer: CareAnswer; label: string }[];
+  record_id?: string;              // confirm_*의 근거 기록
+}
+
+interface CareCheck {
+  check_type: CareCheckType;
+  title: string;
+  reason: string;
+  items: { text: string; fact_id: string; state: 'check' | 'done'; done_date?: string }[];
+  source_url: string;
+}
 
 // users/{uid}/records/{rid}
 interface RecordDoc {
@@ -426,6 +527,25 @@ analyzing ─(updated_at 5분 넘게 그대로 → 다시 시도: POST /records/
 
 `▶ analyzing`으로 들어가는 모든 전이(처음 생성 제외)는 `analysis_run += 1`을 같은 쓰기에서 한다. 처음 생성은 `analysis_run = 1`.
 
+## 관리 기록 상태 전이 (2026-12-14 개편)
+
+```
+(없음) ─[했어요]──▶ done ─[되돌리기]──▶ canceled(previous_state=done) ─[했어요]──▶ done
+(없음) ─[내일 할게요]─▶ snoozed ─[했어요]──▶ done
+                       └─[되돌리기]─▶ canceled(previous_state=snoozed)
+snoozed ─(snooze_until 도착)─▶ 그날 그래프가 다시 판단 (문서는 그대로)
+답: (없음) ─[네/아직/모르겠어요]─▶ answer 저장 (다시 답하면 덮어씀. 되돌리기 없음)
+```
+
+- **중복·지연 요청 (2026-12-14 교차 검토 보완)**: 요청 id는 마지막 하나가 아니라 그 기록에 적용한 id 목록(`request_ids`, 최대 20개)과 비교한다. 목록에 있으면 상태를 바꾸지 않고 현재 기록을 `replayed: true`로 돌려준다. 그래서 **완료 A → 되돌리기 B → 늦게 도착한 완료 A 재전송**이면 A가 목록에 있으므로 `canceled`가 유지된다. 새 id는 상태를 바꾸든 안 바꾸든 목록 끝에 더하고, 20개를 넘으면 오래된 것부터 버린다(앱 재시도는 몇 초 안에 끝나므로 충분하다)
+- 확인 질문에 [네]로 만든 완료(`source=photo_confirm`)는 답 기록(`confirm_*-{record_id}`)의 `request_ids`로 막는다. 답을 늦게 다시 보내도 replay라 이미 되돌린 완료가 다시 생기지 않는다
+- 다른 `request_id`라도 결과가 같으면(이미 `done`인데 [했어요]) 상태는 바꾸지 않고 `changed: false`
+- 읽기·판단·쓰기는 한 트랜잭션 안에서 한다. 같은 기록에 두 요청이 겹치면 트랜잭션 재시도로 순서대로 처리된다
+- 관리 기록은 지우지 않는다. 취소도 `canceled`로 남긴다
+- **재배가 끝나면**(`done`·`ended`) 관리 기록과 계획은 재배 문서 아래에 그대로 남고 더 쓰지 않는다(API가 `409 CULTIVATION_ENDED`). 재배 종료 정리 작업(`/tasks/cleanup-ended-cultivations`)은 관리 기록을 지우지 않는다
+- **계정을 삭제하면** `users/{uid}` 재귀 정리(`DELETE /me`)에 함께 지워진다. 별도 처리가 필요 없다
+- 개편 전에 만든 재배에는 관리 기록이 없다. 그래프는 "기록 없음"으로 계산한다(첫 주간 관리 예정일 = `planted_at + 7`, 기록 없이 7일이 지나면 다음 회차로 넘어감)
+
 ## Storage
 
 - 경로: `users/{uid}/records/{rid}/{photo_id}.jpg` 또는 `.png` (`photo_id`는 앱이 만드는 무작위 id, 덮어쓰기 없음). 경로 확장자와 Storage `contentType`을 일치시킨다.
@@ -439,6 +559,7 @@ analyzing ─(updated_at 5분 넘게 그대로 → 다시 시도: POST /records/
 - `records`: (`cultivation_id` ASC, `status` ASC, `record_date` ASC) — 홈 "초안 도착", 단계 재계산
 - `records`: (`cultivation_id` ASC, `status` ASC, `record_date` DESC, `created_at` DESC) — 홈 "최근 기록"(저장된 기록 최근 3개, 같은 날짜는 나중에 올린 기록이 먼저). 내림차순 정렬 쿼리는 오름차순 인덱스로 처리되지 않는다
 - (여유 되면) 컬렉션 그룹 `records`: (`status` ASC, `created_at` ASC) — 7일 정리
+- `care_logs`, `care_plans`: 재배 문서 아래에서 전부 읽거나 문서 id로 읽으므로 새 인덱스가 필요 없다 (2026-12-14)
 
 ## 보안 규칙 (앱 개발자 관리, 배포 전 에뮬레이터로 확인)
 
@@ -498,5 +619,7 @@ service firebase.storage {
   }
 }
 ```
+
+**2026-12-14 개편 확인**: 새 경로 `care_logs`, `care_plans`는 `users/{uid}/{collection}/{document}/{sub=**}` 규칙에 들어간다. 본인 읽기만 되고 쓰기는 서버만 하므로 **Firestore Rules를 바꾸지 않는다.** 관리 기록은 앱이 직접 쓰지 않고 `POST /cultivations/{cid}/care-actions`로만 바꾼다. 알림 중복 방지 키(`pushed_keys`)는 앱이 읽을 수 없는 `daily_push_state`에 둔다.
 
 Storage Rules가 `firestore.exists()`를 사용하므로 최초 배포는 IAM 권한을 설정한 뒤 Rules를 배포하는 `bash firebase/deploy_rules.sh <GCP_PROJECT_ID>`를 사용한다. 계정 삭제 복구용 Scheduler는 `bash server/deploy_cleanup_scheduler.sh`로 생성·갱신한다.

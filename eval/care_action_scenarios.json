@@ -1,0 +1,717 @@
+{
+ "version": "2026-12-14",
+ "spec": "docs/03-data-model.md 관리 기록 상태 전이 · docs/04-api.md care-actions · docs/06-app.md plan_error 처리",
+ "note": "requests는 순서대로 같은 재배에 보낸다. plan_error 시나리오는 계획 계산을 실패시키는 가짜 함수로 만든다. app은 Codex 앱 테스트 기준",
+ "scenarios": [
+  {
+   "id": "A01",
+   "title": "같은 request_id 재시도 → replay",
+   "input": {
+    "cultivation": {
+     "kit_id": "cheongchima_lettuce",
+     "planted_at": "2026-11-30",
+     "status": "active",
+     "current_step": "sprout",
+     "step_done_at": {
+      "plant": "2026-11-30",
+      "sprout": "2026-12-10"
+     }
+    },
+    "today": "2026-12-14",
+    "care_logs": [],
+    "records": []
+   },
+   "requests": [
+    {
+     "request_id": "req-done-A",
+     "action": "done",
+     "entry_key": "thinning"
+    },
+    {
+     "request_id": "req-done-A",
+     "action": "done",
+     "entry_key": "thinning"
+    }
+   ],
+   "expect": {
+    "responses": [
+     {
+      "changed": true,
+      "replayed": false,
+      "state": "done"
+     },
+     {
+      "changed": false,
+      "replayed": true,
+      "state": "done"
+     }
+    ],
+    "final": {
+     "state": "done",
+     "request_ids": [
+      "req-done-A"
+     ]
+    }
+   }
+  },
+  {
+   "id": "A02",
+   "title": "완료 A → 되돌리기 B → 늦게 온 완료 A → 취소 유지",
+   "input": {
+    "cultivation": {
+     "kit_id": "cheongchima_lettuce",
+     "planted_at": "2026-11-30",
+     "status": "active",
+     "current_step": "sprout",
+     "step_done_at": {
+      "plant": "2026-11-30",
+      "sprout": "2026-12-10"
+     }
+    },
+    "today": "2026-12-14",
+    "care_logs": [],
+    "records": []
+   },
+   "requests": [
+    {
+     "request_id": "req-done-A",
+     "action": "done",
+     "entry_key": "thinning"
+    },
+    {
+     "request_id": "req-undo-B",
+     "action": "undo",
+     "entry_key": "thinning"
+    },
+    {
+     "request_id": "req-done-A",
+     "action": "done",
+     "entry_key": "thinning"
+    }
+   ],
+   "expect": {
+    "responses": [
+     {
+      "changed": true,
+      "replayed": false,
+      "state": "done"
+     },
+     {
+      "changed": true,
+      "replayed": false,
+      "state": "canceled"
+     },
+     {
+      "changed": false,
+      "replayed": true,
+      "state": "canceled"
+     }
+    ],
+    "final": {
+     "state": "canceled",
+     "previous_state": "done",
+     "request_ids": [
+      "req-done-A",
+      "req-undo-B"
+     ]
+    }
+   },
+   "note": "Codex 교차 검토 2번"
+  },
+  {
+   "id": "A03",
+   "title": "되돌린 뒤 새로 누른 완료 C는 반영",
+   "input": {
+    "cultivation": {
+     "kit_id": "cheongchima_lettuce",
+     "planted_at": "2026-11-30",
+     "status": "active",
+     "current_step": "sprout",
+     "step_done_at": {
+      "plant": "2026-11-30",
+      "sprout": "2026-12-10"
+     }
+    },
+    "today": "2026-12-14",
+    "care_logs": [],
+    "records": []
+   },
+   "requests": [
+    {
+     "request_id": "req-done-A",
+     "action": "done",
+     "entry_key": "thinning"
+    },
+    {
+     "request_id": "req-undo-B",
+     "action": "undo",
+     "entry_key": "thinning"
+    },
+    {
+     "request_id": "req-done-C",
+     "action": "done",
+     "entry_key": "thinning"
+    }
+   ],
+   "expect": {
+    "responses": [
+     {
+      "state": "done"
+     },
+     {
+      "state": "canceled"
+     },
+     {
+      "changed": true,
+      "replayed": false,
+      "state": "done"
+     }
+    ],
+    "final": {
+     "state": "done",
+     "request_ids": [
+      "req-done-A",
+      "req-undo-B",
+      "req-done-C"
+     ]
+    }
+   }
+  },
+  {
+   "id": "A04",
+   "title": "이미 완료인데 다른 id로 [했어요] → changed=false",
+   "input": {
+    "cultivation": {
+     "kit_id": "cheongchima_lettuce",
+     "planted_at": "2026-11-30",
+     "status": "active",
+     "current_step": "sprout",
+     "step_done_at": {
+      "plant": "2026-11-30",
+      "sprout": "2026-12-10"
+     }
+    },
+    "today": "2026-12-14",
+    "care_logs": [
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-12-14",
+      "source": "user",
+      "request_ids": [
+       "req-done-A"
+      ]
+     }
+    ],
+    "records": []
+   },
+   "requests": [
+    {
+     "request_id": "req-done-X",
+     "action": "done",
+     "entry_key": "thinning"
+    }
+   ],
+   "expect": {
+    "responses": [
+     {
+      "changed": false,
+      "replayed": false,
+      "state": "done"
+     }
+    ],
+    "final": {
+     "state": "done",
+     "request_ids": [
+      "req-done-A",
+      "req-done-X"
+     ]
+    }
+   }
+  },
+  {
+   "id": "A05",
+   "title": "기록이 없는데 되돌리기 → changed=false",
+   "input": {
+    "cultivation": {
+     "kit_id": "cheongchima_lettuce",
+     "planted_at": "2026-11-30",
+     "status": "active",
+     "current_step": "sprout",
+     "step_done_at": {
+      "plant": "2026-11-30",
+      "sprout": "2026-12-10"
+     }
+    },
+    "today": "2026-12-14",
+    "care_logs": [],
+    "records": []
+   },
+   "requests": [
+    {
+     "request_id": "req-undo-B",
+     "action": "undo",
+     "entry_key": "thinning"
+    }
+   ],
+   "expect": {
+    "responses": [
+     {
+      "changed": false,
+      "replayed": false
+     }
+    ],
+    "final": {
+     "exists": false
+    }
+   }
+  },
+  {
+   "id": "A06",
+   "title": "미루기 → 완료",
+   "input": {
+    "cultivation": {
+     "kit_id": "cheongchima_lettuce",
+     "planted_at": "2026-11-30",
+     "status": "active",
+     "current_step": "sprout",
+     "step_done_at": {
+      "plant": "2026-11-30",
+      "sprout": "2026-12-10"
+     }
+    },
+    "today": "2026-12-14",
+    "care_logs": [],
+    "records": []
+   },
+   "requests": [
+    {
+     "request_id": "req-snz-A",
+     "action": "snooze",
+     "entry_key": "thinning"
+    },
+    {
+     "request_id": "req-done-B",
+     "action": "done",
+     "entry_key": "thinning"
+    }
+   ],
+   "expect": {
+    "responses": [
+     {
+      "state": "snoozed",
+      "snooze_until": "2026-12-15"
+     },
+     {
+      "state": "done"
+     }
+    ],
+    "final": {
+     "state": "done"
+    }
+   }
+  },
+  {
+   "id": "A07",
+   "title": "미루기 A → 되돌리기 B → 늦게 온 미루기 A → 취소 유지",
+   "input": {
+    "cultivation": {
+     "kit_id": "cheongchima_lettuce",
+     "planted_at": "2026-11-30",
+     "status": "active",
+     "current_step": "sprout",
+     "step_done_at": {
+      "plant": "2026-11-30",
+      "sprout": "2026-12-10"
+     }
+    },
+    "today": "2026-12-14",
+    "care_logs": [],
+    "records": []
+   },
+   "requests": [
+    {
+     "request_id": "req-snz-A",
+     "action": "snooze",
+     "entry_key": "thinning"
+    },
+    {
+     "request_id": "req-undo-B",
+     "action": "undo",
+     "entry_key": "thinning"
+    },
+    {
+     "request_id": "req-snz-A",
+     "action": "snooze",
+     "entry_key": "thinning"
+    }
+   ],
+   "expect": {
+    "responses": [
+     {
+      "state": "snoozed"
+     },
+     {
+      "state": "canceled"
+     },
+     {
+      "replayed": true,
+      "state": "canceled"
+     }
+    ],
+    "final": {
+     "state": "canceled",
+     "previous_state": "snoozed"
+    }
+   }
+  },
+  {
+   "id": "A08",
+   "title": "확인 질문 [네] → 솎아주기 완료 → 되돌리기 → 늦게 온 [네] 재전송",
+   "input": {
+    "cultivation": {
+     "kit_id": "cheongchima_lettuce",
+     "planted_at": "2026-11-30",
+     "status": "active",
+     "current_step": "sprout",
+     "step_done_at": {
+      "plant": "2026-11-30",
+      "sprout": "2026-12-10"
+     }
+    },
+    "today": "2026-12-14",
+    "care_logs": [],
+    "records": [
+     {
+      "record_id": "rT1",
+      "record_date": "2026-12-13",
+      "stage": "sprout",
+      "activities": [
+       "thinning"
+      ]
+     }
+    ]
+   },
+   "requests": [
+    {
+     "request_id": "req-ans-A",
+     "action": "answer",
+     "entry_key": "confirm_thinning-rT1",
+     "answer": "yes"
+    },
+    {
+     "request_id": "req-undo-B",
+     "action": "undo",
+     "entry_key": "thinning"
+    },
+    {
+     "request_id": "req-ans-A",
+     "action": "answer",
+     "entry_key": "confirm_thinning-rT1",
+     "answer": "yes"
+    }
+   ],
+   "expect": {
+    "responses": [
+     {
+      "changed": true,
+      "answer": "yes"
+     },
+     {
+      "state": "canceled"
+     },
+     {
+      "replayed": true,
+      "answer": "yes"
+     }
+    ],
+    "final": {
+     "thinning": {
+      "state": "canceled",
+      "source": "photo_confirm"
+     },
+     "answer_request_ids": [
+      "req-ans-A"
+     ]
+    }
+   },
+   "note": "답 기록의 request_ids로 막는다 · 2026-12-14: 질문 근거 기록 rT1을 입력에 명시 (전에는 테스트가 만들어 넣음)"
+  },
+  {
+   "id": "A09",
+   "title": "request_ids는 20개까지, 오래된 것부터 버림",
+   "input": {
+    "cultivation": {
+     "kit_id": "cheongchima_lettuce",
+     "planted_at": "2026-11-30",
+     "status": "active",
+     "current_step": "sprout",
+     "step_done_at": {
+      "plant": "2026-11-30",
+      "sprout": "2026-12-10"
+     }
+    },
+    "today": "2026-12-14",
+    "care_logs": [
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-12-14",
+      "source": "user",
+      "request_ids": [
+       "req-00",
+       "req-01",
+       "req-02",
+       "req-03",
+       "req-04",
+       "req-05",
+       "req-06",
+       "req-07",
+       "req-08",
+       "req-09",
+       "req-10",
+       "req-11",
+       "req-12",
+       "req-13",
+       "req-14",
+       "req-15",
+       "req-16",
+       "req-17",
+       "req-18",
+       "req-19"
+      ]
+     }
+    ],
+    "records": []
+   },
+   "requests": [
+    {
+     "request_id": "req-new",
+     "action": "undo",
+     "entry_key": "thinning"
+    }
+   ],
+   "expect": {
+    "final": {
+     "state": "canceled",
+     "request_ids_len": 20,
+     "request_ids_first": "req-01",
+     "request_ids_last": "req-new"
+    }
+   }
+  },
+  {
+   "id": "A10",
+   "title": "계획 계산 실패(done) → 기록은 저장, plan_error",
+   "input": {
+    "cultivation": {
+     "kit_id": "cheongchima_lettuce",
+     "planted_at": "2026-11-30",
+     "status": "active",
+     "current_step": "sprout",
+     "step_done_at": {
+      "plant": "2026-11-30",
+      "sprout": "2026-12-10"
+     }
+    },
+    "today": "2026-12-14",
+    "care_logs": [],
+    "records": []
+   },
+   "requests": [
+    {
+     "request_id": "req-done-A",
+     "action": "done",
+     "entry_key": "thinning"
+    }
+   ],
+   "expect": {
+    "responses": [
+     {
+      "changed": true,
+      "plan_error": "CARE_PLAN_UNAVAILABLE",
+      "has_plan": false,
+      "state": "done"
+     }
+    ],
+    "app": "카드에 '기록했어요', 상태 줄 [되돌리기]=entry.entry_key, 3초 뒤 care-plan 1회"
+   }
+  },
+  {
+   "id": "A11",
+   "title": "계획 계산 실패(snooze)",
+   "input": {
+    "cultivation": {
+     "kit_id": "cheongchima_lettuce",
+     "planted_at": "2026-11-30",
+     "status": "active",
+     "current_step": "sprout",
+     "step_done_at": {
+      "plant": "2026-11-30",
+      "sprout": "2026-12-10"
+     }
+    },
+    "today": "2026-12-14",
+    "care_logs": [],
+    "records": []
+   },
+   "requests": [
+    {
+     "request_id": "req-snz-A",
+     "action": "snooze",
+     "entry_key": "thinning"
+    }
+   ],
+   "expect": {
+    "responses": [
+     {
+      "plan_error": "CARE_PLAN_UNAVAILABLE",
+      "state": "snoozed"
+     }
+    ],
+    "app": "카드에 '내일 다시 알려 드릴게요', 다음 일정은 그대로"
+   }
+  },
+  {
+   "id": "A12",
+   "title": "계획 계산 실패(undo)",
+   "input": {
+    "cultivation": {
+     "kit_id": "cheongchima_lettuce",
+     "planted_at": "2026-11-30",
+     "status": "active",
+     "current_step": "sprout",
+     "step_done_at": {
+      "plant": "2026-11-30",
+      "sprout": "2026-12-10"
+     }
+    },
+    "today": "2026-12-14",
+    "care_logs": [
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-12-14",
+      "source": "user",
+      "request_ids": [
+       "req-done-A"
+      ]
+     }
+    ],
+    "records": []
+   },
+   "requests": [
+    {
+     "request_id": "req-undo-B",
+     "action": "undo",
+     "entry_key": "thinning"
+    }
+   ],
+   "expect": {
+    "responses": [
+     {
+      "plan_error": "CARE_PLAN_UNAVAILABLE",
+      "state": "canceled"
+     }
+    ],
+    "app": "상태 줄에서 완료 날짜와 [되돌리기]를 빼고 '되돌렸어요'. 할 일을 다시 띄우지 않음"
+   }
+  },
+  {
+   "id": "A13",
+   "title": "계획 계산 실패(answer)",
+   "input": {
+    "cultivation": {
+     "kit_id": "cheongchima_lettuce",
+     "planted_at": "2026-11-30",
+     "status": "active",
+     "current_step": "sprout",
+     "step_done_at": {
+      "plant": "2026-11-30",
+      "sprout": "2026-12-10"
+     }
+    },
+    "today": "2026-12-14",
+    "care_logs": [],
+    "records": []
+   },
+   "requests": [
+    {
+     "request_id": "req-ans-A",
+     "action": "answer",
+     "entry_key": "extension_height-2026-12-14",
+     "answer": "yes"
+    }
+   ],
+   "expect": {
+    "responses": [
+     {
+      "plan_error": "CARE_PLAN_UNAVAILABLE",
+      "answer": "yes"
+     }
+    ],
+    "app": "질문 카드만 닫음. 연장 막대 카드를 앱이 만들지 않음"
+   }
+  },
+  {
+   "id": "A14",
+   "title": "상태 줄 되돌리기는 줄의 entry_key로 (주간 관리 회차)",
+   "input": {
+    "cultivation": {
+     "kit_id": "cheongchima_lettuce",
+     "planted_at": "2026-11-30",
+     "status": "active",
+     "current_step": "sprout",
+     "step_done_at": {
+      "plant": "2026-11-30",
+      "sprout": "2026-12-10"
+     }
+    },
+    "today": "2026-12-14",
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-07",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-14",
+      "source": "user",
+      "request_ids": [
+       "req-w"
+      ]
+     }
+    ],
+    "records": []
+   },
+   "requests": [
+    {
+     "request_id": "req-undo-B",
+     "action": "undo",
+     "entry_key": "weekly_care-2026-12-07"
+    }
+   ],
+   "expect": {
+    "responses": [
+     {
+      "changed": true,
+      "state": "canceled"
+     }
+    ],
+    "final": {
+     "state": "canceled"
+    }
+   },
+   "note": "'weekly_care-2026-12-14'(오늘 날짜)로 추측해 보내면 INVALID_ENTRY_KEY 또는 changed=false가 되어 취소가 안 된다"
+  }
+ ],
+ "fields": {
+  "input.records": "이 재배의 저장된 roadmap 기록. confirm_* 답의 근거 기록은 여기에 있어야 한다 (04-api.md)",
+  "input.cultivation": "current_step·step_done_at까지 적는다. 테스트는 여기 없는 값을 채우지 않는다"
+ }
+}

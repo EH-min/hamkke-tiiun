@@ -11,6 +11,7 @@ from google.genai import types
 from langgraph.graph import END, StateGraph
 from pydantic import BaseModel, Field
 
+from agent.care_graph import activity_basis
 from app.firestore import get_firestore_client
 from app.models import ActivityRecommendationType
 from app.services.gemini import get_gemini_client, get_gemini_model
@@ -103,8 +104,13 @@ def load_context(state: ActivityState) -> dict:
     record_values.sort(key=lambda values: str(values.get("record_date", "")), reverse=True)
     last_record_date = str(record_values[0].get("record_date", ""))[:10] if record_values else None
     situation = growth_situation(cultivation, today, last_record_date)
-    # 같은 회차라도 지금 상태(단계·상황·마지막 기록일)가 바뀌면 새 추천을 만든다 (05-agent.md)
-    state_key = f"{situation['step']}.{situation['code'] or 'none'}.{last_record_date or '-'}"
+    # 관리 기준 = 오늘의 유효한 관리 계획(읽기만). 완료·미룬 관리는 활동으로 권하지 않는다 (05-agent.md "관리 계획 연동")
+    plan_snapshot = cultivation_ref.collection("care_plans").document("current").get()
+    plan = plan_snapshot.to_dict() if plan_snapshot.exists else None
+    activity_situation, care_basis = activity_basis(plan, cultivation, today.isoformat())
+    situation = {**situation, "code": None if activity_situation == "none" else activity_situation}
+    # 같은 회차라도 단계·활동 상황·마지막 기록일·오늘 할 일이 바뀌면 새 추천을 만든다
+    state_key = f"{situation['step']}.{activity_situation}.{last_record_date or '-'}.{care_basis}"
     activity_id = f"slot-{cadence_slot}-{hashlib.sha1(state_key.encode()).hexdigest()[:8]}"
     activity_ref = cultivation_ref.collection("activity_recommendations").document(activity_id)
     existing = activity_ref.get()

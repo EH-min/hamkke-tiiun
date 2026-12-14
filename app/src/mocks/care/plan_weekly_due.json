@@ -1,0 +1,70 @@
+{
+  "plan": {
+    "schema_version": 1,
+    "plan_date": "2026-12-14",
+    "source": "care_graph",
+    "trigger": "home",
+    "input_hash": "mock-2026-12-14-weekly_care-2026-12-14",
+    "step": "wait",
+    "days_grown": 7,
+    "today": {
+      "task_key": "weekly_care-2026-12-14",
+      "task_type": "weekly_care",
+      "state": "due",
+      "due_date": "2026-12-14",
+      "headline": "오늘은 물탱크를 씻고 영양제를 넣는 날이에요",
+      "guide": "물탱크의 물을 버리고 씻은 뒤, 새 물과 영양제 A·B를 1개씩 넣어요. 씻고 넣는 건 보호자가 해 주세요.",
+      "reason": "심은 지 일주일이 지나 첫 주간 관리를 할 때예요.",
+      "child_question": "영양제 A와 B를 같이 찾아볼까?",
+      "method_title": "물탱크 청소 방법",
+      "method": {
+        "steps": [
+          "보호자가 본체에서 물탱크를 빼고 씨앗 키트를 꺼내요.",
+          "물탱크와 커버를 분리하고 남은 물을 버려요.",
+          "흐르는 물과 부드러운 수세미로 씻어요. 거친 솔·락스·알코올은 쓰지 않아요.",
+          "다시 조립하고 씨앗 키트를 끼운 뒤 본체에 끝까지 밀어 넣어요.",
+          "영양제 A와 B를 1개씩 넣고, 부표가 커버와 맞을 때까지 물을 채워요."
+        ],
+        "source_url": "https://www.lge.co.kr/support/solutions-20152564788535"
+      },
+      "can_complete": true,
+      "fact_ids": [
+        "weekly_tank_change",
+        "nutrient_dose",
+        "tank_clean_steps",
+        "tank_clean_caution"
+      ],
+      "source_url": "https://www.lge.co.kr/support/solutions-20152564788535",
+      "push": "오늘은 물탱크를 씻고 영양제를 넣는 날이에요. 넣는 건 보호자가 해 주세요."
+    },
+    "upcoming": [
+      {
+        "task_key": "thinning",
+        "task_type": "thinning",
+        "title": "솎아주기",
+        "when_text": "새싹이 나오면"
+      }
+    ],
+    "status_lines": [
+      {
+        "log_type": "weekly_care",
+        "text": "물탱크 청소·영양제 · 아직 기록 없음",
+        "can_undo": false
+      }
+    ],
+    "path": [
+      "load_context",
+      "check_inputs",
+      "derive_state",
+      "detect_signals",
+      "collect_tasks",
+      "apply_logs",
+      "prioritize",
+      "compose",
+      "validate",
+      "save_plan"
+    ],
+    "computed_at": "2026-12-14T09:01:00+09:00",
+    "situation": "nutrient_day"
+  }
+}
