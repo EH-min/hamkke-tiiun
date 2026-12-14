@@ -11,13 +11,11 @@
       "task_key": "observe-2026-12-14",
       "task_type": "observe",
       "state": "observe",
-      "headline": "아직 싹을 기다리는 중이에요",
-      "guide": "아직 싹이 안 보여도 괜찮아요. 틔운 미니는 싹이 트는 데 10~28일 걸리고, 방 온도가 17~27℃일 때 잘 자라요.",
+      "headline": "싹 기다리기",
+      "guide": "싹이 나오는지 살펴봐요.",
       "child_question": "싹이 나오면 무슨 색일까?",
       "can_complete": false,
-      "fact_ids": [
-        "germination_days"
-      ],
+      "fact_ids": [],
       "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
     },
     "upcoming": [
@@ -56,6 +54,6 @@
       "save_plan"
     ],
     "computed_at": "2026-12-14T09:01:00+09:00",
-    "situation": "waiting"
+    "situation": "nutrient_day"
   }
 }

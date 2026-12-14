@@ -72,24 +72,23 @@ def strip(value):
     return value
 
 
-def shape(value):
-    if isinstance(value, dict):
-        return {k: shape(v) for k, v in value.items() if k not in IGNORED}
-    if isinstance(value, list):
-        return [shape(v) for v in value[:1]]
-    return type(value).__name__
-
-
 class MockCompatibilityTests(unittest.TestCase):
-    """같은 상황의 재배 시나리오로 만든 실제 계획이 Mock 계획과 같은 필드 구조인지.
-    값 차이(situation, Mock 상태 줄 entry_key 등)는 보고서에 따로 적는다."""
+    """같은 상황의 재배 시나리오로 만든 실제 계획이 Mock 계획과 값까지 같은지.
+    시각·해시·trigger와 기록 문서 id(시나리오 rT1 ↔ Mock 임의 id)만 뺀다."""
 
-    PAIRS = {"plan_user_a_thinning_due": "C01", "plan_extension_pole_due": "C22",
-             "plan_harvest_check": "C28", "plan_question_extension_height": "C21"}
+    PAIRS = {"plan_user_a_thinning_due": "C01", "plan_user_b_waiting": "C02", "plan_user_a_after_done": "C03",
+             "plan_weekly_due": "C07", "plan_germination_delay": "C15", "plan_question_confirm_thinning": "C17",
+             "plan_question_extension_height": "C21", "plan_extension_pole_due": "C22",
+             "plan_check_growth_stall": "C26", "plan_harvest_check": "C28"}
 
-    def test_mock_shapes(self):
+    def test_mock_values(self):
         scenarios = {s["id"]: s for s in SCENARIOS["scenarios"]}
         for mock_name, scenario_id in self.PAIRS.items():
             with self.subTest(mock_name):
-                mock = json.loads((MOCKS / f"{mock_name}.json").read_text("utf-8"))["plan"]
-                self.assertEqual(shape(plan_for(scenarios[scenario_id]["input"])), shape(mock))
+                mock = strip(json.loads((MOCKS / f"{mock_name}.json").read_text("utf-8"))["plan"])
+                plan = strip(plan_for(scenarios[scenario_id]["input"]))
+                for item in (mock, plan):
+                    if item.get("question", {}).get("record_id"):
+                        item["question"].pop("record_id")
+                        item["question"]["question_key"] = item["question"]["question_key"].split("-")[0]
+                self.assertEqual(plan, mock)

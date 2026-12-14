@@ -29,6 +29,12 @@
         "task_type": "weekly_care",
         "title": "물탱크 청소·영양제",
         "due_date": "2026-12-19"
+      },
+      {
+        "task_key": "thinning",
+        "task_type": "thinning",
+        "title": "솎아주기",
+        "when_text": "새싹이 나오면"
       }
     ],
     "status_lines": [
@@ -37,7 +43,7 @@
         "text": "물탱크 청소·영양제 · 12월 12일 완료",
         "can_undo": false,
         "done_date": "2026-12-12",
-        "entry_key": "weekly_care-2026-12-12"
+        "entry_key": "weekly_care-2026-12-05"
       }
     ],
     "path": [
