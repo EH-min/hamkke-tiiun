@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
 
   active: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 12, backgroundColor: colors.surface },
   activePhoto: { width: 72, height: 60, borderRadius: 6 },
-  card: { height: 90, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14, borderRadius: 11, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised },
+  card: { minHeight: 90, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14, borderRadius: 11, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised },
   cardPhoto: { width: 62, height: 62, borderRadius: 6 },
   cardTitle: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 21, color: colors.text },
   cardSub: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.textSub },

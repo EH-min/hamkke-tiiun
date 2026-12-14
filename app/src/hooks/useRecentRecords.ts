@@ -17,14 +17,36 @@ export function useRecentRecords(uid: string | undefined, cid: string | undefine
   useEffect(() => {
     const db = key ? getFirebaseDb() : null;
     if (!uid || !cid || !db) return;
-    return onSnapshot(
-      query(collection(db, 'users', uid, 'records'), where('cultivation_id', '==', cid), where('status', '==', 'saved'), orderBy('record_date', 'desc'), orderBy('created_at', 'desc'), limit(3)),
-      (s) => setSnap({ key, items: s.docs.map((d) => ({ id: d.id, data: d.data() as RecordDoc })) }),
-      (e) => {
-        if (__DEV__) console.warn('recent records query failed', e.code); // 인덱스 미배포면 failed-precondition
-        setSnap({ key, items: 'failed' });
-      },
-    );
+    // 삭제 중인 기록은 서버의 가족 활동 기준에서도 빠진다. 필요한 경우에만 더 읽는다.
+    let unsubscribe: () => void;
+    function subscribe(count: number) {
+      unsubscribe = onSnapshot(
+        query(
+          records,
+          where('cultivation_id', '==', cid),
+          where('status', '==', 'saved'),
+          orderBy('record_date', 'desc'),
+          orderBy('created_at', 'desc'),
+          limit(count),
+        ),
+        (s) => {
+          const items = s.docs.map((d) => ({ id: d.id, data: d.data() as RecordDoc })).filter((r) => !r.data.delete_pending);
+          if (items.length < 3 && s.size === count) {
+            unsubscribe();
+            subscribe(count * 2);
+            return;
+          }
+          setSnap({ key, items: items.slice(0, 3) });
+        },
+        (e) => {
+          if (__DEV__) console.warn('recent records query failed', e.code);
+          setSnap({ key, items: 'failed' });
+        },
+      );
+    }
+    const records = collection(db, 'users', uid, 'records');
+    subscribe(3);
+    return () => unsubscribe();
   }, [uid, cid, key]);
 
   return snap?.key === key ? snap.items : null;

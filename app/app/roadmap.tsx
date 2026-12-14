@@ -132,7 +132,7 @@ function Body({ c, today, records, urls }: { c: CultivationDoc; today: string; r
                   <View style={styles.card}>
                     <View style={styles.cardHead}>
                       <Text style={styles.cardTitle}>{title}</Text>
-                      <View style={[styles.chip, { height: 28 }]}>
+                      <View style={styles.chip}>
                         <Text style={styles.chipText}>현재</Text>
                       </View>
                     </View>
@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 24 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   name: { flex: 1, fontFamily: fonts.bold, fontSize: 27, lineHeight: 33, color: colors.text },
-  chip: { minWidth: 43, height: 28, paddingHorizontal: 14, borderRadius: 14, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  chip: { minWidth: 43, minHeight: 28, paddingHorizontal: 14, borderRadius: 14, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   chipText: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 18, color: colors.green800 },
   sub: { marginTop: 6, fontFamily: fonts.medium, fontSize: 14, lineHeight: 20, color: colors.textSub },
   divider: { marginTop: 14, height: 1, backgroundColor: colors.line },

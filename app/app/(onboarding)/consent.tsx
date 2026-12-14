@@ -91,7 +91,7 @@ export default function ConsentScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.raised },
   content: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 16 },
-  title: { fontFamily: fonts.bold, fontSize: 32, lineHeight: 39, color: colors.text },
+  title: { fontFamily: fonts.bold, fontSize: 24, lineHeight: 32, color: colors.text },
   subtitle: { marginTop: 8, fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, color: colors.textSub },
   items: { marginTop: 26, gap: 11 },
   item: { flexDirection: 'row', gap: 9, paddingVertical: 2 },
