@@ -4,6 +4,7 @@
 ponytail: 실제 Firestore의 낙관적 재시도는 흉내 내지 않는다. 진짜 동시성은 에뮬레이터로 확인해야 한다.
 """
 import threading
+import uuid
 from types import SimpleNamespace
 
 
@@ -49,8 +50,8 @@ class Collection:
     def __init__(self, store, path, filters=()):
         self.store, self.path, self.filters = store, path, filters
 
-    def document(self, doc_id):
-        return Document(self.store, f"{self.path}/{doc_id}")
+    def document(self, doc_id=None):
+        return Document(self.store, f"{self.path}/{doc_id or uuid.uuid4().hex[:20]}")
 
     def where(self, field, op, value):
         return Collection(self.store, self.path, (*self.filters, (field, value)))
@@ -71,3 +72,8 @@ class Transaction:
 
     def set(self, ref, values):
         self.pending.append((ref.path, dict(values)))
+
+    create = set
+
+    def update(self, ref, values):
+        self.pending.append((ref.path, {**self.store.docs.get(ref.path, {}), **values}))
