@@ -109,17 +109,18 @@
      "task_type": "observe",
      "state": "observe",
      "task_key": "observe-2026-12-14",
-     "situation": "waiting"
+     "situation": "nutrient_day"
     },
     "upcoming_keys": [
      "weekly_care-2026-12-15",
      "thinning"
     ],
     "activity": {
-     "activity_situation": "waiting",
+     "activity_situation": "none",
      "care_basis": "observe"
     }
-   }
+   },
+   "note": "2026-12-14 정정: 계획 situation은 growth_situation() 그대로(05-agent.md \"재배 관리 그래프\"). d=14라 nutrient_day이고, observe의 activity_situation은 nutrient_day면 none(05-agent.md \"관리 계획 연동\"). C11·C12와 같은 규칙. Codex 교차 검토에서 서버 32개 결과와 앱 activityKey 일치 확인 뒤 PM 결정"
   },
   {
    "id": "C03",

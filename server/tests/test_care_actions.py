@@ -18,15 +18,14 @@ NOW = datetime(2026, 12, 14, 0, 0, tzinfo=timezone.utc)
 
 def setup_store(scenario: dict) -> FakeStore:
     store = FakeStore()
-    data = {**scenario["input"]["cultivation"], "status": scenario["input"]["cultivation"]["status"],
-            "current_step": "sprout", "step_done_at": {"plant": "2026-11-30", "sprout": "2026-12-10"}}
     base = f"users/{UID}/cultivations/{CID}"
-    store.docs[base] = {**cultivation_from(data), "created_at": NOW}
+    store.docs[base] = {**cultivation_from(scenario["input"]["cultivation"]), "created_at": NOW}
     for log in scenario["input"]["care_logs"]:
         store.docs[f"{base}/care_logs/{log['entry_key']}"] = {**log, "created_at": NOW, "updated_at": NOW}
-    # 시나리오 입력에 없는 근거 기록. confirm_* 키는 "이 재배의 저장된 기록"이어야 해서 테스트가 만든다 (04-api.md)
-    store.docs[f"users/{UID}/records/rT1"] = {"cultivation_id": CID, "status": "saved", "kind": "roadmap",
-                                              "record_date": "2026-12-13", "stage": "sprout", "activities": ["thinning"]}
+    for record in scenario["input"]["records"]:
+        fields = {k: v for k, v in record.items() if k != "record_id"}
+        store.docs[f"users/{UID}/records/{record['record_id']}"] = {
+            **fields, "cultivation_id": CID, "status": "saved", "kind": "roadmap"}
     return store
 
 
@@ -87,8 +86,13 @@ class CareActionScenarioTests(StoreCase):
 
 
 def base_scenario(**cultivation):
-    return {"input": {"cultivation": {"kit_id": "cheongchima_lettuce", "planted_at": "2026-11-30",
-                                      "status": "active", **cultivation}, "care_logs": []}}
+    """경계 테스트 전용 입력 (시나리오 파일과 별개). 확인 질문 근거 기록 rT1을 함께 둔다."""
+    return {"input": {"cultivation": {"kit_id": "cheongchima_lettuce", "planted_at": "2026-11-30", "status": "active",
+                                      "current_step": "sprout",
+                                      "step_done_at": {"plant": "2026-11-30", "sprout": "2026-12-10"}, **cultivation},
+                      "care_logs": [],
+                      "records": [{"record_id": "rT1", "record_date": "2026-12-13", "stage": "sprout",
+                                   "activities": ["thinning"]}]}}
 
 
 class CareActionBoundaryTests(StoreCase):
