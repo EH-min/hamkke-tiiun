@@ -12,9 +12,11 @@ class CultivationHelpTests(unittest.TestCase):
         cases = (
             ("바질은 지지대가 필요해요?", "insufficient_evidence"),
             ("바질에도 지지대가 필요해요?", "insufficient_evidence"),
+            ("고추만 지지대가 필요해요?", "insufficient_evidence"),
             ("고추용 지지대는 언제 세워요?", "insufficient_evidence"),
             ("방울토마토는 지지대가 필요해요?", "answered"),
             ("방울토마토에도 지지대가 필요해요?", "answered"),
+            ("방울토마토만 지지대가 필요해요?", "answered"),
             ("방울토마토용 지지대는 언제 세워요?", "answered"),
         )
         for question, expected in cases:
@@ -40,6 +42,8 @@ class CultivationHelpTests(unittest.TestCase):
                 self.assertEqual(result["result"].status, status)
 
     def test_crop_names_do_not_span_adjacent_words(self):
+        self.assertIsNone(help_agent._other_crops().search("고추만두"))
+        self.assertIsNone(help_agent.TOMATO.search("방울토마토만큼"))
         cases = (
             ("방울토마토 지지대에 무엇을 쓰고 추천할 게 있나요?", False, "answered"),
             ("방울 토마토는 지지대를 언제 세워요?", False, "answered"),
@@ -95,20 +99,29 @@ class CultivationHelpTests(unittest.TestCase):
                 self.assertFalse(result.sources)
             client.assert_not_called()
 
-    def test_public_request_masks_registered_address_variants_and_skips_gemini(self):
-        profile = {"consent_at": True, "child_name": "Alex", "call_name": "별이"}
+    def test_public_request_preserves_crop_named_like_child_and_skips_gemini(self):
         with (
             patch.object(cultivation_help, "get_firestore_client") as firestore,
-            patch.object(cultivation_help.cultivation_help_graph, "invoke") as invoke,
+            patch.object(help_agent, "get_gemini_client") as client,
         ):
-            firestore.return_value.collection.return_value.document.return_value.get.return_value.to_dict.return_value = profile
-            invoke.return_value = {"result": None}
-            cultivation_help.answer_cultivation_help(
-                CultivationHelpRequest(question="aLeX 님과 별이야, 물 보충할까?"), {"uid": "sample"}
+            user_ref = firestore.return_value.collection.return_value.document.return_value
+            user_ref.get.return_value.to_dict.return_value = {
+                "consent_at": True, "call_name": "고추", "active_cultivation_id": "active",
+            }
+            cultivation_ref = user_ref.collection.return_value.document.return_value
+            cultivation_ref.get.return_value.to_dict.return_value = {
+                "status": "active", "kit_id": "cherry_tomato",
+            }
+            mismatch = cultivation_help.answer_cultivation_help(
+                CultivationHelpRequest(question="고추용 지지대는 언제 세워요?"), {"uid": "sample"}
             )
-        state = invoke.call_args.args[0]
-        self.assertEqual(state["question"], "{아이}과 {아이}, 물 보충할까?")
-        self.assertFalse(state["use_model"])
+            relevant = cultivation_help.answer_cultivation_help(
+                CultivationHelpRequest(question="방울토마토만 지지대가 필요해요?"), {"uid": "sample"}
+            )
+        self.assertEqual(mismatch.status, "insufficient_evidence")
+        self.assertEqual(mismatch.sources, [])
+        self.assertEqual(relevant.status, "answered")
+        client.assert_not_called()
 
     def test_official_summary_is_default_even_with_old_name_in_question(self):
         with patch.object(help_agent, "get_gemini_client") as client:

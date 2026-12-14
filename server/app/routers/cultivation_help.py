@@ -3,7 +3,6 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from agent.cultivation_help_graph import cultivation_help_graph
-from agent.privacy import mask_child_name
 from app.auth import require_user
 from app.firestore import get_firestore_client
 from app.models import CultivationHelpRequest, CultivationHelpResponse
@@ -29,12 +28,9 @@ def answer_cultivation_help(
         user_ref.collection("cultivations").document(cultivation_id).get().to_dict() or {}
         if cultivation_id else {}
     )
-    question = mask_child_name(
-        request.question, profile.get("call_name") or "", profile.get("child_name") or "",
-        address_variants=True,
-    )
     result = cultivation_help_graph.invoke({
-        "question": question,
+        # Match crop names in the original question. This route never sends it to Gemini.
+        "question": request.question,
         "use_model": False,
         "tomato_kit": (
             cultivation.get("status") == "active"
