@@ -147,6 +147,7 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 - **가족 활동 추천**: 아래 "가족 활동 추천" 절.
 - **일기 초안**: 기록 날짜 기준으로 계산한 상황의 `next`를 사실값으로 넘긴다(아래 `write_draft`).
 - **할 일이 있는 날 푸시**: `push`가 있는 코드만(`07-infra.md` 푸시).
+- **2026-12-14 개인화 개편 뒤**: 홈 오늘의 재배 가이드와 재배 알림은 아래 "재배 관리 그래프"의 계획(`care_plans/current`)을 쓴다. 이 함수는 그래프 안에서 관찰 문구와 `situation` 값을 만들 때, 그리고 가족 활동·일기·앱 3단계 대체에서 계속 쓴다.
 
 ### 시연 시나리오별 기대 결과
 
@@ -169,6 +170,183 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 
 영양제 날(`d` = 7·14·21·28·35 → 11/19·11/26·12/03·12/10·12/17)은 장면 날짜와 겹치지 않는다. 영양제·솎아주기·발아 초기 홈은 시연 계정 B·C·D로 보여 준다(`08-eval.md`).
 
+## 재배 관리 그래프 (`server/agent/care_graph.py`) — 2026-12-14 개인화 재배 가이드 개편 (명세 확정, 구현 전)
+
+> 같은 키트를 같은 날 심었어도 **가족이 실제로 한 일**과 **사진에서 본 모습**에 따라 오늘 할 일이 달라진다. 홈 "오늘의 재배 가이드"와 19시 재배 알림이 **이 그래프의 결과 하나**를 같이 쓴다. 알림 전용 판단 로직은 만들지 않는다.
+
+### 원칙
+
+- **결정은 규칙으로 한다.** 무엇을 언제 할지는 LG 공식 사실 표(`server/config/care_facts.json`)와 아래 규칙으로만 정한다. Gemini를 부르지 않는다(홈·알림·완료 기록 모두). 문구는 `server/config/care_tasks.json`의 문장에 값만 채운다
+- LangGraph `interrupt()`와 영구 체크포인터는 쓰지 않는다. 사용자에게 묻는 일은 **질문 카드 + 답 저장 + 그래프 다시 실행**으로 한다(Cloud Run은 요청마다 상태가 없다)
+- RAG·벡터 검색·자유 대화 상담은 하지 않는다. 사실 41개는 `fact_id`로 바로 찾는다
+- 진단·처방은 하지 않는다(`01-decisions.md`). 점검 카드는 "확인해 볼 것" 목록만 준다
+- 물 보충은 날짜로 정하지 않는다. LG 안내대로 **조명이 깜빡이거나 부표가 내려가면 물만** 채운다. [물 채웠어요] 기록은 선택이고 할 일을 바꾸지 않는다
+- 날짜는 모두 KST. 개인정보(아이 이름·사진 경로·일기 본문)를 계획 문서·로그·알림에 넣지 않는다
+
+### 입력
+
+| 값 | 어디서 |
+|---|---|
+| 재배 | `users/{uid}/cultivations/{cid}` (`current_step`, `step_done_at`, `planted_at`, `schedule`, `kit_id`, `plant_type`, `status`) |
+| 키트 값 | 로드맵 템플릿 (`expected_days`, `germination_rate`, `harvest_from_days`, `thinning_required`) |
+| 관리 기록 | `users/{uid}/cultivations/{cid}/care_logs/*` 전부 (재배당 수십 개 이하) |
+| 최근 사진 분석 | 이 재배의 `status=saved`, `kind=roadmap`, `delete_pending` 아닌 기록 중 `record_date`가 가장 늦은 2개의 `stage`, `activities`, `change.kind`, `care_note.sign`, `record_date` |
+| 오늘 | KST 날짜 |
+
+`d` = 오늘 − `planted_at`, `days_in_step` = 오늘 − `step_done_at[step]` (기존 "지금 상태"와 같음). 기존 `growth_situation()`은 그대로 두고 그래프 안에서 불러 `situation`(가족 활동·일기 호환용)과 관찰 문구에 쓴다.
+
+### 노드
+
+```
+load_context → check_inputs ─(실패)→ safe_fallback → save_plan
+                   │
+                   ▼
+             derive_state → detect_signals ─┬─(점검 신호)→ build_check ─┐
+                                            ├─(확인 신호)→ build_question ┤
+                                            └──────────────────────────┤
+                                                                       ▼
+                          collect_tasks → apply_logs → prioritize → compose → validate ─(실패)→ safe_fallback → save_plan
+                                                                                        └─(통과)→ save_plan
+```
+
+| 노드 | 하는 일 | 방식 |
+|---|---|---|
+| `load_context` | 위 입력을 읽는다 | Firestore |
+| `check_inputs` | 관리 기록이나 재배를 읽지 못했으면 `safe_fallback`으로 보낸다 | 규칙 |
+| `derive_state` | 주간 관리 회차와 예정일, 솎아주기·연장 막대 상태, 발아·성장 지연 여부를 계산한다 | 규칙 |
+| `detect_signals` | 사진과 날짜가 맞지 않는 신호(점검), 사진에서 본 관리 활동(확인 질문)을 찾는다. 둘 다 있을 수 있다 | 규칙 |
+| `build_check` | 점검 카드(`check`)를 만든다. 관리 기록으로 항목 순서를 바꾼다 | 규칙 + 사실 표 |
+| `build_question` | 확인 질문(`question`)을 하나 만든다 | 규칙 |
+| `collect_tasks` | 할 일 후보를 모은다 | 규칙 + 사실 표 |
+| `apply_logs` | 완료·미룸·취소 기록을 반영한다 | 규칙 |
+| `prioritize` | 오늘 할 일 1개 + 다음 일정 최대 2개 + 상태 줄 최대 3개 | 규칙 |
+| `compose` | `care_tasks.json` 문장에 값을 채운다 | 템플릿 |
+| `validate` | 아래 "검사"를 통과해야 저장한다 | 규칙 |
+| `safe_fallback` | 관리 행동 없이 관찰만 담은 계획을 만든다 | 규칙 |
+| `save_plan` | `care_plans/current`에 저장한다. 지나온 노드 이름을 `path`에 남긴다(발표·디버그용) | Firestore |
+
+### 할 일 종류 (`CareTaskType`)
+
+| 종류 | 언제 할 일이 되나 | 완료 기록 | `task_key` |
+|---|---|---|---|
+| `weekly_care` (물탱크 청소 + 양액 교체 + 영양제 A·B 1개씩) | 회차 예정일부터. 첫 회차 = `planted_at + 7`. 다음 회차 = 직전 회차 **실제 완료일** + 7 | [했어요] | `weekly_care-{예정일}` |
+| `thinning` (솎아주기) | `thinning_required` 키트, `step=sprout`, `days_in_step > 3` | [했어요] | `thinning` (재배당 1개) |
+| `extension_pole` (연장 막대) | `step=leaf`이고 "레벨 업 스티커까지 자랐나요?"에 [네]라고 답한 뒤 | [했어요] | `extension_pole` (재배당 1개) |
+| `germination_check` (발아 지연 확인) | `step=wait`, `d > 28` | 없음 (새싹 기록이 저장되면 사라짐) | `germination_check` |
+| `harvest_check` (수확 확인) | `step=leaf`, `harvest_from_days`가 있고 `d ≥ harvest_from_days` | 없음 (기존 [수확했어요]) | `harvest_check` |
+| `observe` (관찰) | 위에 해당하는 할 일이 없을 때 | 없음 | `observe-{오늘}` |
+
+물 보충(`water_refill`)은 할 일이 아니다. [물 채웠어요]를 누르면 `water_refill-{날짜}` 기록만 남기고 상태 줄에 "물 채움 · 12월 14일"로 보인다.
+
+**주간 관리 회차 규칙**
+- 예정일 당일 = `due`, 지난 뒤 = `overdue`(헤드라인이 "아직 기록하지 않았어요"로 바뀐다). 미루면 `snooze_until`까지 빠지고 그날 다시 판단한다
+- 완료 기록 없이 **다음 예정일(지난 예정일 + 7)이 되면** 지난 회차는 `missed`로 보고(저장하지 않고 계산만) 새 회차가 `due`가 된다. 그래서 `overdue`는 예정일 다음 날부터 6일 동안만 보인다. 버튼을 누르지 않는 가족에게 지난 일을 계속 띄우지 않기 위해서다(기록이 없으면 기존 7일 간격과 같아진다). 미룬 회차는 `snooze_until`이 다음 예정일보다 늦어도 다음 예정일에 넘어간다
+- 예정일보다 일찍 [했어요]를 누르면 그 회차를 완료로 보고 다음 예정일 = 완료일 + 7
+- `step=plant`(심은 날)에는 주간 관리를 계산하지 않는다
+
+**솎아주기**: `step=sprout`이고 새싹 기록 뒤 3일 동안은 `just_sprouted` 관찰을 보여 주고, 4일째부터 할 일이 된다(기존 `thinning_check`와 같은 시점). 완료하면 이 재배에서 다시 나오지 않는다. `step`이 `leaf`로 넘어가면 할 일에서 빠진다(상태 줄에 "솎아주기 · 기록 없음"만 남는다).
+
+### 오늘 할 일 우선순위 (위에서부터 처음 맞는 하나)
+
+| 순서 | 할 일 | 조건 |
+|---|---|---|
+| 1 | `germination_check` | `step=wait`, `d > 28` |
+| 2 | `weekly_care` | 이번 회차가 `due` 또는 `overdue`, 미룸 아님 |
+| 3 | `thinning` | 위 솎아주기 조건, 완료·미룸 아님 |
+| 4 | `extension_pole` | [네] 답 이후, 완료·미룸 아님 |
+| 5 | `harvest_check` | 위 조건 |
+| 6 | `observe` | 그 밖. 문구는 기존 지금 상태 코드(`waiting_early`·`waiting`·`just_sprouted`·`leaf_growing`) 또는 단계 가이드. `leaf_growing` 문구(연장 막대 안내)는 연장 막대를 완료했으면 쓰지 않고 단계 가이드로 바꾼다 |
+
+**다음 일정(`upcoming`, 최대 2개, 날짜순)**: 다음 주간 관리 예정일, 미룬 할 일(`snooze_until`), 솎아주기(`step=wait`이면 날짜 없이 "새싹이 나오면", `sprout`이면 `step_done_at.sprout + 4`), 수확 확인 시작일(`planted_at + harvest_from_days`, `step=leaf`일 때). 오늘 할 일과 같은 `task_key`는 넣지 않는다.
+
+**상태 줄(`status_lines`, 최대 3개)**: 주간 관리(`d ≥ 7`부터. "물탱크 청소·영양제 · 12월 13일 완료" / "아직 기록 없음"), 솎아주기(`thinning_required` 키트, `step`이 `sprout` 이후), 연장 막대(`step=leaf` 이후), 물 채움(기록이 있을 때만) 중 앞의 3개. 완료 기록이 있는 줄은 그 기록의 `entry_key`(주간 관리는 완료한 회차의 `weekly_care-{due_date}`)를 담는다. 앱의 [되돌리기]는 화면 문구나 종류가 아니라 이 `entry_key`로 `undo`를 보낸다(2026-12-14 교차 검토).
+
+### 확인 질문 (`question`, 한 번에 하나)
+
+| 질문 종류 | 언제 | 문구 | 답에 따른 처리 |
+|---|---|---|---|
+| `confirm_thinning` | 최근 3일 안 저장 기록의 `activities`에 `thinning`이 있고 솎아주기 완료 기록이 없으며, 이 기록에 답한 적 없음 | 사진에서 솎아주기를 한 것 같아요. 솎아주기를 했나요? | [네, 했어요] → `thinning` 완료(`performed_date` = 기록 날짜). [아직이에요] → 답만 저장 |
+| `confirm_weekly_care` | 최근 3일 안 저장 기록의 `activities`에 `water_nutrient`가 있고, 이번 회차가 완료되지 않았고, 기록 날짜 ≥ 예정일 − 2 | 사진에서 물이나 영양제를 챙긴 것 같아요. 이번 주 물탱크 청소와 영양제를 했나요? | [네, 했어요] → 이번 회차 완료(`performed_date` = 기록 날짜). [아직이에요] → 답만 저장 |
+| `extension_height` | `step=leaf`, 연장 막대 완료·[네] 답 없음, (`days_in_step ≥ 5` 또는 최근 기록 `change.kind`가 `grew`·`more_leaves`), 마지막 [아니요]·[모르겠어요] 답에서 3일 지남 | 식물이 레벨 업 스티커 높이까지 자랐나요? | [네] → 오늘 할 일이 `extension_pole`. [아직이에요] → 3일 뒤 다시 묻는다. [잘 모르겠어요] → 비교 방법(스티커와 키 재기)을 보여 주고 3일 뒤 다시 묻는다 |
+
+질문은 P1이다(`01-decisions.md`). 일정 때문에 질문을 빼면 `build_question` 노드를 건너뛰고(`path`에 없음) `extension_pole` 할 일도 생기지 않는다. 그때 잎 단계(연장 막대 완료 기록 없음)의 `observe`는 상황 `leaf_growing` 문구·방법을 그대로 쓴다(개편 전 안내와 같음). 연장 막대 완료 기록이 있으면 단계 가이드로 `observe`. 점검 카드를 빼면 `build_check`를 건너뛴다. `germination_check` 할 일은 점검 카드 없이도 나온다.
+
+우선순위는 `confirm_*` → `extension_height`. 질문 키는 `confirm_thinning-{record_id}`, `confirm_weekly_care-{record_id}`, `extension_height-{물은 날짜}`.
+
+### 점검 카드 (`check`, 사진과 날짜가 맞지 않을 때)
+
+| 점검 종류 | 신호 | 항목 (위에서부터, 사실 표 `fact_id`) |
+|---|---|---|
+| `germination_delay` | `step=wait`, `d > 28` (오늘 할 일 `germination_check`와 같이 나온다). 최근 3일 안 기록의 `stage=no_sprout`면 이유에 "최근 사진에서도 새싹이 보이지 않았어요"를 붙인다 | 물 높이 부표(`water_refill_signal`) → 방 온도 17~27℃·온도 표시등(`temp_led`) → 조명 14시간(`light_cycle`) → 구멍에 물 붓지 않기(`empty_hole_no_water`) → 빈 구멍 세기, 싹이 전혀 없으면 고객센터(`germination_guarantee`) |
+| `growth_stall` | `step`이 `sprout`·`leaf`, 최근 저장 기록 2개의 `change.kind`가 모두 `similar`이고 두 기록이 5일 이상 떨어짐, 수확 확인 전 | `slow_growth_checklist` 순서에 관리 기록을 반영: 솎아주기 기록 없음(해당 키트) → 주간 관리 `overdue`·기록 없음 → 물 높이 → 영양제를 더 넣지 않았는지(`nutrient_dose`) → 연장 막대를 일찍 끼우지 않았는지(`extension_pole`). 기록으로 이미 한 항목은 `state=done`("12월 13일에 했어요")으로 아래로 내린다 |
+| `care_sign` | 최근 3일 안 기록에 `care_note`가 있음 | 물 높이 부표(`water_refill_signal`) → 마지막 주간 관리 날짜(`weekly_tank_change`, 기록 없음이면 "아직 기록 없음") → 잎이 노랗거나 연해 보여도 영양제는 1개씩만(`rda_nutrient_sign`). 원인·병명은 말하지 않는다 |
+
+여러 신호가 있으면 `germination_delay` → `growth_stall` → `care_sign` 하나만. 제목·이유·항목 문구는 `care_tasks.json`의 `checks`.
+
+| 점검 종류 | 이유 (`checks.{종류}.reason`, 값 치환) |
+|---|---|
+| `germination_delay` | 싹이 트는 데 보통 10~28일 걸려요. |
+| `growth_stall` | 최근 두 기록({first}, {second})에서 큰 변화가 보이지 않았어요. |
+| `care_sign` | 최근 사진({date})에서 잎 모습이 평소와 달라 보였어요. (보이는 모습만 말하고 원인·병명은 말하지 않는다) |
+
+### 검사 (`validate`)
+
+1. 모든 할 일·점검 항목의 `fact_ids`가 `care_facts.json`에 있고 `use=true`
+2. 문구에 들어간 숫자는 참조한 사실의 숫자와 치환 값(날짜·일수·발아율·주)뿐이다
+3. `weekly_care`·`thinning`·`extension_pole` 문구에 "보호자"가 들어 있다(가위·영양제·전원은 보호자 몫)
+4. 금지 표현 없음: 구멍에 물을 붓라는 안내, "영양제를 더", 병명·진단·처방 표현, 치환 안 된 `{`
+5. 오늘 할 일의 `task_key`가 완료 기록에 없고, 미룸 기간 안이 아니다
+6. 알림 문구는 60자 이하이고 아이 이름이 없다
+
+하나라도 실패하면 `safe_fallback`을 쓰고 `source=rules_fallback`으로 저장한다.
+
+### 안전한 대체 계획 (`safe_fallback`)
+
+관리 기록을 모르면 **이미 한 관리 행동을 다시 시키지 않는다.** 기존 `growth_situation()` 결과에서 안전한 코드만 쓴다.
+
+| 지금 상태 코드 | 대체 계획 |
+|---|---|
+| `waiting_early`, `waiting`, `just_sprouted`, `waiting_long`, `harvest_check` | 그 코드 문구 그대로 (`observe` 또는 `germination_check`·`harvest_check`) |
+| `nutrient_day`, `thinning_check`, `leaf_growing`, 없음 | 단계 가이드로 `observe`: `headline` = 단계 `title`("새싹 만나기"), `guide` = `guides[i]`, `child_question` = `questions[i]` |
+
+앱의 3단계 대체(아래 "다시 계산하는 때"와 `06-app.md`)도 같은 표를 쓴다. 대체 계획에는 [했어요]·[미루기] 버튼, `question`, `check`, `upcoming`이 없다.
+
+### 다시 계산하는 때
+
+| 계기 | 누가 | 방식 |
+|---|---|---|
+| 재배 시작 | 서버 `POST /cultivations` 성공 뒤 | 최선 노력(실패해도 재배 시작은 성공) |
+| 관리 기록 변경(완료·미루기·되돌리기·답) | `POST /cultivations/{cid}/care-actions` | 같은 요청 안에서 다시 계산해 응답에 담는다 |
+| 사진 분석 결과 저장 | 서버 `PATCH /records/{rid}`(저장), `DELETE /records/{rid}` 뒤 | 최선 노력 |
+| 홈 진입 | 앱이 `care_plans/current`가 없거나 `plan_date`가 오늘(KST)이 아니면 `POST /cultivations/{cid}/care-plan` | 앱 화면 포커스당 한 번 |
+| 19:00 재배 알림 | `/tasks/daily-push`가 알림 대상 사용자마다 같은 함수 실행 | 앱을 열지 않은 사용자도 오늘 계획이 생긴다 |
+
+KST 날짜가 바뀌는 자정에는 따로 실행하지 않는다(위 두 계기로 충분). 계산은 입력을 읽는 Firestore 트랜잭션 안에서 하고, 입력 해시(`input_hash` = 오늘, `current_step`, `step_done_at`, 관리 기록, 최근 기록 2개의 ID·`analysis_run`, 문구 버전)가 저장된 값과 같고 `plan_date`가 오늘이면 쓰지 않고 저장된 계획을 돌려준다.
+
+### 재배 알림과의 연결
+
+`07-infra.md` "푸시"의 개편 정책을 따른다. 알림 대상은 오늘 계획의 `today`가 `weekly_care`(`due`, 예정일 당일), `thinning`(처음 할 일이 된 날), `germination_check`, `harvest_check`이거나 `question`이 `extension_height`일 때다. `overdue`, `observe`, 미룬 할 일, 물 보충, 기록 공백은 보내지 않는다.
+
+### 문구 (`server/config/care_tasks.json`, 기획 팀 검토 전 초안)
+
+| 할 일 | headline | guide | reason (값 치환) | push |
+|---|---|---|---|---|
+| `weekly_care` `due` | 오늘은 물탱크를 씻고 영양제를 넣는 날이에요 | 물탱크의 물을 버리고 씻은 뒤, 새 물과 영양제 A·B를 1개씩 넣어요. 씻고 넣는 건 보호자가 해 주세요. | 첫 회차: 심은 지 일주일이 지나 첫 주간 관리를 할 때예요. / 그 뒤: 지난 관리({last_date}) 뒤 7일이 지났어요. | 오늘은 물탱크를 씻고 영양제를 넣는 날이에요. 넣는 건 보호자가 해 주세요. |
+| `weekly_care` `overdue` | 물탱크 청소와 영양제를 아직 기록하지 않았어요 | (위와 같음) | {due_date}에 할 예정이었어요. 이미 했다면 [했어요]를 눌러 주세요. | — |
+| `thinning` | 한 칸에 새싹이 몇 개 자랐나요? | 한 구멍에 새싹이 여러 개라면 가장 튼튼한 새싹 하나만 남기고, 나머지는 보호자가 가위로 잘라 줘요. | 새싹이 나온 지 {days}일이 지났고 아직 솎아주기 기록이 없어요. | 새싹이 자랐어요. 한 구멍에 새싹이 여러 개인지 확인해 보세요. |
+| `extension_pole` | 오늘은 연장 막대를 끼워요 | 레벨 업 스티커까지 자랐다면 보호자가 전원을 끄고 연장 막대를 끼워 주세요. 너무 일찍 끼우면 빛이 멀어져요. | {answered_date}에 스티커 높이까지 자랐다고 알려 주셨어요. | — (질문 `extension_height` 알림: 식물이 레벨 업 스티커 높이까지 자랐는지 아이와 확인해 보세요.) |
+| `germination_check` | 싹이 아직 보이지 않나요? | (기존 `waiting_long` guide) | 심은 지 {d}일이 지났어요. (+ 최근 사진에서도 새싹이 보이지 않았어요.) | (기존 `waiting_long` push) |
+| `harvest_check` | (기존 `harvest_check`) | (기존) | 심은 지 {harvest_weeks}주가 지났어요. | (기존 `harvest_check` push) |
+| `observe` | 지금 상태 코드 문구 또는 단계 가이드 | | 없음 | — |
+
+방법(`method`): `weekly_care` = `tank_clean_steps`를 5단계로 줄인 것(물탱크·키트 빼기 → 커버 분리하고 남은 물 버리기 → 흐르는 물로 씻기 → 조립하고 본체에 끝까지 밀어 넣기 → 영양제 A·B 1개씩 + 부표가 커버와 맞을 때까지 물), `thinning` = 재배 `schedule`의 솎아주기 방법, `extension_pole` = `extension_pole_steps`. 출처는 각 사실의 `source_url`.
+
+### 기존 함수·화면과의 관계
+
+- `growth_situation()`(서버)·`situation.ts`(앱)는 지우지 않는다. 가족 활동 추천의 `state_key`, 일기 초안의 `next`, 앱 3단계 대체, 로드맵 예상 수확일이 계속 쓴다
+- 가족 활동 추천은 관리 계획을 따른다(아래 "가족 활동 추천" → "관리 계획 연동"). 일기 초안(`graph.py`)은 사진 분석 파이프라인이라 이번에 바꾸지 않는다. 지난 날짜 기록에서도 `nutrient_day`의 `next`를 쓸 수 있는 점은 `01-decisions.md` 미결정
+- `PUSH_SITUATIONS` 상수는 알림 개편을 구현할 때 지운다
+
 ## 가족 활동 추천
 
 > **구현 상태 (2026-12-13)**: 구현 완료·서버 배포 완료. `server/agent/activity_graph.py`·`prompts/activity_recommendation.txt`. 아래 입력 사실·상황별 활동 예·역할 나누기를 프롬프트에 넣고, `state_key`가 바뀌면 새 추천을 만든다. 반복 막기는 개편 전 코드(최근 4개 유형 중 하나라도 겹치면 재요청)를 이 문서 기준으로 바꿨다. 활동 유형이 5가지라 최근 4개를 모두 피하면 고를 유형이 하나만 남아 오늘 할 일과 잇기 어렵다. 테스트 `tests/test_activity_recommendations.py`.
@@ -190,6 +368,29 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
 
 - **반복 막기**: 최근 추천 3개와 같은 `activity_type`·비슷한 제목은 피하라고 프롬프트에 넣는다. 결과가 바로 앞 추천과 `activity_type`이 같고 상황도 같으면 한 번 다시 요청한다(최대 1회, 다시 겹쳐도 그대로 저장). 2·3번째 추천과 겹치는 것은 다시 요청하지 않는다.
 - `childQuestion`은 S7 기록 쓰기에서 "오늘 아이와 나눈 질문"으로 다시 보여 준다(`02-ux.md`). AI는 아이가 한 말을 일기에 자동으로 넣지 않는다.
+
+### 관리 계획 연동 (2026-12-14 개편, 명세 확정·구현 전)
+
+가족 활동 추천과 재배 관리 그래프가 관리 행동을 서로 다르게 말하지 않게 한다. 새 API·새 화면·추가 Gemini 호출은 없다(추천을 만들 때의 기존 호출 하나뿐). 사진 분석 파이프라인(`graph.py`)은 바꾸지 않는다.
+
+1. **관리 기준 = 유효한 관리 계획.** `activity_graph.load_context`는 `care_plans/current`를 읽는다. 유효 조건: 문서가 있고 `plan_date`가 오늘(KST), `source=care_graph`. 활동 그래프는 재배 관리 그래프를 직접 실행하지 않는다(읽기만)
+2. **활동 상황(`activity_situation`)** 은 위 "상황별 활동 예" 표의 코드 중 하나 또는 `none`:
+
+   | 계획의 `today` | `activity_situation` |
+   |---|---|
+   | `weekly_care` (`due`·`overdue`) | `nutrient_day` |
+   | `thinning` | `thinning_check` |
+   | `extension_pole` | `leaf_growing` |
+   | `germination_check` | `waiting_long` |
+   | `harvest_check` | `harvest_check` |
+   | `observe` | 계획의 `situation`. 단 `nutrient_day`·`thinning_check`면 `none` |
+   | 유효한 계획 없음 | `growth_situation()` 결과에 안전 코드 표를 적용: `nutrient_day`·`thinning_check`는 `none`, 나머지는 그대로 |
+
+   `none`이면 관리 행동과 잇지 않고 단계 사실만으로 활동을 만든다(기존 동작)
+3. **완료한 관리는 다시 권하지 않는다.** 계획의 `today`에는 완료·미룬 할 일이 없으므로 2의 표만으로 지켜진다. 계획이 없을 때도 관리 행동 상황(`nutrient_day`·`thinning_check`)은 쓰지 않는다. 프롬프트의 `headline`·`guide`·`next`도 `activity_situation`의 상황 문구로 넣는다(`none`이면 비운다)
+4. **추천 캐시 갱신.** `state_key = '{display_step}.{activity_situation}.{마지막 기록일|-}.{care_basis}'`. `care_basis`는 유효한 계획이면 `today.task_type`이 `observe`일 때 `observe`, 아니면 `today.task_key`(예: `weekly_care-2026-12-14`, `thinning`), 유효한 계획이 없으면 `fallback`. 따라서 할 일을 완료·미루기·되돌리기해 오늘 할 일이 바뀌거나 주간 관리 회차가 바뀌면 같은 회차 안에서도 새 추천을 만든다. 관찰만 있는 날은 날짜가 바뀌어도 키가 같아 Gemini를 다시 부르지 않는다
+5. **호환.** 개편 전 문서의 `state_key`는 새 형식과 달라 배포 뒤 첫 요청에서 한 번 새 추천이 생긴다. 활동 문서·응답 형식은 그대로다
+6. **앱.** 홈의 가족 활동 `stateKey`도 같은 규칙으로 만든다(`06-app.md`). 계획 1·2단계를 확인한 뒤(또는 3초 대체 뒤) 추천을 요청해, 계획이 늦게 와서 같은 날 추천이 두 번 생기는 일을 줄인다
 
 ## 1차 분석 출력 스키마
 
@@ -269,7 +470,7 @@ load_context → check_quality ─(쓸 수 있는 사진 0장)─▶ request_ret
       { "kind": "growth", "key": "harvest" }
     ],
     "growth_steps": {
-      "plant": { "title": "씨앗 심기", "guides": ["{plant_name} 키트를 심고 물과 영양제를 넣어 보세요."], "questions": ["씨앗은 어떤 모양이야?"] },
+      "plant": { "title": "씨앗 심기", "guides": ["{plant_name} 키트를 심고 물탱크에 물만 채워요. 영양제는 일주일 뒤부터 넣어요."], "questions": ["씨앗은 어떤 모양이야?"] },
       "wait": { "title": "싹 기다리기", "guides": ["싹이 나오는지 살펴봐요."], "questions": ["싹이 나오면 무슨 색일까?"] },
       "sprout": { "title": "새싹 만나기", "guides": ["새싹의 모양과 색을 살펴봐요."], "questions": ["처음 나온 잎은 어떤 모양이야?"] },
       "leaf": { "title": "잎이 자라요", "guides": ["잎이 몇 장인지 세어 봐요.", "자를 대고 키를 재 봐요."], "questions": ["잎이 몇 장일까?", "어제보다 얼마나 자랐을까?"] },

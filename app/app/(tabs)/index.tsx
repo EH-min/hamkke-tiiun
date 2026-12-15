@@ -1,5 +1,8 @@
+import { careMock } from '@/services/careApi';
+import { CareQuestionCard } from '@/components/CareQuestionCard';
+import { CareCheckCard } from '@/components/CareCheckCard';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActivityCard } from '@/components/ActivityCard';
@@ -7,8 +10,10 @@ import { AppBar } from '@/components/AppBar';
 import { Button } from '@/components/Button';
 import { EndCultivationSheet } from '@/components/EndCultivationSheet';
 import { EndedCultivationCard } from '@/components/EndedCultivationCard';
-import { MethodSheet } from '@/components/MethodSheet';
-import { TodayCard } from '@/components/TodayCard';
+import { CareSnackbar } from '@/components/CareStatusList';
+import { useCarePlan, type CareView } from '@/hooks/useCarePlan';
+import { activityKey, safeGuide } from '@/services/careGuide';
+import { CareTaskCard } from '@/components/CareTaskCard';
 import { Chevron } from '@/components/Icon';
 import { ListRow } from '@/components/ListRow';
 import { NextKitLink } from '@/components/NextKitLink';
@@ -22,48 +27,49 @@ import { useRecentRecords } from '@/hooks/useRecentRecords';
 import { useSavedRecordsState } from '@/hooks/useSavedRecords';
 import { useToday } from '@/hooks/useToday';
 import { useUser } from '@/hooks/useUser';
-import { displayStep, finishedAt, nextScheduleTitle, plantedDay, stepGuide, stepHeadline, stepNumber, stepTitle } from '@/services/cultivation';
+import { displayStep, finishedAt, plantedDay, stepGuide, stepNumber, stepTitle } from '@/services/cultivation';
 import { kitImage } from '@/services/kits';
 import { stepImage } from '@/services/stepImages';
 import { formatMonthDay } from '@/services/kst';
 import { coverPath } from '@/services/records';
-import { rememberActivityQuestion } from '@/services/recordQuestion';
 import { growthSituation, situationCopy } from '@/services/situation';
 import type { CultivationDoc } from '@/types/cultivation';
 
-// S4 홈 (02-ux.md). 재배 카드와 오늘의 가이드는 재배 문서에서 만든다.
-// TODO(docs): 가이드가 "조금 더 기다려 봐요"로 바뀌는 기준(예상 시기)은 템플릿에 날짜가 없어 아직 적용하지 않는다.
-// 가족 활동 추천(PR #5)은 재배 가이드와 문구·데이터를 따로 쓴다. 가이드는 템플릿 schedule의 guides/questions, 활동 카드는 서버가 만든 추천이다.
-// 2026-12-13 개편(02-ux.md S4): ① 재배 정보 + 오늘의 재배 가이드(한 카드) → ② 오늘 아이와 함께 → ③ 최근 기록.
+// S4 홈. 오늘의 관리 판단은 서버 계획을 따르고 계획이 없을 때만 관찰 안내를 쓴다.
 // TODO(docs): 초안 외 상태(분석 중·다시 찍기·실패)의 홈 줄 문구는 시안에 없어 "작성 중인 기록"으로 임시로 둔다.
 // TODO(docs): 새 시안의 "첫 일기를 남겼어요"(씨앗 심은 날 첫 기록 뒤)와 "새 재배" 홈 상태는 기록 API·문서가 정해지면 만든다.
-export default function HomeScreen() {
+function HomeScreen() {
   const { user } = useAuth();
   const { user: profile } = useUser(user?.uid);
   const activeId = profile?.active_cultivation_id;
   const { loading, cultivation } = useCultivation(user?.uid, activeId);
   const { past } = usePastCultivations(user?.uid, !activeId);
+  const today = useToday();
+  const care = useCarePlan(user?.uid ?? '', cultivation?.status === 'active' ? activeId ?? '' : '', today);
   const who = profile?.call_name ?? '아이';
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <AppBar title="함께틔운" />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        {cultivation ? (
-          <ActiveHome uid={user?.uid} cid={activeId} cultivation={cultivation} />
+        {cultivation?.status === 'active' ? (
+          <ActiveHome key={care.key} care={care} uid={user?.uid} cid={activeId} cultivation={cultivation} />
+        ) : cultivation && activeId ? (
+          cultivation.status === 'ended' ? <EndedHome uid={user?.uid} id={activeId} cultivation={cultivation} /> : <PostHarvest uid={user?.uid} id={activeId} cultivation={cultivation} who={who} />
         ) : !activeId && past[0] ? (
           past[0].data.status === 'ended' ? <EndedHome uid={user?.uid} id={past[0].id} cultivation={past[0].data} /> : <PostHarvest uid={user?.uid} id={past[0].id} cultivation={past[0].data} who={who} />
         ) : activeId && !loading ? (
           <Text style={styles.empty}>재배 정보를 불러오지 못했어요. 잠시 후 다시 열어 주세요.</Text>
         ) : null}
       </ScrollView>
+      <CareSnackbar care={care} />
     </SafeAreaView>
   );
 }
 
-function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cultivation: CultivationDoc }) {
+function ActiveHome({ uid, cid, cultivation, care }: { care: CareView; uid?: string; cid?: string; cultivation: CultivationDoc }) {
   const router = useRouter();
-  const today = useToday();
+  const today = care.today;
   const step = displayStep(cultivation, today);
   const guide = stepGuide(cultivation, step);
   const open = useOpenRecord(uid, cid); // 저장하지 않은 기록이 있으면 S7로 돌아갈 수 있다
@@ -73,22 +79,13 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
   const urls = usePhotoUrls(photos.filter((p): p is string => !!p));
   const title = stepTitle(cultivation, step) ?? '';
   const [menu, setMenu] = useState(false);
-  const [methodOpen, setMethodOpen] = useState(false);
-  // 지금 상태(05-agent.md): 최근 기록을 불러온 뒤에만 계산한다.
-  const situation = records ? growthSituation(cultivation, today, records[0]?.data.record_date) : null;
-  const copy = situation ? situationCopy(situation, cultivation) : null;
-  // 상태가 바뀌면(단계·상황·마지막 기록일) 같은 날이라도 가족 활동을 다시 묻는다
-  const stateKey = situation ? `${situation.step}.${situation.code ?? 'none'}.${records?.[0]?.data.record_date ?? '-'}` : result === 'failed' ? `${step}.unknown` : '';
-  const activity = useActivityRecommendation(uid, cid, today, stateKey); // null이면 질문만 보여 준다(심은 날 전·종료·실패)
-  const method = copy?.method;
-  const methodTitle = copy?.methodTitle;
-  const question = activity?.childQuestion || copy?.question || guide?.question || '';
-  // S7 "오늘 아이와 나눈 질문"이 같은 재배·날짜·단계일 때만 다시 보여 줄 수 있게 이 기기에 기억해 둔다 (services/recordQuestion.ts)
-  const childQuestion = activity?.childQuestion;
-  const memoStep = situation?.step;
-  useEffect(() => {
-    if (uid && cid && memoStep && childQuestion) rememberActivityQuestion(uid, { cid, date: today, step: memoStep, question: childQuestion });
-  }, [uid, cid, today, memoStep, childQuestion]);
+  const last = records?.[0]?.data.record_date;
+  const situation = care.plan?.source === 'care_graph' ? null : growthSituation(cultivation, today, last);
+  const copy = situation && safeGuide(situation.code) ? situationCopy(situation, cultivation) : null;
+  const ready = care.ready && !care.ended && !care.overlays.length;
+  const stateKey = ready && care.recommendationReady && result !== null ? activityKey(step, last, care.plan, situation?.code ?? null) : '';
+  const activity = useActivityRecommendation(uid, cid, today, stateKey);
+  const question = ready ? activity?.childQuestion || care.plan?.today.child_question || copy?.question || guide?.question : '';
 
   return (
     <>
@@ -109,24 +106,22 @@ function ActiveHome({ uid, cid, cultivation }: { uid?: string; cid?: string; cul
         </Pressable>
       ))}
 
-      <TodayCard
+      <CareTaskCard
         image={stepImage(step, cultivation.plant_type)}
         plantName={cultivation.plant_name}
         day={plantedDay(cultivation, today)}
         progress={stepNumber(step)}
         stepName={title}
-        headline={copy?.headline ?? stepHeadline(step, title)}
+        headline={copy?.headline ?? title}
         guide={copy?.guide ?? guide?.guide ?? ''}
-        // 강조 버튼은 하나만: 방법이 있으면 [방법 보기], 없으면 [오늘의 모습 기록하기](촬영 버튼과 같음)
-        buttonLabel={method && methodTitle ? `${methodTitle} 보기` : '오늘의 모습 기록하기'}
-        onButton={method && methodTitle ? () => setMethodOpen(true) : () => router.push('/capture')}
-        next={copy ? copy.next : nextScheduleTitle(cultivation, step)}
+        care={care}
+        onCapture={() => router.push('/capture')}
         onRoadmap={() => router.push('/roadmap')}
         onMenu={cid ? () => setMenu(true) : undefined}
       />
+      <CareQuestionCard care={care} />
+      <CareCheckCard care={care} />
       {cid && <EndCultivationSheet visible={menu} cid={cid} onClose={() => setMenu(false)} />}
-      {method && methodTitle && <MethodSheet visible={methodOpen} title={methodTitle} method={method} onClose={() => setMethodOpen(false)} />}
-
       {/* ② 오늘 아이와 함께: 추천이 있으면 활동, 없으면 지금 상태·단계의 질문만 */}
       {!!question && <ActivityCard title={activity?.title} description={activity?.description} question={question} />}
 
@@ -268,3 +263,6 @@ const styles = StyleSheet.create({
   next: { marginTop: 36, paddingTop: 21, borderTopWidth: 1, borderTopColor: colors.line, gap: 13 },
   nextTitle: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 23, color: colors.text },
 });
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- 개발 미리보기에서만 로드
+export default __DEV__ && careMock ? require('@/components/CarePreview').CarePreview : HomeScreen;

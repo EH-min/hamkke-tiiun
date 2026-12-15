@@ -26,7 +26,7 @@ export function ListRow({ title, subtitle, image, onPress, subtitleColor }: { ti
 }
 
 const styles = StyleSheet.create({
-  row: { height: 71, flexDirection: 'row', alignItems: 'flex-start', gap: 13, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: colors.line },
+  row: { minHeight: 71, paddingBottom: 8, flexDirection: 'row', alignItems: 'flex-start', gap: 13, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: colors.line },
   photo: { width: 55, height: 55, marginTop: 3, borderRadius: 8 },
   photoEmpty: { backgroundColor: colors.surface },
   texts: { flex: 1, marginTop: 7 },

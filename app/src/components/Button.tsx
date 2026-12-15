@@ -36,7 +36,7 @@ export function Button({ label, loadingLabel = '처리 중…', variant = 'prima
       ]}
     >
       {loading && <ActivityIndicator size="small" color={dark ? colors.onPrimary : colors.text} />}
-      <Text style={[type.buttonLabel, { color: inactive ? colors.textSub : dark ? colors.onPrimary : colors.text }]}>
+      <Text style={[type.buttonLabel, { flexShrink: 1, textAlign: 'center', color: inactive ? colors.textSub : dark ? colors.onPrimary : colors.text }]}>
         {loading ? loadingLabel : label}
       </Text>
     </Pressable>
@@ -45,7 +45,8 @@ export function Button({ label, loadingLabel = '처리 중…', variant = 'prima
 
 const styles = StyleSheet.create({
   base: {
-    height: 52,
+    minHeight: 52,
+    paddingVertical: 10,
     borderRadius: 14,
     paddingHorizontal: 18,
     flexDirection: 'row',

@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
   thumbOn: { borderWidth: 2, borderColor: colors.green700 },
   chip: { alignSelf: 'flex-start', height: 40, paddingHorizontal: 10, borderRadius: 8, backgroundColor: colors.surface, justifyContent: 'center' },
   chipText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.green800 },
-  diary: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, color: colors.text },
+  diary: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 26, color: colors.text },
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   tags: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   savedAt: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },

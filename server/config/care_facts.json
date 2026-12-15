@@ -1,0 +1,376 @@
+{
+  "version": "2026-12-14",
+  "source_table": "research/lg-official/care_facts_20261214.csv",
+  "note": "재배 관리 그래프가 fact_id로 찾는 LG 공식 사실 (05-agent.md). use=false는 이번 개편에서 쓰지 않는 참고 사실.",
+  "facts": [
+    {
+      "fact_id": "water_refill_signal",
+      "topic": "물 보충",
+      "fact": "조명 LED가 깜빡이거나 물 높이 부표가 내려가면 부표가 물탱크 커버와 맞을 때까지 물만 보충한다",
+      "applies_when": "언제나",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "water_early_use",
+      "topic": "물 보충",
+      "fact": "씨앗키트를 처음 장착하면 키트를 적시느라 하루~이틀 만에 물 보충 알람이 울릴 수 있다",
+      "applies_when": "심은 뒤 1~2일",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666778870",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "water_late_use",
+      "topic": "물 보충",
+      "fact": "수확이 가까워질수록 물 소비가 늘어 물 보충 주기가 짧아진다",
+      "applies_when": "잎 단계 후반·수확 무렵",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666778870",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "water_away",
+      "topic": "물 보충",
+      "fact": "연휴 등으로 며칠 집을 비우면 물을 미리 보충한다",
+      "applies_when": "장기 외출 전",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "weekly_tank_change",
+      "topic": "주간 관리",
+      "fact": "주 1회 물탱크를 세척한 뒤 양액을 갈 때 물과 함께 미니용 영양제 A·B를 1개씩 넣는다",
+      "applies_when": "재배 7일차 이후 매주",
+      "source_url": "https://www.lge.co.kr/story/faq/tiiun-faq",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "nutrient_dose",
+      "topic": "주간 관리",
+      "fact": "영양제 A·B는 반드시 1개씩만 넣고 물 없이 영양제만 넣지 않는다",
+      "applies_when": "영양제 넣을 때",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "nutrient_first_week",
+      "topic": "주간 관리",
+      "fact": "처음 재배를 시작할 때는 물만 넣고 재배 2주 차부터 매주 영양제 A·B를 1개씩 넣는다",
+      "applies_when": "심은 날~1주",
+      "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "no_hole_watering",
+      "topic": "주의",
+      "fact": "식물이 말라 보여도 씨앗키트 구멍에 직접 물을 붓지 않는다(어린 모종은 곰팡이·녹조 원인)",
+      "applies_when": "언제나·특히 새싹",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "germination_days",
+      "topic": "발아",
+      "fact": "싹이 트는 데 씨앗키트 투입 후 10~28일 걸리고 환경에 따라 달라진다",
+      "applies_when": "싹 기다리기",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "temp_range",
+      "topic": "환경",
+      "fact": "재배 보증 온도 17~27℃. 너무 덥거나 추우면 발아하지 않거나 곰팡이가 생길 수 있다",
+      "applies_when": "언제나",
+      "source_url": "https://www.lge.co.kr/story/faq/tiiun-faq",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "light_cycle",
+      "topic": "환경",
+      "fact": "전원을 켜면 조명이 14시간 켜지고 10시간 꺼지는 주기를 반복하며 끄지 않아도 된다",
+      "applies_when": "언제나",
+      "source_url": "https://www.lge.co.kr/story/faq/tiiun-faq",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "thinning_rule",
+      "topic": "솎아주기",
+      "fact": "구멍 한 개당 튼튼한 한 개체만 남기고 가위로 솎는다. 솎지 않으면 잘 자라지 않을 수 있다",
+      "applies_when": "새싹·솎아주기 키트",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "thinning_exception",
+      "topic": "솎아주기",
+      "fact": "출시 식물 중 솎아주기를 하지 않는 식물은 루꼴라다(키트 상부 커버·설명서 참고)",
+      "applies_when": "키트 확인",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "extension_pole",
+      "topic": "연장 막대",
+      "fact": "식물이 9cm 이상 또는 레벨 업 스티커까지 자랐을 때만 연장 막대를 끼운다. 일찍 끼우면 빛이 멀어져 잘 자라지 않는다",
+      "applies_when": "잎 단계",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "slow_growth_checklist",
+      "topic": "문제 점검",
+      "fact": "잘 안 자라거나 마를 때 확인 순서: 발아기인지 → 솎았는지 → 물 보충 → 주간 세척·영양제 → 영양제 과다 → 물탱크 청소 → 연장 막대를 일찍 끼웠는지",
+      "applies_when": "성장이 느리거나 마른 것 같을 때",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "harvest_timing",
+      "topic": "수확",
+      "fact": "권장 수확기는 엽채류 4주·허브류 6주·화훼류 8주 이후. 잘 자란 잎부터 먼저 수확해도 된다",
+      "applies_when": "수확 무렵",
+      "source_url": "https://www.lge.co.kr/support/solutions-20153722445753",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "harvest_wash",
+      "topic": "수확",
+      "fact": "재배한 식용 채소는 먹어도 되며 수확 후 깨끗이 씻어 먹는다",
+      "applies_when": "수확",
+      "source_url": "https://www.lge.co.kr/story/faq/tiiun-faq",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "water_low_level",
+      "topic": "물 보충",
+      "fact": "물탱크 수위가 약 0.35L 미만이면 수위 센서가 감지해 조명 LED가 깜빡인다(조명이 켜진 낮 시간에만)",
+      "applies_when": "언제나",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152665991367",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "water_only_between",
+      "topic": "물 보충",
+      "fact": "7일이 되기 전에 물 부족 알람이 나면 영양제 없이 물만 부표 윗면이 물탱크 커버와 맞을 때까지 채운다",
+      "applies_when": "주간 교체 사이",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152665991367",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "tank_clean_steps",
+      "topic": "주간 관리",
+      "fact": "물탱크 청소 순서: 본체에서 물탱크 분리 → 씨앗키트 빼기 → 물탱크와 커버 분리 → 남은 양액 버리고 흐르는 물·부드러운 수세미로 세척 → 조립(후크 딸깍) 후 키트 끼우기 → 본체에 끝까지 밀어 넣기 → 영양제 A·B 1개씩 + 물을 부표가 커버와 맞을 때까지",
+      "applies_when": "재배 7일마다",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152564788535",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "tank_clean_caution",
+      "topic": "주간 관리",
+      "fact": "거친 솔·치약·락스·알코올 등으로 닦지 않는다. 부표를 잃어버리지 않게 주의. 물탱크를 끝까지 밀어 넣지 않으면 빛이 키트에 제대로 닿지 않는다",
+      "applies_when": "물탱크 청소",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152564788535",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "tank_skip_smell",
+      "topic": "문제 점검",
+      "fact": "주 1회 물탱크를 세척하지 않으면 물탱크 안이 오염돼 냄새가 날 수 있다. 영양제를 새로 넣을 때 나는 냄새는 비료 냄새라 정상이다",
+      "applies_when": "냄새가 날 때",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152564687669",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "salt_crystal",
+      "topic": "문제 점검",
+      "fact": "재배블록 주위의 갈색·주황색·흰색 알갱이는 영양제 원소가 결정화된 것이라 걱정하지 않아도 된다",
+      "applies_when": "블록 위 알갱이가 보일 때",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152564559083",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "germination_guarantee",
+      "topic": "발아",
+      "fact": "발아기가 지난 뒤 보증 발아율은 엽채류 10구 중 8구, 허브류 7구, 화훼류 7구 이상. 그 이상 났으면 정상이고 미만이면 구멍 안을 확인한 뒤 싹이 전혀 없으면 서비스 접수",
+      "applies_when": "싹 기다리기 이후 빈 구멍이 있을 때",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666785003",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "empty_hole_no_water",
+      "topic": "주의",
+      "fact": "싹이 안 난 구멍이 있어도 구멍에 직접 물을 붓지 않는다",
+      "applies_when": "빈 구멍이 있을 때",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666785003",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "other_plant",
+      "topic": "문제 점검",
+      "fact": "다른 식물이 자라면 상부 커버지 불량(재배에는 영향 없음)이거나 종자 조립 불량(서비스 접수)",
+      "applies_when": "다른 식물이 보일 때",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152564656055",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "temp_led",
+      "topic": "환경",
+      "fact": "주위 온도가 17~27℃를 벗어나면 온도 상태 표시등이 깜빡인다",
+      "applies_when": "언제나",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152564799852",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "placement",
+      "topic": "환경",
+      "fact": "베란다·창가처럼 온도 변화가 큰 곳은 피하고 평평한 바닥에 둔다",
+      "applies_when": "설치·여름·겨울",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152564803936",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "light_off_normal",
+      "topic": "환경",
+      "fact": "하루 한 번 조명이 10시간 꺼지는 것은 광합성(켜짐)과 호흡(꺼짐)을 위한 정상 동작이며 켜지는 시각은 ThinQ 앱에서 바꿀 수 있다",
+      "applies_when": "조명이 꺼졌을 때",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152564728593",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "herb_no_thinning",
+      "topic": "솎아주기",
+      "fact": "허브류는 솎아주기를 권장하지 않는다",
+      "applies_when": "허브 키트",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152886606063",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "extension_pole_steps",
+      "topic": "연장 막대",
+      "fact": "연장 막대는 식물이 연결 표시선까지 자라면 끼운다: 전원 끄기 → 물탱크 모듈 분리 → 보관함에서 막대 꺼내기 → LED 모듈 분리 버튼 눌러 분리 → 막대 연결 → LED 모듈 결합",
+      "applies_when": "잎 단계",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152886606063",
+      "use": true,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "harvest_cut",
+      "topic": "수확",
+      "fact": "잎이나 줄기는 키트 가까이 가위를 대고 자르고 허브는 줄기를 자르거나 잎을 딴다",
+      "applies_when": "수확",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152886606063",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "after_harvest_clean",
+      "topic": "수확",
+      "fact": "다 수확했으면 물탱크를 청소한다. 오래 쓰지 않으면 전원을 뽑고 물탱크를 씻어 말린다(방치하면 곰팡이·냄새)",
+      "applies_when": "수확 후",
+      "source_url": "https://www.lge.co.kr/support/solutions-20152564687669",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "flower_bloom_weeks",
+      "topic": "개화",
+      "fact": "화훼 키트 개화시기는 약 8주(22℃·습도 60% 기준 평균)",
+      "applies_when": "꽃 키트",
+      "source_url": "https://www.lge.co.kr/product/lg-tiiun/lpm15",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "seed_storage",
+      "topic": "씨앗",
+      "fact": "씨앗 봉투는 냉장 보관하고 냉동하지 않는다. 오래 두면 발아율이 떨어지니 발아보증시한 안에 쓴다",
+      "applies_when": "심기 전",
+      "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "seed_insert",
+      "topic": "씨앗",
+      "fact": "흰 종이를 깔고 손이나 집게로 봉투에 적힌 개수만큼 빈 구멍에 넣는다. 코팅이 부서지면 성한 씨앗부터 넣고 부서진 것은 빈 구멍에 고루 넣는다",
+      "applies_when": "심는 날",
+      "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "tomato_center_hole",
+      "topic": "방울토마토",
+      "fact": "방울토마토는 가운데 구멍만 남기고 나머지 구멍을 스티커로 막은 뒤 가운데에 씨앗 3알을 심는다",
+      "applies_when": "토마토 심는 날",
+      "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "tomato_side_shoot",
+      "topic": "방울토마토",
+      "fact": "노란 꽃이 피면 줄기 아래 오래된 잎을 정리하고 키트 표면에서 5cm 높이까지 곁가지를 가위로 자른다. 연장 막대를 리본으로 감싸 묶어 지지대 대신 쓸 수 있다",
+      "applies_when": "토마토 꽃",
+      "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit",
+      "use": false,
+      "publisher": "LG전자"
+    },
+    {
+      "fact_id": "rda_weekly_water",
+      "topic": "수경 일반",
+      "fact": "수경재배는 뿌리가 물속 산소로 호흡하므로 물을 일주일에 한 번은 갈아 주는 것이 좋다",
+      "applies_when": "참고(국립원예특작과학원)",
+      "source_url": "https://rda.go.kr/webzine/2024/09/sub2-6.html",
+      "use": false,
+      "publisher": "국립원예특작과학원"
+    },
+    {
+      "fact_id": "rda_nutrient_sign",
+      "topic": "수경 일반",
+      "fact": "잎이 작아지고 노랗거나 연하게 변하면 양분 부족 신호일 수 있다. 수경재배는 농도 변화가 바로 영향을 주므로 양을 늘리지 않는다",
+      "applies_when": "참고(국립원예특작과학원)",
+      "source_url": "https://rda.go.kr/webzine/2024/09/sub2-6.html",
+      "use": true,
+      "publisher": "국립원예특작과학원"
+    },
+    {
+      "fact_id": "rda_algae",
+      "topic": "수경 일반",
+      "fact": "빛에 노출된 물에는 녹조가 생기고 녹조가 산소를 소비해 뿌리가 까맣고 물렁하게 썩을 수 있다",
+      "applies_when": "참고(국립원예특작과학원)",
+      "source_url": "https://rda.go.kr/webzine/2024/09/sub2-6.html",
+      "use": false,
+      "publisher": "국립원예특작과학원"
+    }
+  ]
+}

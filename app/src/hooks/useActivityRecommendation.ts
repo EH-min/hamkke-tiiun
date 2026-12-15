@@ -1,7 +1,10 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useIsFocused } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, recommendActivity } from '@/services/api';
-import type { FamilyActivity } from '@/types/api';
+import { createHomeRead } from '@/services/homeRead';
+import type { ActivityRecommendationResponse, FamilyActivity } from '@/types/api';
+
+const recommendations = createHomeRead<ActivityRecommendationResponse>();
 
 // 홈(S4)의 가족 활동 카드에 쓸 이번 회차 추천. 홈이 열릴 때, 한국 날짜가 바뀔 때, 일시 오류 뒤 홈으로 돌아올 때 서버에 묻는다(04-api.md).
 // 서버는 회차(5일)와 지금 상태(단계·상황·마지막 기록일)마다 한 번만 만들어 저장한다. 같은 상태에서는 다시 불러도 문구가 바뀌지 않고,
@@ -13,46 +16,38 @@ const isTransient = (e: unknown): boolean => !(e instanceof ApiError) || e.code 
 
 export function useActivityRecommendation(uid: string | undefined, cid: string | undefined, today: string, stateKey: string, request: typeof recommendActivity = recommendActivity): FamilyActivity | null {
   const key = uid && cid && stateKey ? `${uid}/${cid}/${today}/${stateKey}` : '';
-  const [result, setResult] = useState<{ key: string; activity: FamilyActivity | null } | null>(null);
-  const [visit, setVisit] = useState(0); // 홈이 화면에 다시 보일 때마다 늘어난다(처음 열릴 때는 제외)
-  const firstFocus = useRef(true);
-  const settled = useRef(''); // 더 물을 필요가 없는 답을 받은 key
-  const loading = useRef(''); // 지금 요청 중인 key (같은 회차를 동시에 두 번 만들지 않게 한다)
-  const current = useRef(key); // 늦게 온 응답이 지금의 key인지 가린다
-  const mounted = useRef(true);
-
+  const [result, setResult] = useState<{ key: string; activity: FamilyActivity | null; final: boolean } | null>(null);
+  const focused = useIsFocused();
+  const previous = useRef('');
+  const loading = useRef('');
+  const generation = useRef<object | null>(null);
+  // A → B → A에서 첫 A의 결과 및 진행 중인 요청을 재사용하지 않는다.
+  if (result && result.key !== key) setResult(null);
   useEffect(() => {
-    current.current = key;
-  }, [key]);
-  useEffect(() => {
-    mounted.current = true;
+    if (previous.current && previous.current !== key) recommendations.invalidate(previous.current);
+    previous.current = key;
+    generation.current = {};
     return () => {
-      mounted.current = false;
+      generation.current = null;
+      loading.current = '';
     };
-  }, []);
-  useFocusEffect(
-    useCallback(() => {
-      // 처음 열릴 때의 포커스는 위 요청이 이미 맡고 있다. 다른 화면에 갔다가 돌아왔을 때만 다시 묻는다.
-      if (firstFocus.current) firstFocus.current = false;
-      else setVisit((v) => v + 1);
-    }, []),
-  );
+  }, [key]);
 
+  const settled = result?.key === key && result.final;
   useEffect(() => {
-    if (!uid || !cid || !key || settled.current === key || loading.current === key) return;
+    if (!focused || !uid || !cid || !key || settled || loading.current === key) return;
+    const started = generation.current;
     loading.current = key;
     const done = (activity: FamilyActivity | null, final: boolean) => {
-      if (loading.current === key) loading.current = '';
-      // 화면이 없어졌거나 날짜·재배가 바뀐 뒤 늦게 온 응답은 버린다. settled도 갱신하지 않는다(settled는 key 하나만 기억해서, 전날 응답이 새 날짜의 완료 상태를 덮어쓰면 다음 홈 진입에서 불필요한 요청이 나간다).
-      if (!mounted.current || current.current !== key) return;
-      if (final) settled.current = key;
-      setResult({ key, activity });
+      if (generation.current !== started) return;
+      loading.current = '';
+      setResult({ key, activity, final });
     };
-    request(cid, uid).then(
+    recommendations.run(key, () => request(cid, uid)).then(
       (r) => done(r.status === 'suggested' ? r.activity : null, true),
       (e: unknown) => done(null, !isTransient(e)),
     );
-  }, [uid, cid, key, request, visit]);
+  }, [uid, cid, key, request, focused, settled]);
 
   return result?.key === key ? result.activity : null;
 }

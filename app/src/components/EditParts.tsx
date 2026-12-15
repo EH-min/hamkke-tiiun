@@ -55,7 +55,7 @@ export function StepCard({ value, reason, onPress, disabled }: { value?: string;
       </View>
       {/* AI 판단 이유는 길면 두 줄로 넘어가 카드가 무거워진다: 한 줄로 두고 넘치면 말줄임(…)한다 */}
       {!!reason && (
-        <Text style={styles.reason} numberOfLines={1} ellipsizeMode="tail">
+        <Text style={styles.reason}>
           {reason}
         </Text>
       )}
@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
   dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   dateTitle: { fontFamily: fonts.bold, fontSize: 24, lineHeight: 32, color: colors.text },
   count: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.textSub },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 12, paddingRight: 8, height: 32, borderRadius: 16, borderWidth: 1, borderColor: colors.line },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 12, paddingRight: 8, minHeight: 32, borderRadius: 16, borderWidth: 1, borderColor: colors.line },
   chipText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.text },
   chipFree: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.textSub },
   helper: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.textSub },
@@ -165,12 +165,12 @@ const styles = StyleSheet.create({
   reason: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, color: colors.textSub },
   freeLabel: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.green800 },
 
-  labelRow: { height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  labelRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   label: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 23, color: colors.text },
   input: { minHeight: 132, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.raised, paddingHorizontal: 14, paddingVertical: 13, fontFamily: fonts.regular, fontSize: 16, lineHeight: 23, color: colors.text, textAlignVertical: 'top' },
   inputFocused: { borderWidth: 1.5, borderColor: colors.green700 },
 
-  option: { height: 46, borderRadius: 8, backgroundColor: colors.surface, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  option: { minHeight: 48, borderRadius: 8, backgroundColor: colors.surface, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   optionText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.text },
   check: { fontFamily: fonts.bold, fontSize: 16, lineHeight: 23, color: colors.green700 },
 });

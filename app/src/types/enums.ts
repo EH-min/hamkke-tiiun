@@ -14,3 +14,14 @@ export type StageSource = 'ai' | 'parent' | 'date';
 export type ErrorCode = 'AI_BLOCKED' | 'AI_ERROR' | 'TIMEOUT' | 'INTERNAL' | 'CONSENT_REQUIRED';
 export type ChangeKind = 'sprouted' | 'more_leaves' | 'grew' | 'flowered' | 'similar';
 export type CareSign = 'brown_tips' | 'yellowing' | 'drooping' | 'white_spots';
+// 2026-12-14 개인화 재배 가이드 개편 (05-agent.md "재배 관리 그래프")
+export type CareTaskType = 'weekly_care' | 'thinning' | 'extension_pole' | 'germination_check' | 'harvest_check' | 'observe';
+export type CareLogType = 'weekly_care' | 'thinning' | 'extension_pole' | 'water_refill';
+export type CareLogState = 'done' | 'snoozed' | 'canceled';
+export type CareTaskState = 'due' | 'overdue' | 'observe';
+export type CareQuestionType = 'confirm_thinning' | 'confirm_weekly_care' | 'extension_height';
+export type CareAnswer = 'yes' | 'no' | 'unsure';
+export type CareCheckType = 'germination_delay' | 'growth_stall' | 'care_sign';
+export type CarePlanSource = 'care_graph' | 'rules_fallback';
+export type CarePlanTrigger = 'cultivation_created' | 'home' | 'care_action' | 'record_saved' | 'record_deleted' | 'daily_push';
+export type CareAction = 'done' | 'snooze' | 'undo' | 'answer';

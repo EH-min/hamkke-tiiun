@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCanGoBack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -48,6 +48,7 @@ function errorMessage(error: unknown): string {
 
 export default function StartScreen() {
   const router = useRouter();
+  const canGoBack = useCanGoBack();
   const today = todayKst();
   // 다음 키트 추천에서 [이 키트 선택]으로 오면 그 키트가 이미 골라진 채 심은 날 단계로 바로 간다 (Figma "S3 심은 날 · 추천 키트 선택됨").
   const { kit: kitParam } = useLocalSearchParams<{ kit?: string }>();
@@ -181,7 +182,7 @@ export default function StartScreen() {
               <Button label="다시 확인" variant="secondary" loading={checking} loadingLabel="확인 중…" onPress={onRecheck} />
               {/* 앱 반영이 계속 실패해도 이 화면에 갇히지 않게 한다. 재배는 이미 만들어졌고 선택(키트·날짜)은 잠긴 채로 둔다.
                   돌아갈 화면이 있으면 이전 화면으로, 첫 가입이면 로그인(S1)으로 나간다(로그아웃). */}
-              <Button label={router.canGoBack() ? '나가기' : '로그인 화면으로'} variant="secondary" onPress={() => (router.canGoBack() ? router.back() : signOut())} />
+              <Button label={canGoBack ? '나가기' : '로그인 화면으로'} variant="secondary" onPress={() => (router.canGoBack() ? router.back() : signOut())} />
             </>
           )}
           <Button label="재배 시작하기" loadingLabel="시작하는 중…" loading={saving} disabled={!kitId} onPress={onStart} />
@@ -275,7 +276,7 @@ export default function StartScreen() {
 
         {/* 첫 재배를 시작하기 전에는 마이 탭에 들어갈 수 없어서, 여기서도 계정과 데이터를 삭제할 수 있게 한다.
             TODO(docs): 이 링크는 시안에 없다. 위치와 문구는 기획 확인이 필요하다. */}
-        {!router.canGoBack() && (
+        {!canGoBack && (
           <Pressable onPress={() => setDeleting(true)} disabled={locked} accessibilityRole="button" accessibilityState={{ disabled: locked }} style={styles.textButton}>
             <Text style={styles.deleteLabel}>계정과 데이터 삭제</Text>
           </Pressable>
@@ -295,8 +296,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.raised },
   content: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24 },
   intro: { gap: 8 },
-  title: { fontFamily: fonts.bold, fontSize: 31, lineHeight: 38, color: colors.text },
-  titleSmall: { fontFamily: fonts.bold, fontSize: 28, lineHeight: 35, color: colors.text },
+  title: { fontFamily: fonts.bold, fontSize: 24, lineHeight: 32, color: colors.text },
+  titleSmall: { fontFamily: fonts.bold, fontSize: 21, lineHeight: 29, color: colors.text },
   subtitle: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22, color: colors.textSub },
   section: { gap: 7 },
   label: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22, color: colors.text },
@@ -304,9 +305,9 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginLeft: -4, marginTop: -6 },
   count: { fontFamily: fonts.regular, fontSize: 12, color: colors.textSub },
   pickedKit: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 14, paddingRight: 6, minHeight: 50, borderRadius: 8, backgroundColor: colors.surface },
-  changeKit: { minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' },
+  changeKit: { minHeight: 48, paddingHorizontal: 8, justifyContent: 'center' },
   pickedLabel: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 17, color: colors.textSub },
-  pickedName: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 19, color: colors.green800 },
+  pickedName: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   dateFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 4 },
   todayText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 19, color: colors.green800 },
   manualLink: { minHeight: 44, justifyContent: 'center' },
@@ -315,7 +316,7 @@ const styles = StyleSheet.create({
   pickHintOn: { fontFamily: fonts.bold, color: colors.green800 },
   helper: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.textSub },
   dateRow: {
-    height: 52,
+    minHeight: 52,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.line,
@@ -327,7 +328,7 @@ const styles = StyleSheet.create({
   },
   dateText: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22, color: colors.text },
   chevron: { fontFamily: fonts.semibold, fontSize: 22, lineHeight: 32, color: colors.green800 },
-  textButton: { height: 48, alignItems: 'center', justifyContent: 'center' },
+  textButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   deleteLabel: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.tomatoText },
   textButtonLabel: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22, color: colors.green800 },
   ymd: { flexDirection: 'row', gap: 12 },

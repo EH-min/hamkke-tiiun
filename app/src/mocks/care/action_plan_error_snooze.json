@@ -1,0 +1,13 @@
+{
+  "entry": {
+    "entry_key": "thinning",
+    "entry_type": "task",
+    "log_type": "thinning",
+    "state": "snoozed",
+    "snooze_until": "2026-12-15",
+    "source": "user"
+  },
+  "changed": true,
+  "replayed": false,
+  "plan_error": "CARE_PLAN_UNAVAILABLE"
+}

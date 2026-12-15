@@ -1,0 +1,13 @@
+{
+  "entry": {
+    "entry_key": "extension_height-2026-12-14",
+    "entry_type": "answer",
+    "question_type": "extension_height",
+    "answer": "yes",
+    "answered_date": "2026-12-14",
+    "source": "user"
+  },
+  "changed": true,
+  "replayed": false,
+  "plan_error": "CARE_PLAN_UNAVAILABLE"
+}

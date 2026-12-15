@@ -40,7 +40,7 @@ export function AppBar({ title, step, variant = 'tab', onBack, leftIcon = 'back'
     <View style={[styles.bar, { paddingLeft: detail ? 8 : 24 }]}>
       {detail && <IconButton icon={leftIcon} label={leftIcon === 'close' ? '닫기' : '뒤로 가기'} onPress={() => onBack?.()} />}
       {title ? (
-        <Text style={[type.appBarTitle, styles.title]} numberOfLines={1} accessibilityRole="header">
+        <Text style={[type.appBarTitle, styles.title]} accessibilityRole="header">
           {title}
         </Text>
       ) : (
@@ -74,7 +74,7 @@ export function AppBar({ title, step, variant = 'tab', onBack, leftIcon = 'back'
 
 const styles = StyleSheet.create({
   bar: {
-    height: 64,
+    minHeight: 64,
     paddingRight: 12,
     flexDirection: 'row',
     alignItems: 'center',

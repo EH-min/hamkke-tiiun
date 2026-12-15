@@ -1,0 +1,87 @@
+{
+  "care_plan": {
+    "CULTIVATION_NOT_FOUND": {
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "CULTIVATION_NOT_FOUND",
+          "message": "재배 기록을 찾을 수 없어요"
+        }
+      }
+    },
+    "CULTIVATION_ENDED": {
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "CULTIVATION_ENDED",
+          "message": "끝난 재배예요"
+        }
+      }
+    },
+    "CARE_PLAN_UNAVAILABLE": {
+      "status": 503,
+      "body": {
+        "error": {
+          "code": "CARE_PLAN_UNAVAILABLE",
+          "message": "관리 계획을 불러오지 못했어요"
+        }
+      }
+    }
+  },
+  "care_actions": {
+    "INVALID_REQUEST": {
+      "status": 422,
+      "body": {
+        "error": {
+          "code": "INVALID_REQUEST",
+          "message": "요청 형식이 올바르지 않아요"
+        }
+      }
+    },
+    "INVALID_ENTRY_KEY": {
+      "status": 422,
+      "body": {
+        "error": {
+          "code": "INVALID_ENTRY_KEY",
+          "message": "이 재배에 없는 할 일이에요"
+        }
+      }
+    },
+    "INVALID_CARE_DATE": {
+      "status": 422,
+      "body": {
+        "error": {
+          "code": "INVALID_CARE_DATE",
+          "message": "날짜를 다시 골라 주세요"
+        }
+      }
+    },
+    "CULTIVATION_NOT_FOUND": {
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "CULTIVATION_NOT_FOUND",
+          "message": "재배 기록을 찾을 수 없어요"
+        }
+      }
+    },
+    "CULTIVATION_ENDED": {
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "CULTIVATION_ENDED",
+          "message": "끝난 재배예요"
+        }
+      }
+    },
+    "CARE_LOG_UNAVAILABLE": {
+      "status": 503,
+      "body": {
+        "error": {
+          "code": "CARE_LOG_UNAVAILABLE",
+          "message": "저장하지 못했어요"
+        }
+      }
+    }
+  }
+}

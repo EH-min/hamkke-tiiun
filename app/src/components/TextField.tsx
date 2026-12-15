@@ -60,10 +60,10 @@ export function TextField({ label, required, helper, error, disabled, multiline,
 
 const styles = StyleSheet.create({
   root: { gap: 6 },
-  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  labelRow: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', gap: 6 },
   required: { fontFamily: fonts.semibold, fontSize: 11, color: colors.textSub },
   input: {
-    height: 52,
+    minHeight: 52,
     paddingHorizontal: 14,
     borderRadius: 12,
     borderWidth: 1,

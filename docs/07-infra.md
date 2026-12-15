@@ -123,11 +123,37 @@ server/
 
 19:00 KST, `push_enabled=true`이고 `push_token`이 있는 사용자의 활성 재배를 확인한다. 오늘 가이드(`display_step` 또는 ④의 `guide_index`)가 전날과 달라졌거나, 해당 재배의 마지막 `status=saved` 기록(roadmap/free)이 3일 이상 전이면 템플릿의 현재 `guides` 문구를 Expo Push API로 한 통 보낸다. 저장 기록이 없으면 `planted_at`을 기준 날짜로 쓴다. 발송 직전에 `push_enabled`와 현재 `push_token`을 다시 확인한다. 티켓이 Firestore에 기록된 뒤 같은 날짜의 Scheduler 재호출은 중복 발송하지 않는다. 다만 Expo가 접수한 뒤 응답을 잃은 경우에는 재시도 과정에서 중복 접수될 수 있다(Expo 요청과 Firestore 기록은 하나의 트랜잭션이 아님). 공통 Expo 인증 오류(HTTP 401/403)는 작업 실패로 반환한다. 일시 오류나 진행 중 임대가 있는 사용자를 기록하고 나머지 대상 발송을 계속한 뒤, 미처리 대상이 있으면 Scheduler 재시도를 요청한다. 오늘 가이드 상태는 `daily_push_state/current`에 기록한다. 각 날짜별 결과는 `daily_push_deliveries/{YYYY-MM-DD}`에 둔다. 메시지에는 가이드 문구만 사용하며 아이 이름, 사진, 관찰 메모는 보내지 않는다. 분석 완료 푸시는 없다. `EXPO_ACCESS_TOKEN`은 Expo Push Security를 켠 경우에만 Secret Manager에서 설정한다.
 
-**할 일이 있는 날만 보내기 (2026-12-13 개편, 우선순위 P2, 12/13 기능 동결로 제출 뒤 판단)**: 위 발송 조건(가이드 변경·3일 무기록)을 아래로 바꾼다. 나머지(대상 사용자, 토큰 확인, 중복 방지, 채널 `guide`, 영수증)는 그대로다.
-- 오늘(KST) 활성 재배의 지금 상태(`05-agent.md`)를 계산한다. 푸시 대상 코드는 `push` 문구가 있는 `nutrient_day`, `thinning_check`, `harvest_check`, `waiting_long`뿐이다. 그 밖이거나 상황이 없으면 보내지 않는다(`skipped`).
-- 같은 할 일이 매일 반복되지 않게 한다. `nutrient_day`는 날짜 조건 자체가 7일에 한 번이라 그날 보낸다. `thinning_check`, `harvest_check`, `waiting_long`은 이 재배에서 그 코드로 **처음 들어선 날 한 번만** 보낸다(`daily_push_state/current.pushed_situations`에 날짜가 있으면 다시 보내지 않는다).
-- 제목은 "함께틔운", 본문은 그 코드의 `push` 문구(`{plant_name}` 치환). 아이 이름, 사진, 관찰 메모는 넣지 않는다.
-- 하루 한 통을 넘기지 않는다.
+**할 일이 있는 날만 보내기 (2026-12-13 개편, P2)**: 아래 2026-12-14 개인화 개편이 대신한다. 상황 코드(`PUSH_SITUATIONS`)로 판단하던 안은 쓰지 않는다.
+
+**재배 알림 개인화 (2026-12-14 개편, 명세 확정. 12/18까지 홈 개인화가 안정되면 구현, 아니면 아래 "안전한 대안"만)**
+
+Scheduler 상태(2026-12-14 확인): `daily-push`(19:00 KST)·`push-receipts`(매시 20분)·`account-deletion-cleanup`·`ended-cultivation-cleanup` 모두 `ENABLED`. `daily-push`는 2026-12-13 19:00에 실행됐다. 따라서 지금도 개편 전 조건(가이드 변경·3일 무기록)으로 알림이 나가고 있다.
+
+발송 조건을 아래로 바꾼다. 대상 사용자(`push_enabled=true`, `push_token` 있음, 활성 재배), 토큰 확인, 하루 1통, `daily_push_deliveries` 임대·중복 방지, Android 채널 `guide`, Expo 영수증 처리, 서비스 계정 구조는 **그대로** 둔다.
+1. 사용자마다 재배 관리 그래프(`05-agent.md`)를 `trigger=daily_push`로 실행한다. 오늘 계획이 이미 있고 입력이 같으면 저장된 계획을 쓴다. 앱을 열지 않은 사용자도 여기서 오늘 계획이 생긴다
+2. 알림 후보(우선순위 순, 하나만):
+
+   | 후보 | 조건 | 알림 키 (재배당 한 번) |
+   |---|---|---|
+   | `germination_check` | 오늘 할 일 | `germination_check` |
+   | `weekly_care` | 오늘 할 일, `state=due`, `due_date`가 오늘 | `weekly_care-{due_date}` (회차별) |
+   | `thinning` | 오늘 할 일 | `thinning` |
+   | `extension_height` 질문 | 오늘 계획의 `question` | `extension_height` |
+   | `harvest_check` | 오늘 할 일 | `harvest_check` |
+
+   `overdue`, `observe`, 미룬 할 일, 완료한 할 일, `source=rules_fallback` 계획, 물 보충, 기록 공백, 종료된 재배는 보내지 않는다(`skipped`, `reason: no_push_task`). 알림 끔·토큰 없음·활성 재배 없음은 지금처럼 대상에서 빠진다(시나리오의 `disabled`·`no_token`·`no_active_cultivation`)
+3. 알림 키가 `daily_push_state/current.pushed_keys`(`{ cultivation_id, keys: { [push_key]: 'YYYY-MM-DD' } }`)에 있으면 보내지 않는다(`skipped`, `reason: already_pushed`). 재배가 바뀌면 `keys`를 비운다. 미뤘던 할 일은 `snooze_until`이 되면 다시 판단하지만 같은 키라 다시 보내지 않는다(홈에서만 다시 보인다)
+4. **보내기 직전** 같은 트랜잭션(`_claim_delivery`)에서 재배가 `active`이고 `users/{uid}.active_cultivation_id`가 같은지, `care_logs/{task_key}`가 `done`이 아니고 미룸 기간이 아닌지 다시 확인한다. 바뀌었으면 `skipped`(`reason: task_resolved`)
+5. 계획을 계산하지 못하거나 관리 기록을 읽지 못하면 **보내지 않는다**(`skipped`, `reason: plan_unavailable`). 대신 다른 문구로 보내지 않는다
+6. 메시지: 제목 "함께틔운", 본문 = 그 할 일의 `push`(60자 이하, 아이 이름·사진·일기·관찰 메모 없음), `data = { "type": "care_task", "cultivation_id": "<cid>", "push_key": "<알림 키>" }`. Gemini를 부르지 않는다
+7. `daily_push_deliveries/{날짜}`에 `push_key`, `push_type`(할 일 종류, 질문이면 `extension_height`)을 더 남긴다(기존 `step` 대신). 성공 티켓을 기록한 뒤 `pushed_keys`에 키를 더한다
+8. 개편 전 조건(가이드 변경 `daily_push_state` 비교, 3일 무기록)은 지운다
+9. 판단 시나리오: `eval/push_scenarios.json` (`08-eval.md`)
+
+**안전한 대안 (알림 개편을 12/18까지 구현하지 못할 때)**: 지금 알림 본문은 단계 가이드(`growth_steps.*.guides`: "싹이 나오는지 살펴봐요", "잎이 몇 장인지 세어 봐요" 등)라서 영양제·솎아주기를 시키지 않는다. 그래서 관리 기록과 직접 부딪히지는 않는다. 다만 두 가지는 고친다.
+- **3일 무기록 조건을 지운다**(`daily_push.py`의 `(today - last_record_date).days >= 3`). 기록 공백만으로 매일 같은 가이드가 가는 것을 막는다. 가이드가 바뀐 날 보내는 조건은 남긴다
+- 씨앗 심기 가이드의 "물과 영양제를 넣어 보세요"는 템플릿을 고쳐 새 재배부터 "물만"으로 나간다(`05-agent.md` 로드맵 템플릿). 이미 만든 재배 문서의 `schedule`은 바꾸지 않는다(그 문구는 심은 날 하루만 쓰인다)
+- 이 대안도 서버 재배포가 필요하다. 재배포 전까지 알림을 멈추려면 `gcloud scheduler jobs pause daily-push --location=asia-northeast3`(되돌리기: `resume`). 멈추면 영수증 작업은 할 일이 없어질 뿐 그대로 둔다. 둘 다 태민 승인 뒤 실행한다
 
 매시 20분 KST에 `/tasks/push-receipts`를 호출해 15분 이상 지난 Expo 티켓의 영수증을 조회한다. 영수증 조회 전 날짜만으로 대기 티켓을 삭제하지 않는다. 24시간이 지나 조회할 수 없게 된 경우에만 `expired`로 표시하고, 처리된 결과와 티켓 없이 임대가 만료되거나 해제된 발송 기록은 발송일 이틀 뒤부터 정리한다. Expo가 `DeviceNotRegistered`를 반환하면 저장한 발송 토큰이 현재 사용자 토큰과 일치할 때만 삭제한다. ① 서비스 계정은 데이터·외부 API 접근, ② Cloud Tasks 서비스 계정은 기록·앨범 작업 호출, ③ 전용 Scheduler 서비스 계정은 일일 푸시 및 영수증 경로 호출만 담당한다. `/tasks/daily-push`와 `/tasks/push-receipts`는 `DAILY_PUSH_SA_EMAIL` 일치도 확인하므로 Cloud Tasks 호출 계정만으로는 호출할 수 없다. 임대가 이미 처리 중인 대상이나 Expo 일시 오류가 있으면 다른 대상 발송을 계속하고, 작업 끝에 재시도 응답을 반환한다. Cloud Scheduler의 재시도 정책은 5분 임대 만료 이후 다시 시도하도록 설정한다.
 

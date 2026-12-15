@@ -46,7 +46,7 @@ export function BottomNav({ selected, onSelect, onCapture }: Props) {
 
   return (
     // 위쪽 30px은 촬영 원이 화면 위로 겹치는 자리라, 바를 그만큼 끌어올린다.
-    <View style={{ height: 96 + bottom, marginTop: -30 }}>
+    <View style={{ paddingBottom: bottom, marginTop: -30 }}>
       <View style={styles.barBackground} />
       <View style={styles.row}>
         {item('home')}
@@ -71,6 +71,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.line,
   },
-  row: { flexDirection: 'row', height: 96 },
-  item: { flex: 1, height: 96, paddingTop: 42, alignItems: 'center', gap: 6 },
+  row: { flexDirection: 'row', minHeight: 96 },
+  item: { flex: 1, minHeight: 96, paddingTop: 42, alignItems: 'center', gap: 6 },
 });

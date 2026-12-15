@@ -179,7 +179,7 @@ export function CompareCard({
 export function CareCard({ text }: { text: string }) {
   return (
     <View style={styles.care}>
-      <Text style={styles.careLine} numberOfLines={1}>
+      <Text style={styles.careLine}>
         <Text style={{ color: colors.sunText }}>살펴볼 점  </Text>
         {text}
       </Text>
@@ -198,7 +198,7 @@ export function ActionButton({ label, onPress, disabled }: { label: string; onPr
       accessibilityState={{ disabled: !!disabled }}
       style={[styles.action, disabled && styles.actionOff]}
     >
-      <Text style={[styles.actionText, disabled && { color: colors.textSub }]} numberOfLines={1}>
+      <Text style={[styles.actionText, disabled && { color: colors.textSub }]}>
         {label}
       </Text>
     </Pressable>
@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
   bannerText: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.sunText },
 
   steps: { paddingTop: 4, gap: 4 },
-  stepRow: { ...row, height: 34, gap: 8 },
+  stepRow: { ...row, minHeight: 34, gap: 8 },
   doneMark: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
   stepLabel: { flex: 1, fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.text },
   stepLabelRun: { fontFamily: fonts.semibold, color: colors.green700 },
@@ -277,9 +277,9 @@ const styles = StyleSheet.create({
   careLine: { fontFamily: fonts.semibold, fontSize: 13, color: colors.text },
   careSub: { fontFamily: fonts.regular, fontSize: 12, color: colors.textSub },
 
-  action: { flex: 1, height: 52, borderRadius: 14, borderWidth: 1, borderColor: colors.gray500, backgroundColor: colors.raised, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  action: { flex: 1, minHeight: 52, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: colors.gray500, backgroundColor: colors.raised, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   actionOff: { borderWidth: 0, backgroundColor: colors.surface },
-  actionText: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, color: colors.text },
+  actionText: { textAlign: 'center', fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, color: colors.text },
 
   dim: { flex: 1, justifyContent: 'flex-end' },
   sheet: { maxHeight: '90%', backgroundColor: colors.raised, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 12, paddingHorizontal: 24, gap: 8 },

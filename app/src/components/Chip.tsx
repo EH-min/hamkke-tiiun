@@ -31,8 +31,8 @@ export function Chip({
 }
 
 const styles = StyleSheet.create({
-  hit: { minWidth: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  chip: { height: 36, paddingHorizontal: 16, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  hit: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: 36, paddingVertical: 5, paddingHorizontal: 12, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   selected: { backgroundColor: colors.green700 },
   unselected: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
 });

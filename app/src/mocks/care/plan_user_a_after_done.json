@@ -1,0 +1,60 @@
+{
+  "plan": {
+    "schema_version": 1,
+    "plan_date": "2026-12-14",
+    "source": "care_graph",
+    "trigger": "care_action",
+    "input_hash": "mock-2026-12-14-observe-2026-12-14",
+    "step": "sprout",
+    "days_grown": 14,
+    "today": {
+      "task_key": "observe-2026-12-14",
+      "task_type": "observe",
+      "state": "observe",
+      "headline": "새싹 만나기",
+      "guide": "새싹의 모양과 색을 살펴봐요.",
+      "child_question": "처음 나온 잎은 어떤 모양이야?",
+      "can_complete": false,
+      "fact_ids": [],
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+    },
+    "upcoming": [
+      {
+        "task_key": "weekly_care-2026-12-20",
+        "task_type": "weekly_care",
+        "title": "물탱크 청소·영양제",
+        "due_date": "2026-12-20"
+      }
+    ],
+    "status_lines": [
+      {
+        "log_type": "weekly_care",
+        "text": "물탱크 청소·영양제 · 12월 13일 완료",
+        "can_undo": false,
+        "done_date": "2026-12-13",
+        "entry_key": "weekly_care-2026-12-07"
+      },
+      {
+        "log_type": "thinning",
+        "text": "솎아주기 · 12월 14일 완료",
+        "can_undo": true,
+        "done_date": "2026-12-14",
+        "entry_key": "thinning"
+      }
+    ],
+    "path": [
+      "load_context",
+      "check_inputs",
+      "derive_state",
+      "detect_signals",
+      "collect_tasks",
+      "apply_logs",
+      "prioritize",
+      "compose",
+      "validate",
+      "save_plan"
+    ],
+    "computed_at": "2026-12-14T09:01:00+09:00",
+    "situation": "nutrient_day"
+  }
+}

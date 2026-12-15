@@ -1,0 +1,241 @@
+{
+  "version": "2026-12-14",
+  "note": "재배 관리 그래프 문구 (05-agent.md 문구 표). 기획 팀 검토 전 초안. 서버만 읽는다(앱은 계획 문서로 받음).",
+  "tasks": {
+    "weekly_care": {
+      "title": "물탱크 청소·영양제",
+      "headline": {
+        "due": "오늘은 물탱크를 씻고 영양제를 넣는 날이에요",
+        "overdue": "물탱크 청소와 영양제를 아직 기록하지 않았어요"
+      },
+      "guide": "물탱크의 물을 버리고 씻은 뒤, 새 물과 영양제 A·B를 1개씩 넣어요. 씻고 넣는 건 보호자가 해 주세요.",
+      "reason": {
+        "first": "심은 지 일주일이 지나 첫 주간 관리를 할 때예요.",
+        "after": "지난 관리({last_date}) 뒤 7일이 지났어요.",
+        "overdue": "{due_date}에 할 예정이었어요. 이미 했다면 [했어요]를 눌러 주세요."
+      },
+      "child_question": "영양제 A와 B를 같이 찾아볼까?",
+      "push": "오늘은 물탱크를 씻고 영양제를 넣는 날이에요. 넣는 건 보호자가 해 주세요.",
+      "method_title": "물탱크 청소 방법",
+      "method": {
+        "steps": [
+          "보호자가 본체에서 물탱크를 빼고 씨앗 키트를 꺼내요.",
+          "물탱크와 커버를 분리하고 남은 물을 버려요.",
+          "흐르는 물과 부드러운 수세미로 씻어요. 거친 솔·락스·알코올은 쓰지 않아요.",
+          "다시 조립하고 씨앗 키트를 끼운 뒤 본체에 끝까지 밀어 넣어요.",
+          "영양제 A와 B를 1개씩 넣고, 부표가 커버와 맞을 때까지 물을 채워요."
+        ],
+        "source_url": "https://www.lge.co.kr/support/solutions-20152564788535"
+      },
+      "fact_ids": [
+        "weekly_tank_change",
+        "nutrient_dose",
+        "tank_clean_steps",
+        "tank_clean_caution"
+      ],
+      "source_url": "https://www.lge.co.kr/support/solutions-20152564788535"
+    },
+    "thinning": {
+      "title": "솎아주기",
+      "headline": {
+        "due": "한 칸에 새싹이 몇 개 자랐나요?",
+        "overdue": "한 칸에 새싹이 몇 개 자랐나요?"
+      },
+      "guide": "한 구멍에 새싹이 여러 개라면 가장 튼튼한 새싹 하나만 남기고, 나머지는 보호자가 가위로 잘라 줘요.",
+      "reason": {
+        "default": "새싹이 나온 지 {days}일이 지났고 아직 솎아주기 기록이 없어요."
+      },
+      "child_question": "어떤 새싹이 가장 튼튼해 보이니?",
+      "push": "새싹이 자랐어요. 한 구멍에 새싹이 여러 개인지 확인해 보세요.",
+      "method_title": "솎아주기 방법",
+      "method_from": "thinning",
+      "when_text": "새싹이 나오면",
+      "fact_ids": [
+        "thinning_rule"
+      ],
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+    },
+    "extension_pole": {
+      "title": "연장 막대",
+      "headline": {
+        "due": "오늘은 연장 막대를 끼워요",
+        "overdue": "연장 막대를 끼웠나요?"
+      },
+      "guide": "레벨 업 스티커까지 자랐다면 보호자가 전원을 끄고 연장 막대를 끼워 주세요. 너무 일찍 끼우면 빛이 멀어져요.",
+      "reason": {
+        "default": "{answered_date}에 스티커 높이까지 자랐다고 알려 주셨어요."
+      },
+      "child_question": "스티커보다 얼마나 더 자랐을까?",
+      "method_title": "연장 막대 끼우는 방법",
+      "method": {
+        "steps": [
+          "보호자가 전원을 끄고 물탱크 모듈을 빼요.",
+          "연장 막대 보관함 커버를 열고 막대를 꺼내요.",
+          "LED 조명 모듈 양쪽 분리 버튼을 눌러 위아래로 나눠요.",
+          "연장 막대를 좌우를 맞춰 끼우고 조명 모듈을 다시 결합해요."
+        ],
+        "source_url": "https://www.lge.co.kr/support/solutions-20152886606063"
+      },
+      "fact_ids": [
+        "extension_pole",
+        "extension_pole_steps"
+      ],
+      "source_url": "https://www.lge.co.kr/support/solutions-20152886606063"
+    },
+    "germination_check": {
+      "title": "발아 확인",
+      "situation": "waiting_long",
+      "reason": {
+        "default": "심은 지 {d}일이 지났어요.",
+        "with_photo": "심은 지 {d}일이 지났고, 최근 사진({record_date})에서도 새싹이 보이지 않았어요."
+      },
+      "fact_ids": [
+        "germination_days",
+        "temp_range"
+      ]
+    },
+    "harvest_check": {
+      "title": "수확 확인",
+      "situation": "harvest_check",
+      "reason": {
+        "default": "심은 지 {harvest_weeks}주가 지났어요."
+      },
+      "fact_ids": [
+        "harvest_timing"
+      ]
+    }
+  },
+  "questions": {
+    "confirm_thinning": {
+      "text": "사진에서 솎아주기를 한 것 같아요. 솎아주기를 했나요?",
+      "options": [
+        {
+          "answer": "yes",
+          "label": "네, 했어요"
+        },
+        {
+          "answer": "no",
+          "label": "아직이에요"
+        }
+      ]
+    },
+    "confirm_weekly_care": {
+      "text": "사진에서 물이나 영양제를 챙긴 것 같아요. 이번 주 물탱크 청소와 영양제를 했나요?",
+      "options": [
+        {
+          "answer": "yes",
+          "label": "네, 했어요"
+        },
+        {
+          "answer": "no",
+          "label": "아직이에요"
+        }
+      ]
+    },
+    "extension_height": {
+      "text": "식물이 레벨 업 스티커 높이까지 자랐나요?",
+      "options": [
+        {
+          "answer": "yes",
+          "label": "네"
+        },
+        {
+          "answer": "no",
+          "label": "아직이에요"
+        },
+        {
+          "answer": "unsure",
+          "label": "잘 모르겠어요"
+        }
+      ],
+      "push": "식물이 레벨 업 스티커 높이까지 자랐는지 아이와 확인해 보세요.",
+      "unsure_tip": "자를 대고 키를 재거나 레벨 업 스티커와 나란히 비교해 보세요."
+    }
+  },
+  "checks": {
+    "germination_delay": {
+      "title": "싹이 나오도록 확인해 볼 것",
+      "reason": "싹이 트는 데 보통 10~28일 걸려요.",
+      "items": [
+        {
+          "fact_id": "water_refill_signal",
+          "text": "부표가 물탱크 커버와 맞는지 물 높이를 봐요"
+        },
+        {
+          "fact_id": "temp_led",
+          "text": "방 온도가 17~27℃인지, 온도 표시등이 깜빡이지 않는지 봐요"
+        },
+        {
+          "fact_id": "light_cycle",
+          "text": "조명이 하루 14시간 켜지는지 봐요"
+        },
+        {
+          "fact_id": "empty_hole_no_water",
+          "text": "싹이 안 난 구멍에 물을 직접 붓지 않아요"
+        },
+        {
+          "fact_id": "germination_guarantee",
+          "text": "빈 구멍이 몇 개인지 세어 봐요. 그래도 싹이 전혀 없으면 LG전자 고객센터에 물어봐요"
+        }
+      ],
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666785003"
+    },
+    "growth_stall": {
+      "title": "잘 자라도록 확인해 볼 것",
+      "reason": "최근 두 기록({first}, {second})에서 큰 변화가 보이지 않았어요.",
+      "items": [
+        {
+          "fact_id": "thinning_rule",
+          "key": "thinning",
+          "text": "한 구멍에 새싹이 여러 개라면 솎아 줘요"
+        },
+        {
+          "fact_id": "weekly_tank_change",
+          "key": "weekly_care",
+          "text": "물탱크 청소와 영양제를 이번 주에 했는지 봐요"
+        },
+        {
+          "fact_id": "water_refill_signal",
+          "text": "부표가 물탱크 커버와 맞는지 물 높이를 봐요"
+        },
+        {
+          "fact_id": "nutrient_dose",
+          "text": "영양제를 1개씩보다 많이 넣지 않았는지 봐요"
+        },
+        {
+          "fact_id": "extension_pole",
+          "key": "extension_pole",
+          "text": "연장 막대를 너무 일찍 끼우지 않았는지 봐요"
+        }
+      ],
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+    },
+    "care_sign": {
+      "title": "잎 모습이 달라 보일 때 확인해 볼 것",
+      "reason": "최근 사진({date})에서 잎 모습이 평소와 달라 보였어요.",
+      "items": [
+        {
+          "fact_id": "water_refill_signal",
+          "text": "부표가 물탱크 커버와 맞는지 물 높이를 봐요"
+        },
+        {
+          "fact_id": "weekly_tank_change",
+          "key": "weekly_care",
+          "text": "마지막 물탱크 청소·영양제 날짜를 봐요"
+        },
+        {
+          "fact_id": "rda_nutrient_sign",
+          "text": "잎이 노랗거나 연해 보여도 영양제는 정해진 대로 1개씩만 넣어요"
+        }
+      ],
+      "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
+    }
+  },
+  "status_lines": {
+    "weekly_care": "물탱크 청소·영양제",
+    "thinning": "솎아주기",
+    "extension_pole": "연장 막대",
+    "water_refill": "물 채움"
+  },
+  "fallback_notice": "관리 기록을 불러오지 못해 기본 안내를 보여 드려요"
+}
