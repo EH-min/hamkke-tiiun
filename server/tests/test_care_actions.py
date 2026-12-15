@@ -185,6 +185,13 @@ class CareActionBoundaryTests(StoreCase):
         self.assertEqual(old["plan_date"], "2026-12-15")
 
     def test_done_updates_plan_and_undo_restores(self):
+        # 되돌리기는 KST 당일만 가능하므로 updated_at도 시나리오 날짜로 고정한다.
+        class ScenarioClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls.fromtimestamp(NOW.timestamp(), tz)
+
+        self.enterContext(patch.object(care, "datetime", ScenarioClock))
         self.store.docs[f"users/{UID}/cultivations/{CID}/care_logs/weekly_care-2026-12-07"] = {
             "entry_key": "weekly_care-2026-12-07", "entry_type": "task", "log_type": "weekly_care", "state": "done",
             "performed_date": "2026-12-13", "source": "user", "request_ids": ["req-w"], "updated_at": NOW}
