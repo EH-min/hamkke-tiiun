@@ -94,7 +94,9 @@ export function CareStatusList({ care }: { care: CareView }) {
         </View>
         <View style={styles.body}>
           <Text style={styles.title}>관리 기록 보기</Text>
-          <Text style={summary.done ? styles.done : styles.muted}>{keepWords(summary.text)}</Text>
+          <Text style={summary.done ? styles.done : styles.muted} accessibilityLabel={summary.text}>
+            {keepWords(summary.text)}
+          </Text>
         </View>
         <View style={styles.side}>
           <Chevron size={18} />
@@ -125,7 +127,9 @@ function CareHistorySheet({ care, visible, onClose }: { care: CareView; visible:
           <View key={r.type} style={[styles.sheetRow, i > 0 && styles.divider]}>
             <View style={styles.body}>
               <Text style={styles.sheetName}>{r.name}</Text>
-              <Text style={r.tone === 'done' ? styles.done : r.tone === 'muted' ? styles.muted : styles.plain}>{keepWords(r.text)}</Text>
+              <Text style={r.tone === 'done' ? styles.done : r.tone === 'muted' ? styles.muted : styles.plain} accessibilityLabel={r.text}>
+                {keepWords(r.text)}
+              </Text>
             </View>
             {r.undo && undo(r.undo)}
           </View>
