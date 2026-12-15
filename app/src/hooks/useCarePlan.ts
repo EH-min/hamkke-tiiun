@@ -234,6 +234,8 @@ export function useCarePlan(uid: string, cid: string, today: string, failPlan = 
   const current: ViewState = state.key === key ? state : { key, overlays: [] };
   return {
     ...current,
+    uid,
+    cid,
     today,
     act: (input: ActionInput) => {
       if (session.current?.key === key) session.current.act(input);

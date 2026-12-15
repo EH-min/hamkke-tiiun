@@ -6,6 +6,7 @@ import { Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } fr
 import { colors, fonts } from '@/config/theme';
 import { Button } from './Button';
 import { Chevron } from './Icon';
+import { keepWords } from '@/services/careRecords';
 
 // S4 홈 ① 재배 정보 + 오늘의 재배 가이드 (한 카드, 02-ux.md S4, 피그마 11-01 최종 개선안).
 // 윗줄: 단계 그림 · 식물 이름 · N일째 · ⋮ / 아랫줄: 단계 이름 · 진행 점 5개 · [로드맵 보기 ›]
@@ -79,8 +80,8 @@ export function CareTaskCard({ image, plantName, day, progress, stepName, headli
       ) : (
         <View style={styles.task}>
           <Text style={styles.caption}>오늘 할 일</Text>
-          <Text style={styles.headline} accessibilityRole="header">
-            {entry ? message : (task?.headline ?? headline)}
+          <Text style={styles.headline} accessibilityRole="header" accessibilityLabel={entry ? message : (task?.headline ?? headline)}>
+            {keepWords(entry ? message : (task?.headline ?? headline))}
           </Text>
           {!entry && <Text style={styles.guide}>{task?.guide ?? guide}</Text>}
           {!entry && !!task?.reason && <Text style={styles.reason}>왜 오늘인가요? · {task.reason}</Text>}
