@@ -52,17 +52,19 @@ export function scheduleLabel(item: CareUpcoming, today: string) {
 // 오늘 물 채움 기록 문서(care_logs/water_refill-{오늘}) 구독 결과. 시트를 열었을 때만 받는다.
 export type WaterLog = { status: 'loading' | 'failed' | 'ready'; state?: CareLogState };
 
-// 우선순위: 방금 누른 결과(덮개) > 오늘 문서 > 상태 줄의 오늘 물 줄 > 아직 모름(불러오는 중·실패)
-export function waterState(care: View, log: WaterLog) {
+// 저장 성공한 임시 결과가 우선이다. 문서를 구독하지 않는 홈 요약에서만 상태 줄로 오늘 기록을 판단한다.
+export function waterState(care: View, log?: WaterLog) {
   const key = 'water_refill-' + care.today;
   const overlay = care.overlays.find((e) => e.entry_key === key);
   const line = care.plan?.status_lines.find((l) => l.log_type === 'water_refill' && l.done_date);
   const last = line && line.done_date !== care.today ? line.done_date : undefined;
   const status: 'loading' | 'failed' | 'done' | 'none' = overlay
     ? overlay.state === 'done' ? 'done' : 'none'
-    : log.status === 'ready'
-      ? log.state === 'done' ? 'done' : 'none'
-      : line?.entry_key === key ? 'done' : log.status;
+    : !log
+      ? line?.entry_key === key ? 'done' : 'loading'
+      : log.status === 'ready'
+        ? log.state === 'done' ? 'done' : 'none'
+        : log.status;
   return { key, status, last };
 }
 
@@ -96,7 +98,7 @@ const object = (word: string) => {
 // 홈의 [관리 기록 보기] 아래 한 줄. 시트를 열기 전이라 물 채움은 덮개·상태 줄로만 안다.
 export function historySummary(care: View): { text: string; done: boolean } {
   const rows = historyRows(care);
-  const water = waterState(care, { status: 'loading' });
+  const water = waterState(care);
   const today = rows.filter((r) => r.tone === 'done').map((r) => r.name);
   if (water.status === 'done') today.push(CARE_NAMES.water_refill);
   if (today.length) return { text: `오늘 ${object(today.join(', '))} 기록했어요`, done: true };

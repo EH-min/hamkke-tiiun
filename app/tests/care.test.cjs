@@ -792,7 +792,7 @@ test('상태 줄이 이미 3개면 서버가 물 줄을 보내지 않아도 오�
 test('상태 줄에 오늘 물 줄이 있으면 문서 없이도 완료, 지난 물 줄은 마지막 기록', () => {
   const line = { log_type: 'water_refill', text: '물 보충 · 12월 14일', done_date: date, entry_key: WATER, can_undo: true };
   const plan = { ...mockPlans.user_b_waiting.plan, status_lines: [...mockPlans.user_b_waiting.plan.status_lines, line] };
-  assert.equal(records.waterState(view(plan), { status: 'loading' }).status, 'done');
+  assert.equal(records.waterState(view(plan)).status, 'done'); // 홈 요약
   assert.ok(!records.historyRows(view(plan)).some((r) => r.type === 'water_refill'));
   const old = { ...line, done_date: '2026-12-12', entry_key: 'water_refill-2026-12-12', can_undo: false };
   const past = records.waterState(view({ ...plan, status_lines: [old] }), { status: 'ready' });
@@ -966,4 +966,42 @@ test('높이 질문 카드: 그림 선택 yes/no + 잘 모르겠어요, 수확 �
   const ctext = JSON.stringify(walk(card(confirm)).map((n) => [n.props?.children, n.props?.label]));
   assert.ok(ctext.includes(confirm.question.text));
   for (const o of confirm.question.options) assert.ok(ctext.includes(o.label));
+});
+
+test('오늘 물 보충 줄이 있어도 문서 조회 실패 시 다시 불러오기만 허용하고 plan_error 결과는 유지한다', () => {
+  const line = { log_type: 'water_refill', done_date: date, entry_key: WATER, can_undo: true, text: '물 보충 · 12월 14일' };
+  const plan = { ...mockPlans.user_b_waiting.plan, status_lines: [line] };
+  const failed = { status: 'failed' };
+  assert.equal(records.waterState(view(plan), failed).status, 'failed');
+  assert.equal(records.waterState(view(plan), { status: 'loading' }).status, 'loading'); // 재조회 중
+  for (const [state, expected] of [['done', 'done'], ['canceled', 'none']]) {
+    const entry = { entry_key: WATER, entry_type: 'task', log_type: 'water_refill', state, source: 'user' };
+    assert.equal(records.waterState(view(plan, [entry]), failed).status, expected);
+    assert.equal(records.waterState(view(plan), { status: 'ready', state }).status, expected);
+  }
+});
+
+test('물 보충 시트의 실패 버튼은 재조회만 실행하고 응답 전에는 쓰기를 막는다', () => {
+  let log = { status: 'failed' };
+  const { CareStatusList } = load('components/CareStatusList', {
+    react: { useState: () => [true, () => {}] },
+    'react-native': { View: 'View', Text: 'Text', Pressable: 'Pressable', StyleSheet: { create: (s) => s } },
+    'react-native-svg': { SvgXml: 'SvgXml' },
+    '@/config/theme': { colors: {}, fonts: {} },
+    '@/hooks/useWaterLog': { useWaterLog: () => [log, () => { log = { status: 'loading' }; }] },
+    '@/services/careRecords': records,
+    '@/services/kst': load('services/kst'),
+    './Icon': { Chevron: 'Chevron', Icon: 'Icon' },
+    './iconXml': { iconXml: {} },
+    './RecordParts': { BottomSheet: 'Sheet', SheetTitle: 'Title' },
+  });
+  const line = { log_type: 'water_refill', done_date: date, entry_key: WATER, can_undo: true };
+  const care = view({ ...mockPlans.user_b_waiting.plan, status_lines: [line] });
+  const sheet = CareStatusList({ care }).props.children.at(-1);
+  const button = () => sheet.type(sheet.props).props.children[1].props.children.at(-1).props.children[1].props;
+  assert.equal(button().label, '다시 불러오기');
+  button().onPress();
+  assert.equal(button().disabled, true);
+  log = { status: 'ready', state: 'done' };
+  assert.equal(button().label, '되돌리기');
 });
