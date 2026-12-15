@@ -76,7 +76,11 @@ export function historyRows(care: View): HistoryRow[] {
   const lines = statusLines(care);
   return TYPES.flatMap((type): HistoryRow[] => {
     const name = CARE_NAMES[type];
-    const snoozed = upcomingItems(care).find((u) => u.snoozed && u.task_type === type);
+    // 계획 재계산 전에는 저장된 미루기만 기록에 반영하고 다음 일정은 그대로 둔다.
+    const saved = care.overlays.find((e) => e.log_type === type && e.state === 'snoozed');
+    const snoozed = saved
+      ? { task_key: saved.entry_key, due_date: saved.snooze_until }
+      : upcomingItems(care).find((u) => u.snoozed && u.task_type === type);
     const line = lines.find((l) => l.log_type === type);
     if (snoozed)
       return [{ type, name, tone: 'plain', undo: snoozed.task_key, text: snoozed.due_date ? formatMonthDay(snoozed.due_date) + '로 미뤘어요' : '미뤘어요' }];
@@ -104,7 +108,7 @@ export function historySummary(care: View): { text: string; done: boolean } {
   if (today.length) return { text: `오늘 ${object(today.join(', '))} 기록했어요`, done: true };
   const snoozed = rows.filter((r) => r.text.endsWith('미뤘어요')).map((r) => r.name);
   if (snoozed.length) return { text: `${object(snoozed.join(', '))} 미뤘어요`, done: false };
-  const latest = (care.plan?.status_lines ?? []).filter((l) => l.done_date).sort((a, b) => b.done_date!.localeCompare(a.done_date!))[0];
+  const latest = statusLines(care).filter((l) => l.done_date).sort((a, b) => b.done_date!.localeCompare(a.done_date!))[0];
   if (latest) return { text: `최근 ${CARE_NAMES[latest.log_type]} · ${formatMonthDay(latest.done_date!)} 완료`, done: false };
   return { text: '물 보충도 여기에서 기록할 수 있어요', done: false };
 }

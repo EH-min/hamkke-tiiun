@@ -212,6 +212,11 @@ test('구독·포커스·복귀, 중복 탭과 늦은 응답, plan_error 3초 �
   t.mock.timers.tick(1);
   await flush();
   assert.equal(plans, 2);
+  assert.equal(writes, 1);
+  const saved = { ...view, today: date };
+  assert.equal(taskHeading(saved), '✓ 기록했어요');
+  assert.equal(records.historySummary(saved).text, '오늘 솎아주기를 기록했어요');
+  assert.equal(records.historyRows(saved).find((r) => r.type === 'thinning').undo, action.entry_key);
   t.mock.timers.tick(2000);
   assert.ok(!view.snack);
   resume('active');
@@ -222,6 +227,11 @@ test('구독·포커스·복귀, 중복 탭과 늦은 응답, plan_error 3초 �
   snapshot({ ...fixture('action_done').plan, computed_at: date + 'T11:00:06+09:00' });
   snapshot(a);
   assert.equal(view.overlays.length, 0);
+  assert.equal(writes, 1);
+  const recovered = { ...view, today: date };
+  assert.equal(taskHeading(recovered), view.plan.today.headline);
+  assert.deepEqual(records.historySummary(recovered), records.historySummary(saved));
+  assert.deepEqual(records.historyRows(recovered), records.historyRows(saved));
   assert.equal(view.plan.today.task_type, 'observe');
   assert.equal(question, view.plan.today.child_question);
   stop();
@@ -907,6 +917,7 @@ test('물 보충 임시 줄은 서버 문구와 같고(완료 없음), 미루기
   assert.ok(!records.upcomingItems(care).some((u) => u.snoozed));
   const thinning = records.historyRows(care).find((r) => r.type === 'thinning');
   assert.deepEqual([thinning.text, thinning.undo], ['되돌렸어요', undefined]);
+  assert.equal(taskHeading(care), plan.today.headline);
   assert.doesNotMatch(records.historySummary(care).text, /미뤘어요/);
   // 미루기 저장 후 새 계획 실패(덮개 snoozed)는 지난 계획의 미룬 일을 지우지 않는다
   assert.equal(records.upcomingItems(view(plan, [{ ...undone, state: 'snoozed' }])).length, 2);
@@ -1004,4 +1015,60 @@ test('물 보충 시트의 실패 버튼은 재조회만 실행하고 응답 전
   assert.equal(button().disabled, true);
   log = { status: 'ready', state: 'done' };
   assert.equal(button().label, '되돌리기');
+});
+
+// plan_error가 발생한 동안 같은 계획과 저장 결과를 카드, 요약, 시트에 전달한다.
+function taskHeading(care) {
+  const { CareTaskCard } = load('components/CareTaskCard', {
+    react: { useState: () => [false, () => {}] },
+    'react-native': { View: 'View', Text: 'Text', Image: 'Image', Pressable: 'Pressable', StyleSheet: { create: (s) => s } },
+    '@/config/theme': { colors: {}, fonts: {} },
+    '@/services/careRecords': records,
+    './MethodSheet': { MethodSheet: 'MethodSheet' },
+    './CareStatusList': { CareStatusList: 'CareStatusList', CareLink: 'CareLink' },
+    './Button': { Button: 'Button' },
+    './Icon': { Chevron: 'Chevron' },
+  });
+  function heading(node) {
+    if (node?.props?.accessibilityRole === 'header') return node.props.accessibilityLabel;
+    return [node?.props?.children].flat().filter(Boolean).map(heading).find(Boolean);
+  }
+  return heading(CareTaskCard({ care: { ...care, ready: true } }));
+}
+
+test('plan_error 완료 취소: 시트와 홈에서 취소한 완료를 빼고 다른 기록은 유지한다', () => {
+  const plan = mockPlans.user_a_after_done.plan;
+  const entry = fixture('action_plan_error_undo').entry;
+  const care = view(plan, [entry]);
+  assert.equal(taskHeading(care), plan.today.headline);
+  const row = records.historyRows(care).find((r) => r.type === 'thinning');
+  assert.deepEqual([row.text, row.undo], ['되돌렸어요', undefined]);
+  assert.equal(records.historySummary(care).text, '최근 물탱크 청소·영양제 · 12월 13일 완료');
+  const only = view({ ...plan, status_lines: plan.status_lines.filter((l) => l.entry_key === entry.entry_key) }, [entry]);
+  assert.doesNotMatch(records.historySummary(only).text, /완료|기록했어요/);
+});
+
+test('plan_error 미루기: 저장된 날짜와 키로 시트와 홈에 반영하고 다음 일정은 유지한다', () => {
+  const plan = mockPlans.user_a_thinning_due.plan;
+  const entry = fixture('action_plan_error_snooze').entry;
+  const care = view(plan, [entry]);
+  assert.equal(taskHeading(care), '내일 다시 알려 드릴게요');
+  const row = records.historyRows(care).find((r) => r.type === 'thinning');
+  assert.deepEqual([row.text, row.undo], ['12월 15일로 미뤘어요', entry.entry_key]);
+  assert.equal(records.historySummary(care).text, '솎아주기를 미뤘어요');
+  assert.deepEqual(records.upcomingItems(care), plan.upcoming);
+  const weekly = { ...entry, log_type: 'weekly_care', entry_key: 'weekly_care-2026-12-07' };
+  const due = view({ ...plan, status_lines: [] }, [weekly]);
+  assert.equal(records.historyRows(due)[0].undo, weekly.entry_key);
+});
+
+test('plan_error 물 보충 취소: 이전 완료 줄과 늦은 문서가 있어도 오늘 물 기록을 표시하지 않는다', () => {
+  const water = { entry_key: WATER, entry_type: 'task', log_type: 'water_refill', state: 'done', source: 'user' };
+  const plan = mockPlans.user_a_thinning_due.plan;
+  const done = view(plan, [water]);
+  assert.equal(records.historySummary(done).text, '오늘 물 보충을 기록했어요');
+  const care = view({ ...plan, status_lines: records.statusLines(done) }, [{ ...water, state: 'canceled', previous_state: 'done' }]);
+  assert.equal(taskHeading(care), plan.today.headline);
+  assert.equal(records.waterState(care, { status: 'ready', state: 'done' }).status, 'none');
+  assert.equal(records.historySummary(care).text, '최근 물탱크 청소·영양제 · 12월 13일 완료');
 });
