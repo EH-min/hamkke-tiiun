@@ -32,7 +32,7 @@ OBSERVE_COPY_CODES = {"waiting_early", "waiting", "just_sprouted", "leaf_growing
 OBSERVE_FACTS = {"waiting_early": ["germination_days"], "waiting": ["germination_days"], "leaf_growing": ["extension_pole"]}
 # ponytail: 단순 문자열 목록. 문구가 늘면 draft_banned_phrases.json처럼 설정 파일로
 BANNED = ("영양제를 더", "{", "}", "진단", "처방", "물을 부어", "물을 붓고")
-COPY_VERSION = "2026-12-15"  # 문구·판단 규칙을 바꾸면 올린다(input_hash에 들어가 같은 날 저장 계획도 다시 계산)
+COPY_VERSION = "2026-12-15b"  # 문구·판단 규칙을 바꾸면 올린다(input_hash에 들어가 같은 날 저장 계획도 다시 계산)
 
 
 @lru_cache(maxsize=1)
@@ -371,8 +371,12 @@ def _upcoming(state: CareState, today_key: str) -> list[dict[str, Any]]:
     if dv["step"] == "leaf" and dv["harvest_from"] and dv["d"] < dv["harvest_from"]:
         items.append({"task_key": "harvest_check", "task_type": "harvest_check",
                       "due_date": _plus(dv["planted_at"], dv["harvest_from"])})
-    items = [i for i in items if i["task_key"] != today_key]
+    # 지난 날짜는 다음 일정이 아니다(밀린 회차는 후보·상태 줄에 그대로). when_text 일정은 날짜가 없어 남는다
+    items = [i for i in items if i["task_key"] != today_key and (i.get("due_date") or today) >= today]
     items.sort(key=lambda i: (i.get("due_date") is None, i.get("due_date") or ""))
+    # 미룬 일이 2개 제한에 잘리면 되돌릴 수 없다. 가장 가까운 일정은 첫째로 두고 둘째 자리에 남긴다
+    if len(items) > 2 and not any(i.get("snoozed") for i in items[:2]):
+        items[1] = next((i for i in items[2:] if i.get("snoozed")), items[1])
     return [{**i, "title": titles[i["task_type"]]} for i in items[:2]]
 
 
@@ -388,7 +392,8 @@ def _status_lines(state: CareState) -> list[dict[str, Any]]:
     def line(log_type: str, key: str | None, log: dict[str, Any] | None) -> dict[str, Any]:
         if key and _is_done(log):
             done_date = str(log["performed_date"])
-            return {"log_type": log_type, "text": f"{names[log_type]} · {_md(done_date)} 완료",
+            done = "" if log_type == "water_refill" else " 완료"  # 물 보충은 정기 관리가 아니라 선택 기록
+            return {"log_type": log_type, "text": f"{names[log_type]} · {_md(done_date)}{done}",
                     "done_date": done_date, "entry_key": key, "can_undo": _can_undo(log, today)}
         return {"log_type": log_type, "text": f"{names[log_type]} · 아직 기록 없음", "can_undo": False}
 

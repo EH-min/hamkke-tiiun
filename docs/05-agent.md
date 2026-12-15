@@ -236,7 +236,7 @@ load_context → check_inputs ─(실패)→ safe_fallback → save_plan
 | `harvest_check` (수확 확인) | `step=leaf`, `harvest_from_days`가 있고 `d ≥ harvest_from_days` | 없음 (기존 [수확했어요]) | `harvest_check` |
 | `observe` (관찰) | 위에 해당하는 할 일이 없을 때 | 없음 | `observe-{오늘}` |
 
-물 보충(`water_refill`)은 할 일이 아니다. [물 채웠어요]를 누르면 `water_refill-{날짜}` 기록만 남기고 상태 줄에 "물 채움 · 12월 14일"로 보인다.
+물 보충(`water_refill`)은 할 일이 아니다. [물 채웠어요]를 누르면 `water_refill-{날짜}` 기록만 남기고 상태 줄에 "물 보충 · 12월 14일"로 보인다(정기 관리가 아니라서 "완료"를 붙이지 않는다, 2026-12-15).
 
 **주간 관리 회차 규칙**
 - 예정일 당일 = `due`, 지난 뒤 = `overdue`(헤드라인이 "아직 기록하지 않았어요"로 바뀐다). 미루면 `snooze_until`까지 빠지고 그날 다시 판단한다
@@ -257,9 +257,9 @@ load_context → check_inputs ─(실패)→ safe_fallback → save_plan
 | 5 | `harvest_check` | 위 조건 |
 | 6 | `observe` | 그 밖. 문구는 기존 지금 상태 코드(`waiting_early`·`waiting`·`just_sprouted`·`leaf_growing`) 또는 단계 가이드. `leaf_growing` 문구(연장 막대 안내)는 연장 막대를 완료했으면 쓰지 않고 단계 가이드로 바꾼다 |
 
-**다음 일정(`upcoming`, 최대 2개, 날짜순)**: 다음 주간 관리 예정일, 미룬 할 일(`snooze_until`), 솎아주기(`step=wait`이면 날짜 없이 "새싹이 나오면", `sprout`이면 `step_done_at.sprout + 4`), 수확 확인 시작일(`planted_at + harvest_from_days`, `step=leaf`일 때). 오늘 할 일과 같은 `task_key`는 넣지 않는다.
+**다음 일정(`upcoming`, 최대 2개, 날짜순)**: 다음 주간 관리 예정일, 미룬 할 일(`snooze_until`), 솎아주기(`step=wait`이면 날짜 없이 "새싹이 나오면", `sprout`이면 `step_done_at.sprout + 4`), 수확 확인 시작일(`planted_at + harvest_from_days`, `step=leaf`일 때). 오늘 할 일과 같은 `task_key`는 넣지 않는다. **오늘보다 지난 날짜는 넣지 않는다**(예: 발아 확인에 밀린 지난 주간 관리 회차. 그 회차는 후보·상태 줄에 그대로 있고, 우선순위가 돌아오면 오늘 할 일이 된다). 날짜 없는 `when_text` 일정은 그대로. 미룬 일(`snoozed`)이 2개 제한에 잘리면 [되돌리기]를 할 수 없으므로, 가장 가까운 일정은 첫째로 두고 둘째 자리를 미룬 일로 바꾼다(2026-12-15).
 
-**상태 줄(`status_lines`, 최대 3개)**: 주간 관리(`d ≥ 7`부터. "물탱크 청소·영양제 · 12월 13일 완료" / "아직 기록 없음"), 솎아주기(`thinning_required` 키트, `step`이 `sprout` 이후), 연장 막대(`step=leaf` 이후), 물 채움(기록이 있을 때만) 중 앞의 3개. 완료 기록이 있는 줄은 그 기록의 `entry_key`(주간 관리는 완료한 회차의 `weekly_care-{due_date}`)를 담는다. 앱의 [되돌리기]는 화면 문구나 종류가 아니라 이 `entry_key`로 `undo`를 보낸다(2026-12-14 교차 검토).
+**상태 줄(`status_lines`, 최대 3개)**: 주간 관리(`d ≥ 7`부터. "물탱크 청소·영양제 · 12월 13일 완료" / "아직 기록 없음"), 솎아주기(`thinning_required` 키트, `step`이 `sprout` 이후), 연장 막대(`step=leaf` 이후), 물 보충(기록이 있을 때만) 중 앞의 3개. 완료 기록이 있는 줄은 그 기록의 `entry_key`(주간 관리는 완료한 회차의 `weekly_care-{due_date}`)를 담는다. 앱의 [되돌리기]는 화면 문구나 종류가 아니라 이 `entry_key`로 `undo`를 보낸다(2026-12-14 교차 검토).
 
 ### 확인 질문 (`question`, 한 번에 하나)
 
@@ -267,7 +267,7 @@ load_context → check_inputs ─(실패)→ safe_fallback → save_plan
 |---|---|---|---|
 | `confirm_thinning` | 최근 3일 안 저장 기록의 `activities`에 `thinning`이 있고 솎아주기 완료 기록이 없으며, 이 기록에 답한 적 없음 | 사진에서 솎아주기를 한 것 같아요. 솎아주기를 했나요? | [네, 했어요] → `thinning` 완료(`performed_date` = 기록 날짜). [아직이에요] → 답만 저장 |
 | `confirm_weekly_care` | 최근 3일 안 저장 기록의 `activities`에 `water_nutrient`가 있고, 이번 회차가 완료되지 않았고, 기록 날짜 ≥ 예정일 − 2 | 사진에서 물이나 영양제를 챙긴 것 같아요. 이번 주 물탱크 청소와 영양제를 했나요? | [네, 했어요] → 이번 회차 완료(`performed_date` = 기록 날짜). [아직이에요] → 답만 저장 |
-| `extension_height` | `step=leaf`, 연장 막대 완료·[네] 답 없음, (`days_in_step ≥ 5` 또는 최근 기록 `change.kind`가 `grew`·`more_leaves`), 마지막 [아니요]·[모르겠어요] 답에서 3일 지남 | 식물이 레벨 업 스티커 높이까지 자랐나요? | [네] → 오늘 할 일이 `extension_pole`. [아직이에요] → 3일 뒤 다시 묻는다. [잘 모르겠어요] → 비교 방법(스티커와 키 재기)을 보여 주고 3일 뒤 다시 묻는다 |
+| `extension_height` | `step=leaf`, 연장 막대 완료·[네] 답 없음, (`days_in_step ≥ 5` 또는 최근 기록 `change.kind`가 `grew`·`more_leaves`), 마지막 [아니요]·[모르겠어요] 답에서 3일 지남 | 조명을 높여 줄 때가 됐을까요? (2026-12-15, 앱과 같은 문구. 연장 막대로 LED 조명을 높이는 때인지 묻는다) | [네] → 오늘 할 일이 `extension_pole`. [아직이에요] → 3일 뒤 다시 묻는다. [잘 모르겠어요] → 비교 방법(스티커와 키 재기)을 보여 주고 3일 뒤 다시 묻는다 |
 
 질문은 P1이다(`01-decisions.md`). 일정 때문에 질문을 빼면 `build_question` 노드를 건너뛰고(`path`에 없음) `extension_pole` 할 일도 생기지 않는다. 그때 잎 단계(연장 막대 완료 기록 없음)의 `observe`는 상황 `leaf_growing` 문구·방법을 그대로 쓴다(개편 전 안내와 같음). 연장 막대 완료 기록이 있으면 단계 가이드로 `observe`. 점검 카드를 빼면 `build_check`를 건너뛴다. `germination_check` 할 일은 점검 카드 없이도 나온다.
 
@@ -336,7 +336,7 @@ KST 날짜가 바뀌는 자정에는 따로 실행하지 않는다(위 두 계�
 | `weekly_care` `due` | 오늘은 물탱크를 씻고 영양제를 넣는 날이에요 | 물탱크의 물을 버리고 씻은 뒤, 새 물과 영양제 A·B를 1개씩 넣어요. 씻고 넣는 건 보호자가 해 주세요. | 첫 회차: 심은 지 일주일이 지나 첫 주간 관리를 할 때예요. / 그 뒤: 지난 관리({last_date}) 뒤 7일이 지났어요. | 오늘은 물탱크를 씻고 영양제를 넣는 날이에요. 넣는 건 보호자가 해 주세요. |
 | `weekly_care` `overdue` | 물탱크 청소와 영양제를 아직 기록하지 않았어요 | (위와 같음) | {due_date}에 할 예정이었어요. 이미 했다면 [했어요]를 눌러 주세요. | — |
 | `thinning` | 한 칸에 새싹이 몇 개 자랐나요? | 한 구멍에 새싹이 여러 개라면 가장 튼튼한 새싹 하나만 남기고, 나머지는 보호자가 가위로 잘라 줘요. | 새싹이 나온 지 {days}일이 지났고 아직 솎아주기 기록이 없어요. | 새싹이 자랐어요. 한 구멍에 새싹이 여러 개인지 확인해 보세요. |
-| `extension_pole` | 오늘은 연장 막대를 끼워요 | 레벨 업 스티커까지 자랐다면 보호자가 전원을 끄고 연장 막대를 끼워 주세요. 너무 일찍 끼우면 빛이 멀어져요. | {answered_date}에 스티커 높이까지 자랐다고 알려 주셨어요. | — (질문 `extension_height` 알림: 식물이 레벨 업 스티커 높이까지 자랐는지 아이와 확인해 보세요.) |
+| `extension_pole` | 오늘은 연장 막대를 끼워요 | 보호자가 전원을 끄고 연장 막대를 끼워 주세요. 너무 일찍 끼우면 빛이 멀어져요. (이미 [네]라고 답한 뒤라 높이 조건은 반복하지 않는다, 2026-12-15) | {answered_date}에 조명을 높여 줄 때가 됐다고 알려 주셨어요. | — (질문 `extension_height` 알림: 식물이 레벨 업 스티커 높이까지 자랐는지 아이와 확인해 보세요.) |
 | `germination_check` | 싹이 아직 보이지 않나요? | (기존 `waiting_long` guide) | 심은 지 {d}일이 지났어요. (+ 최근 사진에서도 새싹이 보이지 않았어요.) | (기존 `waiting_long` push) |
 | `harvest_check` | (기존 `harvest_check`) | (기존) | 심은 지 {harvest_weeks}주가 지났어요. | (기존 `harvest_check` push) |
 | `observe` | 지금 상태 코드 문구 또는 단계 가이드 | | 없음 | — |

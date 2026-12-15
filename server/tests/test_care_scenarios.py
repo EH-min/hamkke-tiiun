@@ -1,4 +1,4 @@
-"""eval/care_scenarios.json (재배 시나리오 38개)을 그대로 읽어 재배 관리 그래프를 확인한다. 기대값은 파일에만 있다."""
+"""eval/care_scenarios.json (재배 시나리오 40개)을 그대로 읽어 재배 관리 그래프를 확인한다. 기대값은 파일에만 있다."""
 import json
 import unittest
 from pathlib import Path

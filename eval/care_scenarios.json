@@ -1589,11 +1589,7 @@
      "state": "due",
      "task_key": "harvest_check"
     },
-    "no_question": true,
-    "activity": {
-     "activity_situation": "harvest_check",
-     "care_basis": "harvest_check"
-    }
+    "no_question": true
    },
    "note": "2026-12-15 결정. C28에서 연장 막대 완료 기록만 뺀 입력"
   },
@@ -1802,6 +1798,104 @@
     }
    },
    "note": "confirm_* 질문은 수확 확인 날에도 유지"
+  },
+  {
+   "id": "C39",
+   "title": "발아 지연 + 지난 주간 관리 회차 → 지난 날짜는 다음 일정에 넣지 않음",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-15",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "wait",
+    "step_done_at": {
+     "plant": "2026-11-15",
+     "wait": "2026-11-16"
+    },
+    "care_logs": [],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "germination_check",
+     "task_key": "germination_check"
+    },
+    "upcoming_keys": [
+     "thinning"
+    ],
+    "status_lines": [
+     {
+      "log_type": "weekly_care",
+      "can_undo": false
+     }
+    ]
+   },
+   "note": "2026-12-15. 지난 회차(12/13)는 오늘 할 일 우선순위에서 밀렸을 뿐 기록·후보는 그대로. 다음 일정에는 오늘 이후 날짜와 when_text만"
+  },
+  {
+   "id": "C40",
+   "title": "잎 단계 + 연장 막대 미룸이 날짜순 3번째 → 미룬 일을 둘째 자리에 남김",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-15",
+    "today": "2026-12-12",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-15",
+     "wait": "2026-11-16",
+     "sprout": "2026-11-26",
+     "leaf": "2026-12-02"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-08",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-11-30",
+      "source": "user"
+     },
+     {
+      "entry_key": "extension_height-2026-12-11",
+      "entry_type": "answer",
+      "question_type": "extension_height",
+      "answer": "yes",
+      "answered_date": "2026-12-11",
+      "source": "user"
+     },
+     {
+      "entry_key": "extension_pole",
+      "entry_type": "task",
+      "log_type": "extension_pole",
+      "state": "snoozed",
+      "snooze_until": "2026-12-15",
+      "source": "user"
+     }
+    ],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "observe"
+    },
+    "upcoming_keys": [
+     "harvest_check",
+     "extension_pole"
+    ],
+    "upcoming_snoozed": [
+     "extension_pole"
+    ]
+   },
+   "note": "2026-12-15. 가장 가까운 일정은 첫째 그대로, 미룬 일은 되돌릴 수 있게 둘째 자리"
   }
  ]
 }
