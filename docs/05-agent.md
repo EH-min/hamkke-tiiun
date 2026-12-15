@@ -271,6 +271,8 @@ load_context → check_inputs ─(실패)→ safe_fallback → save_plan
 
 질문은 P1이다(`01-decisions.md`). 일정 때문에 질문을 빼면 `build_question` 노드를 건너뛰고(`path`에 없음) `extension_pole` 할 일도 생기지 않는다. 그때 잎 단계(연장 막대 완료 기록 없음)의 `observe`는 상황 `leaf_growing` 문구·방법을 그대로 쓴다(개편 전 안내와 같음). 연장 막대 완료 기록이 있으면 단계 가이드로 `observe`. 점검 카드를 빼면 `build_check`를 건너뛴다. `germination_check` 할 일은 점검 카드 없이도 나온다.
 
+**수확 확인 날 (2026-12-15 확정)**: 오늘 할 일이 `harvest_check`이면 `extension_height` 질문을 계획에 넣지 않는다(질문 조건은 그대로 계산하고 `compose`에서 뺀다). 수확 시기 전체가 아니라 **그날 오늘 할 일이 `harvest_check`일 때만** 뺀다. 그래서 수확 시기라도 주간 관리 등 다른 할 일이 앞서는 날은 높이 질문이 그대로 나올 수 있다. 이미 [네]라고 답했으면 질문은 원래 나오지 않고 오늘 할 일은 기존 우선순위대로 `extension_pole`이다(답한 실제 상태를 존중). `confirm_*` 사진 확인 질문은 수확 확인 날에도 그대로 나온다. 할 일 우선순위는 바뀌지 않는다.
+
 우선순위는 `confirm_*` → `extension_height`. 질문 키는 `confirm_thinning-{record_id}`, `confirm_weekly_care-{record_id}`, `extension_height-{물은 날짜}`.
 
 ### 점검 카드 (`check`, 사진과 날짜가 맞지 않을 때)
@@ -321,7 +323,7 @@ load_context → check_inputs ─(실패)→ safe_fallback → save_plan
 | 홈 진입 | 앱이 `care_plans/current`가 없거나 `plan_date`가 오늘(KST)이 아니면 `POST /cultivations/{cid}/care-plan` | 앱 화면 포커스당 한 번 |
 | 19:00 재배 알림 | `/tasks/daily-push`가 알림 대상 사용자마다 같은 함수 실행 | 앱을 열지 않은 사용자도 오늘 계획이 생긴다 |
 
-KST 날짜가 바뀌는 자정에는 따로 실행하지 않는다(위 두 계기로 충분). 계산은 입력을 읽는 Firestore 트랜잭션 안에서 하고, 입력 해시(`input_hash` = 오늘, `current_step`, `step_done_at`, 관리 기록, 최근 기록 2개의 ID·`analysis_run`, 문구 버전)가 저장된 값과 같고 `plan_date`가 오늘이면 쓰지 않고 저장된 계획을 돌려준다.
+KST 날짜가 바뀌는 자정에는 따로 실행하지 않는다(위 두 계기로 충분). 계산은 입력을 읽는 Firestore 트랜잭션 안에서 하고, 입력 해시(`input_hash` = 오늘, `current_step`, `step_done_at`, 관리 기록, 최근 기록 2개의 ID·`analysis_run`, 문구·규칙 버전 `COPY_VERSION`. 문구나 판단 규칙을 바꾸면 이 값을 올려 같은 날 저장된 계획도 다시 계산되게 한다)가 저장된 값과 같고 `plan_date`가 오늘이면 쓰지 않고 저장된 계획을 돌려준다.
 
 ### 재배 알림과의 연결
 

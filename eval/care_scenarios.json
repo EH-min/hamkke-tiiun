@@ -1547,6 +1547,261 @@
    "expect": {
     "error": "CULTIVATION_ENDED"
    }
+  },
+  {
+   "id": "C34",
+   "title": "수확 시기 + 연장 막대 기록 없음 → 수확 확인만, 높이 질문 없음",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-15",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-15",
+     "wait": "2026-11-16",
+     "sprout": "2026-11-26",
+     "leaf": "2026-12-02"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-11",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-11-30",
+      "source": "user"
+     }
+    ],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "harvest_check",
+     "state": "due",
+     "task_key": "harvest_check"
+    },
+    "no_question": true,
+    "activity": {
+     "activity_situation": "harvest_check",
+     "care_basis": "harvest_check"
+    }
+   },
+   "note": "2026-12-15 결정. C28에서 연장 막대 완료 기록만 뺀 입력"
+  },
+  {
+   "id": "C35",
+   "title": "수확 시기 이틀 전 잎 단계 + 연장 막대 기록 없음 → 높이 질문 유지",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-15",
+    "today": "2026-12-12",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-15",
+     "wait": "2026-11-16",
+     "sprout": "2026-11-26",
+     "leaf": "2026-12-02"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-11",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-11-30",
+      "source": "user"
+     }
+    ],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "observe",
+     "task_key": "observe-2026-12-12",
+     "situation": "leaf_growing"
+    },
+    "question": {
+     "question_type": "extension_height",
+     "question_key": "extension_height-2026-12-12"
+    }
+   },
+   "note": "일반 잎 성장 시기에는 기존 높이 질문 그대로"
+  },
+  {
+   "id": "C36",
+   "title": "수확 시기 + 높이 질문에 이미 [네] → 연장 막대가 먼저",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-15",
+    "today": "2026-12-14",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-15",
+     "wait": "2026-11-16",
+     "sprout": "2026-11-26",
+     "leaf": "2026-12-02"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-11",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-11-30",
+      "source": "user"
+     },
+     {
+      "entry_key": "extension_height-2026-12-13",
+      "entry_type": "answer",
+      "question_type": "extension_height",
+      "answer": "yes",
+      "answered_date": "2026-12-13",
+      "source": "user"
+     }
+    ],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "extension_pole",
+     "state": "due",
+     "task_key": "extension_pole"
+    },
+    "no_question": true
+   },
+   "note": "답한 실제 상태를 존중하고 기존 우선순위(연장 막대 > 수확 확인) 유지"
+  },
+  {
+   "id": "C37",
+   "title": "수확 시기 + 주간 관리 예정일 → 주간 관리가 먼저, 높이 질문은 그대로",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-15",
+    "today": "2026-12-18",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-15",
+     "wait": "2026-11-16",
+     "sprout": "2026-11-26",
+     "leaf": "2026-12-02"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-11",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-11-30",
+      "source": "user"
+     }
+    ],
+    "records": []
+   },
+   "expect": {
+    "today": {
+     "task_type": "weekly_care",
+     "state": "due",
+     "task_key": "weekly_care-2026-12-18"
+    },
+    "question": {
+     "question_type": "extension_height",
+     "question_key": "extension_height-2026-12-18"
+    }
+   },
+   "note": "질문을 빼는 건 오늘 할 일이 harvest_check인 날만. 수확 시기 전체에서 빼지 않는다"
+  },
+  {
+   "id": "C38",
+   "title": "수확 시기 + 사진에 물·영양제 활동 → 사진 확인 질문은 그대로",
+   "input": {
+    "kit_id": "cheongchima_lettuce",
+    "planted_at": "2026-11-15",
+    "today": "2026-12-16",
+    "status": "active",
+    "current_step": "leaf",
+    "step_done_at": {
+     "plant": "2026-11-15",
+     "wait": "2026-11-16",
+     "sprout": "2026-11-26",
+     "leaf": "2026-12-02"
+    },
+    "care_logs": [
+     {
+      "entry_key": "weekly_care-2026-12-04",
+      "entry_type": "task",
+      "log_type": "weekly_care",
+      "state": "done",
+      "performed_date": "2026-12-11",
+      "source": "user"
+     },
+     {
+      "entry_key": "thinning",
+      "entry_type": "task",
+      "log_type": "thinning",
+      "state": "done",
+      "performed_date": "2026-11-30",
+      "source": "user"
+     }
+    ],
+    "records": [
+     {
+      "record_id": "rH1",
+      "record_date": "2026-12-16",
+      "stage": "leaf",
+      "activities": [
+       "water_nutrient"
+      ]
+     }
+    ]
+   },
+   "expect": {
+    "today": {
+     "task_type": "harvest_check",
+     "state": "due",
+     "task_key": "harvest_check"
+    },
+    "question": {
+     "question_type": "confirm_weekly_care",
+     "question_key": "confirm_weekly_care-rH1"
+    }
+   },
+   "note": "confirm_* 질문은 수확 확인 날에도 유지"
   }
  ]
 }

@@ -32,7 +32,7 @@ OBSERVE_COPY_CODES = {"waiting_early", "waiting", "just_sprouted", "leaf_growing
 OBSERVE_FACTS = {"waiting_early": ["germination_days"], "waiting": ["germination_days"], "leaf_growing": ["extension_pole"]}
 # ponytail: 단순 문자열 목록. 문구가 늘면 draft_banned_phrases.json처럼 설정 파일로
 BANNED = ("영양제를 더", "{", "}", "진단", "처방", "물을 부어", "물을 붓고")
-COPY_VERSION = "2026-12-14"
+COPY_VERSION = "2026-12-15"  # 문구·판단 규칙을 바꾸면 올린다(input_hash에 들어가 같은 날 저장 계획도 다시 계산)
 
 
 @lru_cache(maxsize=1)
@@ -460,8 +460,10 @@ def compose(state: CareState) -> dict:
         if spec.get("push") and state_name == "due" and (kind != "weekly_care" or chosen["due_date"] == today):
             task["push"] = spec["push"]
     plan = {**state["plan"], "today": task}
-    if state.get("question"):
-        plan["question"] = state["question"]
+    question = state.get("question")
+    # 수확 확인이 오늘 할 일인 날만 높이 질문을 뺀다. confirm_*·[네] 뒤 연장 막대는 그대로 (05-agent.md "확인 질문")
+    if question and not (kind == "harvest_check" and question["question_type"] == "extension_height"):
+        plan["question"] = question
     if state.get("check"):
         plan["check"] = state["check"]
     return {"plan": plan, "path": _visit(state, "compose")}
