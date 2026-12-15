@@ -94,7 +94,7 @@ Gemini를 부르지 않는 규칙 평가라 비용 없이 반복해서 돌린다
 
 | 파일 | 개수 | 내용 |
 |---|---|---|
-| `eval/care_scenarios.json` | 33 | 재배·관리 기록·최근 기록 입력 → 기대하는 오늘 할 일(`task_type`, `state`, `task_key`), 다음 일정, 질문, 점검, `source`, 상태 줄 `entry_key`, 가족 활동 `activity_situation`·`care_basis` |
+| `eval/care_scenarios.json` | 40 | 재배·관리 기록·최근 기록 입력 → 기대하는 오늘 할 일(`task_type`, `state`, `task_key`), 다음 일정, 질문, 점검, `source`, 상태 줄 `entry_key`, 가족 활동 `activity_situation`·`care_basis`. C01~C33은 2026-12-14 개편 기준, C34~C38은 수확 확인과 높이 질문, C39·C40은 다음 일정(지난 날짜·미룬 일)(2026-12-15) |
 | `eval/push_scenarios.json` | 17 | `care_scenario`로 계획을 만든 뒤 알림 상태 → 보낼지(`send`)와 알림 키·`push_type`, 보내지 않으면 `skip_reason` |
 | `eval/care_action_scenarios.json` | 14 | `care-actions` 요청 순서 → 응답(`changed`·`replayed`·`plan_error`)과 최종 관리 기록. 지연 재전송·되돌리기·동작별 `plan_error` 화면 기준 (2026-12-14 교차 검토) |
 
