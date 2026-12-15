@@ -13,6 +13,9 @@ export const CARE_NAMES: Record<CareLogType, string> = {
   water_refill: '물 보충',
 };
 
+// 안드로이드는 한글을 글자마다 줄바꿈해 "확인해/요"처럼 끊는다. 낱말 안에 WORD JOINER(U+2060)를 넣어 띄어쓰기에서만 넘긴다(보이는 글자는 그대로).
+export const keepWords = (text: string) => text.replace(/(\S)(?=\S)/g, '$1\u2060');
+
 // 서버 상태 줄 + 저장했지만 새 계획을 못 받은 기록(plan_error 덮개)
 export function statusLines({ plan, overlays, today }: View) {
   const rows = [...(plan?.status_lines ?? [])];
@@ -24,13 +27,18 @@ export function statusLines({ plan, overlays, today }: View) {
       entry_key,
       can_undo: done,
       done_date: done ? today : undefined,
-      text: CARE_NAMES[log_type] + ' · ' + (done ? formatMonthDay(today) + ' 완료' : '되돌렸어요'),
+      text: CARE_NAMES[log_type] + ' · ' + (done ? formatMonthDay(today) + (log_type === 'water_refill' ? '' : ' 완료') : '되돌렸어요'), // 서버 문구와 같게(물 보충은 "완료" 없음)
     };
     const i = rows.findIndex((r) => r.entry_key === entry_key || (r.log_type === log_type && (done || !r.entry_key)));
     if (i >= 0) rows[i] = line;
     else rows.unshift(line);
   }
   return rows;
+}
+
+// 다음 관리 일정. 미루기를 되돌렸는데 새 계획을 못 받았으면(덮개가 snoozed가 아님) 지난 계획의 미룬 일을 뺀다.
+export function upcomingItems({ plan, overlays }: View) {
+  return (plan?.upcoming ?? []).filter((u) => !u.snoozed || !overlays.some((e) => e.entry_key === u.task_key && e.state !== 'snoozed'));
 }
 
 // 다음 관리 일정의 날짜 자리. 지난 날짜는 미래 일정처럼 보이지 않게 "지남"을 붙이고 회색으로 그린다.
@@ -66,7 +74,7 @@ export function historyRows(care: View): HistoryRow[] {
   const lines = statusLines(care);
   return TYPES.flatMap((type): HistoryRow[] => {
     const name = CARE_NAMES[type];
-    const snoozed = care.plan?.upcoming.find((u) => u.snoozed && u.task_type === type);
+    const snoozed = upcomingItems(care).find((u) => u.snoozed && u.task_type === type);
     const line = lines.find((l) => l.log_type === type);
     if (snoozed)
       return [{ type, name, tone: 'plain', undo: snoozed.task_key, text: snoozed.due_date ? formatMonthDay(snoozed.due_date) + '로 미뤘어요' : '미뤘어요' }];

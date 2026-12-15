@@ -790,7 +790,7 @@ test('상태 줄이 이미 3개면 서버가 물 줄을 보내지 않아도 오�
 });
 
 test('상태 줄에 오늘 물 줄이 있으면 문서 없이도 완료, 지난 물 줄은 마지막 기록', () => {
-  const line = { log_type: 'water_refill', text: '물 채움 · 12월 14일 완료', done_date: date, entry_key: WATER, can_undo: true };
+  const line = { log_type: 'water_refill', text: '물 보충 · 12월 14일', done_date: date, entry_key: WATER, can_undo: true };
   const plan = { ...mockPlans.user_b_waiting.plan, status_lines: [...mockPlans.user_b_waiting.plan.status_lines, line] };
   assert.equal(records.waterState(view(plan), { status: 'loading' }).status, 'done');
   assert.ok(!records.historyRows(view(plan)).some((r) => r.type === 'water_refill'));
@@ -822,20 +822,35 @@ test('관리 기록 시트: 미룬 관리는 upcoming task_key로 취소, 기록
   assert.equal(records.historySummary(view(mockPlans.harvest_check.plan)).text, '최근 물탱크 청소·영양제 · 12월 11일 완료');
 });
 
-test('오늘 물 문서 구독: 시트가 열렸을 때 그 문서 하나만, 키가 바뀌면 이전 값을 버린다', () => {
-  let state;
+test('오늘 물 문서 구독: 시트가 열렸을 때 그 문서 하나만, 캐시·지연은 최신으로 보지 않고, 닫거나 키가 바뀌면 이전 값을 버린다', () => {
+  // 렌더마다 useState 칸을 순서대로 돌려주는 작은 훅 실행기
+  const slots = [];
+  let slot = 0;
   let effect;
+  const render = (...args) => {
+    slot = 0;
+    return useWaterLog(...args);
+  };
+  const timers = [];
+  const saved = [globalThis.setTimeout, globalThis.clearTimeout];
+  globalThis.setTimeout = (f) => timers.push(f) - 1;
+  globalThis.clearTimeout = (id) => (timers[id] = null);
   const paths = [];
   const unsub = [];
   const listeners = [];
   const { useWaterLog } = load('hooks/useWaterLog', {
     react: {
-      useState: (v) => [state ?? v, (x) => (state = x)],
+      useState: (v) => {
+        const k = slot++;
+        if (!(k in slots)) slots[k] = v;
+        return [slots[k], (x) => (slots[k] = typeof x === 'function' ? x(slots[k]) : x)];
+      },
       useEffect: (f) => (effect = f),
     },
     'firebase/firestore': {
       doc: (_db, ...path) => path.join('/'),
-      onSnapshot: (path, next, fail) => {
+      onSnapshot: (path, options, next, fail) => {
+        assert.deepEqual(options, { includeMetadataChanges: true });
         paths.push(path);
         listeners.push({ next, fail });
         return () => unsub.push(path);
@@ -844,21 +859,77 @@ test('오늘 물 문서 구독: 시트가 열렸을 때 그 문서 하나만, �
     '@/services/careApi': { careMock: false },
     '@/services/firebase': { isFirebaseConfigured: true, getFirebaseDb: () => ({}) },
   });
-  assert.deepEqual(useWaterLog('u1', 'c1', date, false), { status: 'loading' });
-  assert.equal(effect(), undefined); // 닫혀 있으면 읽지 않는다
-  useWaterLog('u1', 'c1', date, true);
-  const stop = effect();
-  assert.deepEqual(paths, ['users/u1/cultivations/c1/care_logs/' + WATER]);
-  listeners[0].next({ data: () => ({ state: 'done' }) });
-  assert.deepEqual(useWaterLog('u1', 'c1', date, true), { status: 'ready', state: 'done' });
-  assert.deepEqual(useWaterLog('u1', 'c1', '2026-12-15', true), { status: 'loading' }); // 날짜가 바뀌면 이전 값 버림
-  assert.deepEqual(useWaterLog('u2', 'c1', date, true), { status: 'loading' }); // 계정이 바뀌어도
-  stop();
-  assert.equal(unsub.length, 1);
-  useWaterLog('u1', 'c2', date, true);
-  effect();
-  listeners[1].fail(new Error('permission-denied'));
-  assert.deepEqual(useWaterLog('u1', 'c2', date, true), { status: 'failed' });
+  const snap = (state, fromCache = false) => ({ metadata: { fromCache }, data: () => (state ? { state } : undefined) });
+  try {
+    assert.deepEqual(render('u1', 'c1', date, false)[0], { status: 'loading' });
+    assert.equal(effect(), undefined); // 닫혀 있으면 읽지 않는다
+    render('u1', 'c1', date, true);
+    let stop = effect();
+    assert.deepEqual(paths, ['users/u1/cultivations/c1/care_logs/' + WATER]);
+    listeners[0].next(snap(undefined, true)); // 오프라인 캐시의 "문서 없음"은 기록 없음이 아니다
+    assert.deepEqual(render('u1', 'c1', date, true)[0], { status: 'loading' });
+    listeners[0].next(snap('done'));
+    assert.deepEqual(render('u1', 'c1', date, true)[0], { status: 'ready', state: 'done' });
+    assert.deepEqual(render('u1', 'c1', '2026-12-15', true)[0], { status: 'loading' }); // 날짜가 바뀌면 이전 값 버림
+    assert.deepEqual(render('u2', 'c1', date, true)[0], { status: 'loading' }); // 계정이 바뀌어도
+    // 시트를 닫았다 다시 열면 지난 구독 값을 보이지 않고 새로 확인한다
+    stop();
+    assert.equal(unsub.length, 1);
+    assert.deepEqual(render('u1', 'c1', date, true)[0], { status: 'loading' });
+    stop = effect();
+    assert.equal(paths.length, 2);
+    // 서버 응답 없이 기다림이 끝나면 실패, [다시 불러오기]는 구독을 새로 연다
+    timers.filter(Boolean).at(-1)();
+    const [failed, reload] = render('u1', 'c1', date, true);
+    assert.deepEqual(failed, { status: 'failed' });
+    reload();
+    assert.deepEqual(render('u1', 'c1', date, true)[0], { status: 'loading' });
+    stop();
+    effect();
+    assert.equal(paths.length, 3);
+    listeners[2].fail(new Error('permission-denied'));
+    assert.deepEqual(render('u1', 'c1', date, true)[0], { status: 'failed' });
+    listeners[2].next(snap(undefined)); // 나중에 서버가 답하면 기록 없음으로 회복
+    assert.deepEqual(render('u1', 'c1', date, true)[0], { status: 'ready', state: undefined });
+  } finally {
+    [globalThis.setTimeout, globalThis.clearTimeout] = saved;
+  }
+});
+
+test('물 보충 임시 줄은 서버 문구와 같고(완료 없음), 미루기 취소 뒤 plan_error면 미룬 상태·되돌리기가 남지 않는다', () => {
+  const water = { entry_key: WATER, entry_type: 'task', log_type: 'water_refill', state: 'done', source: 'user' };
+  const line = records.statusLines(view(mockPlans.user_a_thinning_due.plan, [water])).find((l) => l.log_type === 'water_refill');
+  assert.equal(line.text, '물 보충 · 12월 14일');
+  // 미루기 → 되돌리기 저장 후 새 계획 실패: 화면에는 지난(미룬) 계획 + 취소 덮개만 있다
+  const plan = fixture('action_snooze').plan;
+  const undone = { entry_key: 'thinning', entry_type: 'task', log_type: 'thinning', state: 'canceled', previous_state: 'snoozed', source: 'user' };
+  const care = view(plan, [undone]);
+  assert.ok(!records.upcomingItems(care).some((u) => u.snoozed));
+  const thinning = records.historyRows(care).find((r) => r.type === 'thinning');
+  assert.deepEqual([thinning.text, thinning.undo], ['되돌렸어요', undefined]);
+  assert.doesNotMatch(records.historySummary(care).text, /미뤘어요/);
+  // 미루기 저장 후 새 계획 실패(덮개 snoozed)는 지난 계획의 미룬 일을 지우지 않는다
+  assert.equal(records.upcomingItems(view(plan, [{ ...undone, state: 'snoozed' }])).length, 2);
+});
+
+test('upcoming 둘째 자리의 미룬 일도 task_key로 되돌린다(서버가 2개 제한에서 미룬 일을 둘째에 남김)', () => {
+  const base = mockPlans.user_a_thinning_due.plan;
+  const upcoming = [
+    { task_key: 'weekly_care-2026-12-18', task_type: 'weekly_care', title: '물탱크 청소·영양제', due_date: '2026-12-18' },
+    { task_key: 'thinning', task_type: 'thinning', title: '솎아주기', due_date: '2026-12-20', snoozed: true },
+  ];
+  const care = view({ ...base, today: { ...base.today, task_type: 'observe', task_key: 'observe-' + date }, upcoming });
+  assert.deepEqual(records.upcomingItems(care).map((u) => u.task_key), ['weekly_care-2026-12-18', 'thinning']);
+  const row = records.historyRows(care).find((r) => r.type === 'thinning');
+  assert.deepEqual([row.text, row.undo], ['12월 20일로 미뤘어요', 'thinning']);
+  assert.match(records.historySummary(care).text, /솎아주기를 미뤘어요/);
+});
+
+test('한글 줄바꿈: 낱말 안에만 WORD JOINER를 넣고 보이는 글자는 그대로', () => {
+  const out = records.keepWords('수확할 준비가 되었는지 확인해요');
+  assert.equal(out.replaceAll('\u2060', ''), '수확할 준비가 되었는지 확인해요');
+  assert.ok(out.includes('확\u2060인\u2060해\u2060요'));
+  assert.doesNotMatch(out, /\u2060 | \u2060/); // 띄어쓰기에서는 넘길 수 있다
 });
 
 test('높이 질문 카드: 그림 선택 yes/no + 잘 모르겠어요, 수확 확인 날에는 숨김, 사진 확인 질문은 그대로', () => {
@@ -868,6 +939,7 @@ test('높이 질문 카드: 그림 선택 yes/no + 잘 모르겠어요, 수확 �
     'react-native-svg': { SvgXml: 'SvgXml' },
     '@/config/theme': { colors: any('#000'), fonts: any('f') },
     './CareStatusList': { CareLink: 'CareLink' },
+    '@/services/careRecords': records,
   });
   const sent = [];
   const card = (plan) => CareQuestionCard({ care: { plan, overlays: [], pending: undefined, act: (a) => sent.push(a) } });
@@ -881,7 +953,7 @@ test('높이 질문 카드: 그림 선택 yes/no + 잘 모르겠어요, 수확 �
   const height = mockPlans.question_extension_height.plan;
   assert.equal(height.question.question_type, 'extension_height');
   const nodes = walk(card(height));
-  const text = JSON.stringify(nodes.map((n) => [n.props?.children, n.props?.label, n.props?.accessibilityLabel]));
+  const text = JSON.stringify(nodes.map((n) => [n.props?.children, n.props?.label, n.props?.accessibilityLabel])).replaceAll('\u2060', '');
   for (const s of ['조명을 높여 줄 때가 됐을까요?', '닿았어요', '아직이에요', '잘 모르겠어요']) assert.ok(text.includes(s), s);
   assert.doesNotMatch(text, /노란|초록|빨간|파란|주황|9cm|설치/); // 스티커 색·높이 안내 반복 없음
   for (const n of nodes) if (n.props?.accessibilityLabel === '닿았어요' || n.props?.label === '잘 모르겠어요') n.props.onPress();

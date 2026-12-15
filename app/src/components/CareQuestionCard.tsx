@@ -4,6 +4,7 @@ import { colors, fonts } from '@/config/theme';
 import type { CareView } from '@/hooks/useCarePlan';
 import type { CareAnswer } from '@/types/enums';
 import { CareLink } from './CareStatusList';
+import { keepWords } from '@/services/careRecords';
 
 // 비교 그림: 오른쪽 막대의 레벨 업 스티커(테두리만, 색 없음)에서 나온 점선과 식물 꼭대기 높이
 const plant = (touch: boolean) => {
@@ -44,10 +45,10 @@ export function CareQuestionCard({ care }: { care: CareView }) {
       <View style={{ backgroundColor: colors.surface, padding: 16, borderRadius: 12 }}>
         <Text style={{ fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.green800 }}>연장 막대 확인</Text>
         <Text accessibilityRole="header" style={{ marginTop: 4, fontFamily: fonts.semibold, fontSize: 17, lineHeight: 24, color: colors.text }}>
-          조명을 높여 줄 때가 됐을까요?
+          {keepWords('조명을 높여 줄 때가 됐을까요?')}
         </Text>
         <Text style={{ marginTop: 4, fontFamily: fonts.regular, fontSize: 14, lineHeight: 21, color: colors.gray700 }}>
-          가장 높은 잎이 레벨 업 스티커에 닿았는지 확인해 주세요.
+          {keepWords('가장 높은 잎이 레벨 업 스티커에 닿았는지 확인해 주세요.')}
         </Text>
         <View style={{ marginTop: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {option('yes', '닿았어요', true)}

@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { colors, fonts } from '@/config/theme';
 import type { CareView } from '@/hooks/useCarePlan';
 import { useWaterLog } from '@/hooks/useWaterLog';
-import { CARE_NAMES, historyRows, historySummary, scheduleLabel, waterState } from '@/services/careRecords';
+import { CARE_NAMES, historyRows, historySummary, keepWords, scheduleLabel, upcomingItems, waterState } from '@/services/careRecords';
 import { formatMonthDay } from '@/services/kst';
 import { Chevron, Icon } from './Icon';
 import { iconXml } from './iconXml';
@@ -38,25 +38,10 @@ const LOG_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="#657269" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="4" width="15" height="16.5" rx="2.5"/><path d="M8.5 9.5l1.6 1.6 3-3.1M8.5 15.5h7"/></svg>';
 
 // S4 홈 관리 영역 B안 (02-ux.md 2026-12-15): 다음 관리 일정 + [관리 기록 보기] 한 줄. 상태·되돌리기·물 보충은 시트에서.
-// 안드로이드는 한글을 글자 단위로 줄바꿈해 "차례예/요"처럼 끊긴다. " · " 마디별로 묶어 마디째 넘긴다.
-function Phrases({ text, style }: { text: string; style: TextStyle }) {
-  const parts = text.split(' · ');
-  if (parts.length < 2) return <Text style={style}>{text}</Text>;
-  return (
-    <View accessible accessibilityLabel={text} style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 4 }}>
-      {parts.map((part, i) => (
-        <Text key={i} style={style}>
-          {(i ? '· ' : '') + part}
-        </Text>
-      ))}
-    </View>
-  );
-}
-
 export function CareStatusList({ care }: { care: CareView }) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
-  const upcoming = care.plan?.upcoming ?? [];
+  const upcoming = upcomingItems(care);
   const more = upcoming.length > 1;
   const summary = historySummary(care);
   const items = upcoming.map((item) => ({ item, when: scheduleLabel(item, care.today) }));
@@ -109,7 +94,7 @@ export function CareStatusList({ care }: { care: CareView }) {
         </View>
         <View style={styles.body}>
           <Text style={styles.title}>관리 기록 보기</Text>
-          <Phrases style={summary.done ? styles.done : styles.muted} text={summary.text} />
+          <Text style={summary.done ? styles.done : styles.muted}>{keepWords(summary.text)}</Text>
         </View>
         <View style={styles.side}>
           <Chevron size={18} />
@@ -121,12 +106,13 @@ export function CareStatusList({ care }: { care: CareView }) {
 }
 
 function CareHistorySheet({ care, visible, onClose }: { care: CareView; visible: boolean; onClose: () => void }) {
-  const water = waterState(care, useWaterLog(care.uid, care.cid, care.today, visible));
+  const [log, reload] = useWaterLog(care.uid, care.cid, care.today, visible);
+  const water = waterState(care, log);
   const rows = historyRows(care);
   const busy = !!care.pending;
   const undo = (entry_key: string) => <CareLink label="되돌리기" disabled={busy} onPress={() => care.act({ action: 'undo', entry_key })} />;
   const waterText = {
-    done: '오늘 완료',
+    done: '오늘 기록했어요',
     failed: '오늘 기록을 확인하지 못했어요',
     loading: '오늘 기록을 확인하고 있어요',
     none: water.last ? `마지막 기록 ${formatMonthDay(water.last)}` : '채운 날만 기록하면 돼요',
@@ -139,7 +125,7 @@ function CareHistorySheet({ care, visible, onClose }: { care: CareView; visible:
           <View key={r.type} style={[styles.sheetRow, i > 0 && styles.divider]}>
             <View style={styles.body}>
               <Text style={styles.sheetName}>{r.name}</Text>
-              <Phrases style={r.tone === 'done' ? styles.done : r.tone === 'muted' ? styles.muted : styles.plain} text={r.text} />
+              <Text style={r.tone === 'done' ? styles.done : r.tone === 'muted' ? styles.muted : styles.plain}>{keepWords(r.text)}</Text>
             </View>
             {r.undo && undo(r.undo)}
           </View>
@@ -151,6 +137,8 @@ function CareHistorySheet({ care, visible, onClose }: { care: CareView; visible:
           </View>
           {water.status === 'done' ? (
             undo(water.key)
+          ) : water.status === 'failed' ? (
+            <CareLink label="다시 불러오기" onPress={reload} />
           ) : (
             <Pressable
               onPress={() => care.act({ action: 'done', entry_key: water.key })}
