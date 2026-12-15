@@ -860,3 +860,38 @@ test('오늘 물 문서 구독: 시트가 열렸을 때 그 문서 하나만, �
   listeners[1].fail(new Error('permission-denied'));
   assert.deepEqual(useWaterLog('u1', 'c2', date, true), { status: 'failed' });
 });
+
+test('높이 질문 카드: 그림 선택 yes/no + 잘 모르겠어요, 수확 확인 날에는 숨김, 사진 확인 질문은 그대로', () => {
+  const any = (v) => new Proxy({}, { get: () => v });
+  const { CareQuestionCard } = load('components/CareQuestionCard', {
+    'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View' },
+    'react-native-svg': { SvgXml: 'SvgXml' },
+    '@/config/theme': { colors: any('#000'), fonts: any('f') },
+    './CareStatusList': { CareLink: 'CareLink' },
+  });
+  const sent = [];
+  const card = (plan) => CareQuestionCard({ care: { plan, overlays: [], pending: undefined, act: (a) => sent.push(a) } });
+  const walk = (n, out = []) => {
+    if (n && typeof n === 'object') {
+      out.push(n);
+      for (const c of [n.props?.children].flat()) walk(c, out);
+    }
+    return out;
+  };
+  const height = mockPlans.question_extension_height.plan;
+  assert.equal(height.question.question_type, 'extension_height');
+  const nodes = walk(card(height));
+  const text = JSON.stringify(nodes.map((n) => [n.props?.children, n.props?.label, n.props?.accessibilityLabel]));
+  for (const s of ['조명을 높여 줄 때가 됐을까요?', '닿았어요', '아직이에요', '잘 모르겠어요']) assert.ok(text.includes(s), s);
+  assert.doesNotMatch(text, /노란|초록|빨간|파란|주황|9cm|설치/); // 스티커 색·높이 안내 반복 없음
+  for (const n of nodes) if (n.props?.accessibilityLabel === '닿았어요' || n.props?.label === '잘 모르겠어요') n.props.onPress();
+  assert.deepEqual(sent.map((a) => a.answer), ['yes', 'unsure']);
+  assert.ok(sent.every((a) => a.action === 'answer' && a.entry_key === height.question.question_key));
+  // 수확 확인과 겹치면 높이 질문을 묻지 않는다
+  assert.equal(card({ ...height, today: { ...height.today, task_type: 'harvest_check' } }), null);
+  // 사진 확인 질문(confirm_*)은 서버 문구·선택지를 그대로
+  const confirm = mockPlans.question_confirm_thinning.plan;
+  const ctext = JSON.stringify(walk(card(confirm)).map((n) => [n.props?.children, n.props?.label]));
+  assert.ok(ctext.includes(confirm.question.text));
+  for (const o of confirm.question.options) assert.ok(ctext.includes(o.label));
+});
