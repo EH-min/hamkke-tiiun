@@ -129,6 +129,8 @@ app/src/components/CareTaskCard.tsx   # 오늘 할 일 카드 (S4)
 app/src/components/CareQuestionCard.tsx, CareCheckCard.tsx, CareStatusList.tsx
 ```
 
+2026-12-15 관리 영역 B안(`02-ux.md` S4): `CareStatusList.tsx`가 다음 관리 일정 줄, [관리 기록 보기] 줄, 관리 기록 시트를 그린다. 줄·요약·시트 행은 `services/careRecords.ts`의 순수 함수(`statusLines`, `scheduleLabel`, `historyRows`, `historySummary`, `waterState`)가 만든다. 오늘 물 채움은 시트가 열려 있을 때만 `hooks/useWaterLog.ts`가 `users/{uid}/cultivations/{cid}/care_logs/water_refill-{KST 오늘}` 문서 하나를 `onSnapshot`으로 구독한다(기존 규칙 `users/{uid}/{collection}/{doc}/**` 본인 읽기, 쓰기는 `care-actions`만). 계정·재배·날짜가 바뀌면 이전 값을 버리고, 아직 받지 못한 동안 버튼을 막고, 실패와 기록 없음을 나눈다. 같은 키의 덮개(`overlays`)가 있으면 문서보다 먼저 쓴다(Mock·`plan_error`). 전체 `care_logs`는 읽지 않는다.
+
 `EXPO_PUBLIC_CARE_MOCK=true`이면 `careApi`가 `app/src/mocks/care/`의 응답을 돌려준다(서버 구현 전 개발용, 시연 APK에서는 끈다).
 
 | Mock 파일 | 화면 상태 |
