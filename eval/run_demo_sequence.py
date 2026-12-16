@@ -7,6 +7,7 @@
 
 서비스와 같은 입력 조건 (2026-12-13 PR #68 리뷰 반영):
 - recent_diaries: 개선 전·후 모두 빈 배열. 서버 load_context가 예전 이름이 섞일 수 있는 지난 일기를 넘기지 않는다.
+  (graph.draft_request가 지난 기록의 단계 근거를 겹치지 않게 참고로 더한다. 서비스와 같다)
 - before는 개선 전 전처리 그대로: 개선 후 넣은 활동 필터(수확 단계가 아닌데 harvest_taste면 빼기)를 적용하지 않는다.
 - after가 최종 실패(AI_ERROR)하면 빈 일기로 바꾸지 않고 draft_error로 남긴다. 그 장면은 서비스에서 failed라
   저장된 기록(비교 사진·단계 달성일)에 넣지 않는다. 집계할 때 실패 장면은 성공 지표 분모에서 따로 센다.
@@ -14,6 +15,7 @@
 사진 보호 (2026-12-13 PR #68 재리뷰 반영):
 - 이 스크립트는 시연용 **생성 이미지 전용**이다. 실제 가족·아이 사진은 절대 넣지 않는다.
   서비스와 달리 Cloud Vision SafeSearch 검사를 거치지 않고, 정리한 사진 바이트를 바로 Vertex AI Gemini로 보낸다.
+  아이가 보이는 사진은 서비스처럼 Cloud Vision 얼굴 감지(표정만, 신원 인식 없음)에도 보낸다.
 - 그래서 --confirm-generated-images 를 붙여야만 Gemini를 부른다. 먼저 --dry-run 으로 보낼 폴더·장수·전송 대상을 확인한다.
 - GCP_PROJECT·GEMINI_LOCATION·GEMINI_MODEL 은 기본값 없이 직접 지정해야 한다(서버 공용 클라이언트와 같은 규칙).
 - 결과 파일이 이미 있으면 덮어쓰지 않고 멈춘다. 실행 중에 다른 실행이 같은 이름으로 먼저 썼으면
@@ -40,10 +42,10 @@ sys.path.insert(0, str(ROOT_DIR / "server"))
 
 from agent import graph  # noqa: E402
 from agent.graph import (  # noqa: E402
-    STAGE_TO_STEP, STEP_RANK, _comparison_candidate, _max_stage_jump,
+    STAGE_REASON_MAX_CHARS, STAGE_TO_STEP, STEP_RANK, _comparison_candidate, _max_stage_jump, previous_observation,
     check_draft, draft_request, quality_thresholds, stage_history,
 )
-from agent.vision import draft_diary, sanitize_image, understand_photos  # noqa: E402
+from agent.vision import detect_emotion, draft_diary, sanitize_image, understand_photos  # noqa: E402
 from app.services.kits import build_cultivation_schedule, get_kit  # noqa: E402
 sys.path.insert(0, str(ROOT_DIR / "eval"))
 from result_files import write_result_keeping_existing  # noqa: E402
@@ -99,6 +101,17 @@ if missing:
     sys.exit(f"환경 변수를 직접 지정하세요(기본값 없음): {', '.join(missing)}")
 
 
+_face_client = None
+
+
+def face_client():
+    global _face_client
+    if _face_client is None:
+        from google.cloud import vision
+        _face_client = vision.ImageAnnotatorClient()
+    return _face_client
+
+
 def load(path: str) -> bytes:
     with open(path, "rb") as file:
         return sanitize_image(file.read(), path)
@@ -112,7 +125,7 @@ def after_draft(state: dict) -> tuple[str | None, int, list[str], dict, str | No
         attempt += 1
         request = draft_request({**state, "draft_feedback": feedback})
         candidate = draft_diary(**request)
-        result = check_draft({"draft_candidate": candidate, "draft_attempt": attempt, "user": {}})
+        result = check_draft({**state, "draft_candidate": candidate, "draft_attempt": attempt, "user": {}})  # 사진 subject 검사까지 서비스와 같게
         if result["draft_valid"]:
             return result["draft_text"], attempt, feedbacks, request["facts"], None
         if result.get("error_code") or attempt >= 3:
@@ -162,6 +175,14 @@ for folder, day, expected_step in plan:
     ).model_dump(mode="json")
     if comparison is None:
         analysis.pop("change", None)
+    # graph.understand_photos 와 같은 규칙: 아이가 보이는 사진만 Cloud Vision 얼굴 감지로 표정(기쁨·놀람)을 붙이고 mood를 만든다
+    for observation in analysis["photos"]:
+        if observation["subject"] in {"child", "both"}:
+            emotion = detect_emotion(face_client(), images[observation["index"]])
+            if emotion:
+                observation["child_emotion"] = emotion
+    emotions = {observation.get("child_emotion") for observation in analysis["photos"]}
+    analysis["mood"] = ", ".join(item for item in ("joy", "surprise") if item in emotions)
 
     # graph.stage_gate 와 같은 규칙 (같은 함수 stage_history를 쓴다)
     if day == 0:
@@ -190,6 +211,7 @@ for folder, day, expected_step in plan:
             "schedule": SCHEDULE,
         },
         "step": step, "base_step": base, "stage_trusted": trusted, "previous_record_date": previous_date,
+        "previous_observation": previous_observation(saved, record_date),  # graph.stage_gate와 같게
         "recent_diaries": [],  # 서비스와 같게 (load_context)
     }
     draft, attempts, feedbacks, facts, draft_error = after_draft(state)
@@ -201,7 +223,15 @@ for folder, day, expected_step in plan:
         stored_photos = [
             {**photo, "usable": True, "path": files[photo["index"]]} for photo in analysis["photos"]
         ]
-        saved.append({"record_date": record_date, "step": step, "photos": stored_photos})
+        # graph._display_stage_reason 과 같은 규칙: 단계를 믿고 화면 한 줄 길이일 때만 기록에 근거를 저장한다
+        reason = (analysis.get("stage_reason") or "").strip()
+        shown_reason = reason if trusted and reason and len(reason) <= STAGE_REASON_MAX_CHARS else None
+        # 서비스처럼 분석 결과(믿지 못한 단계의 근거는 뺀 것)와 단계 출처도 저장한다(graph.previous_observation이 쓴다)
+        saved.append({
+            "record_date": record_date, "step": step, "photos": stored_photos, "stage_reason": shown_reason,
+            "stage_source": "date" if day == 0 else "ai" if trusted else "date",
+            "analysis": {"stage_reason": reason} if trusted and reason else {},
+        })
     change = analysis.get("change")
     row = {
         "name": os.path.basename(folder.rstrip("/")),
@@ -216,10 +246,11 @@ for folder, day, expected_step in plan:
         "reason": analysis.get("stage_reason"),
         "compared_with": comparison["record_date"] if comparison else None,
         "change": change,
-        "change_used_in_draft": bool(change) and float(change.get("confidence", 0)) >= quality_thresholds()["CHANGE_CONF_MIN"],
         "care": analysis.get("care_note"),
         "activities": analysis["activities"],
         "photos": [p["description"] for p in analysis["photos"]],
+        "child_emotions": [p.get("child_emotion") for p in analysis["photos"]],
+        "stage_reason": analysis.get("stage_reason"),
         "facts": facts,
         "draft_attempts": attempts,
         "draft_feedbacks": feedbacks,

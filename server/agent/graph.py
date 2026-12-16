@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import re
 from collections.abc import Iterable
 from datetime import date
 from functools import lru_cache
@@ -15,7 +16,6 @@ from langgraph.graph import END, StateGraph
 from app.firestore import get_firestore_client
 from app.services.account_deletion import account_deletion_pending
 from app.services.firestore import failure_updates, write_if_current
-from app.services.growth_situation import growth_situation, situation_copy
 from app.services.storage import get_storage_bucket, object_generation
 from agent.privacy import mask_child_name, restore_child_name
 from agent.vision import (
@@ -82,6 +82,7 @@ class AgentState(TypedDict, total=False):
     stage_source: str
     stage_trusted: bool
     previous_record_date: str | None
+    previous_observation: dict | None
     draft_attempt: int
     draft_candidate: str
     draft_feedback: str
@@ -477,6 +478,29 @@ def stage_history(records: Iterable[dict], record_date: str, planted_at: str) ->
     return base_step, base_date, previous_record_date
 
 
+def previous_observation(records: Iterable[dict], record_date: str) -> dict | None:
+    """이 기록 전 가장 최근 성장 기록의 날짜와 화면용 단계 근거(stage_reason). 평가 스크립트도 같이 쓴다.
+
+    일기 초안이 "그때 → 지금"을 쓰는 근거다(draft_facts). 지난 일기 글이 아니라 사진 분석 근거를 쓰는 이유:
+    저장된 일기는 부모가 고친 글(아이가 한 말 등)이나 지어낸 내용을 담을 수 있어 다음 일기로 옮겨 갈 수 있다.
+    stage_reason은 단계를 믿을 때만 저장되므로(_display_stage_reason) 근거가 없는 기록은 건너뛴다.
+    화면용 값은 40자가 넘으면 저장하지 않으므로, AI 단계를 채택한 기록(stage_source="ai")은 저장된 분석의 근거를 쓴다.
+    그렇지 않으면 근거가 긴 기록을 건너뛰고 더 예전 기록과 견주게 된다(2026-12-16 시연 장면 11·12)."""
+    latest: dict | None = None
+    for record in records:
+        if record.get("delete_pending") is True or record.get("kind", "roadmap") != "roadmap":
+            continue
+        record_day = str(record.get("record_date", ""))[:10]
+        reason = record.get("stage_reason")
+        if not (isinstance(reason, str) and reason.strip()) and record.get("stage_source") == "ai":
+            reason = (record.get("analysis") or {}).get("stage_reason")
+        if not record_day or record_day > record_date or not isinstance(reason, str) or not reason.strip():
+            continue
+        if latest is None or record_day > latest["record_date"]:
+            latest = {"record_date": record_day, "stage_reason": reason.strip()}
+    return latest
+
+
 def stage_gate(state: AgentState) -> dict:
     record = state["record"]
     record_date = str(record.get("record_date", ""))[:10]
@@ -496,9 +520,8 @@ def stage_gate(state: AgentState) -> dict:
         .where("status", "==", "saved")
         .stream()
     )
-    base_step, base_date, previous_record_date = stage_history(
-        (snapshot.to_dict() or {} for snapshot in snapshots), record_date, planted_at
-    )
+    saved_records = [snapshot.to_dict() or {} for snapshot in snapshots]
+    base_step, base_date, previous_record_date = stage_history(saved_records, record_date, planted_at)
     candidate = STAGE_TO_STEP.get(state["analysis"].get("growth_stage"), base_step)
     confidence = float(state["analysis"].get("stage_confidence", 0))
     delta = STEP_RANK[candidate] - STEP_RANK[base_step]
@@ -517,6 +540,7 @@ def stage_gate(state: AgentState) -> dict:
         "step": candidate if trusted else base_step,
         "stage_trusted": trusted,
         "previous_record_date": previous_record_date,
+        "previous_observation": previous_observation(saved_records, record_date),
     }
 
 
@@ -528,6 +552,36 @@ def match_roadmap(state: AgentState) -> dict:
         "step": step,
         "stage_source": "date" if record_date == planted_at else "ai" if state.get("stage_trusted") else "date",
     }
+
+
+PREVIOUS_OBSERVATION_GAP_DAYS = 7
+
+
+def _newly_reached(state: AgentState, step: str, record_date: str) -> bool:
+    """이 기록이 그 단계를 처음 달성한 날인지. 첫 초안은 stage_gate 결과로 판단한다.
+    [다시 쓰기]는 stage_gate를 거치지 않으므로, 기록의 단계 출처와 재배 문서의 달성일(저장된 그 단계 기록 중
+    가장 이른 record_date, 03-data-model.md)로 판단한다. 그래야 첫 수확 날 일기를 다시 써도 같은 사실값을 받는다.
+    [다시 쓰기]는 저장 전(draft) 기록에만 되므로 이 기록은 달성일에 아직 들어가 있지 않다(PR #73 리뷰).
+    그래서 달성일이 없거나 이 기록보다 뒤면 처음 달성한 날이다. 같은 날 저장된 기록이 이미 그 단계면
+    stage_gate처럼(같은 날 기록을 기준에 넣는다) 처음이 아니다."""
+    if step not in {"sprout", "leaf", "harvest"}:
+        return False
+    if state.get("mode") == "redraft":
+        done_at = (state.get("cultivation") or {}).get("step_done_at") or {}
+        existing = str(done_at.get(step) or "")[:10]
+        return state.get("stage_source") == "ai" and (not existing or existing > record_date)
+    base_step = state.get("base_step")
+    return bool(state.get("stage_trusted") and base_step in STEP_RANK and STEP_RANK[step] > STEP_RANK[base_step])
+
+
+def _sends_stage_reason(state: AgentState, newly_reached: bool) -> bool:
+    """일기 초안에 그날 단계 근거(stage_reason)를 넘기는지. draft_facts·draft_request·check_draft가 같은 기준을 쓴다.
+    수확 단계에 들어선 뒤에는 식물 크기가 거의 그대로라 근거가 매번 "키트를 덮을 만큼 풍성"이 되고,
+    첫 줄이 앞 일기와 같은 내용이 됐다(2026-12-16 시연 장면 11·12, 5회 중 4~5회). 그래서 처음 수확한 날이 아닌
+    수확 단계 기록에는 넘기지 않고 그날 사진 설명(수확·맛보기 장면)으로 쓰게 한다."""
+    if not (state.get("analysis") or {}).get("stage_reason"):
+        return False
+    return not (state.get("step") == "harvest" and not newly_reached)
 
 
 def draft_facts(state: AgentState) -> dict[str, str]:
@@ -548,28 +602,29 @@ def draft_facts(state: AgentState) -> dict[str, str]:
     previous = state.get("previous_record_date")
     if previous and previous < record_date:
         facts["지난 기록 뒤 일수"] = f"{(date.fromisoformat(record_date) - date.fromisoformat(previous)).days}일 만"
-    base_step = state.get("base_step")
-    newly_reached = (
-        state.get("stage_trusted")
-        and step in {"sprout", "leaf", "harvest"}
-        and base_step in STEP_RANK
-        and STEP_RANK[step] > STEP_RANK[base_step]
-    )
+    newly_reached = _newly_reached(state, step, record_date)
     if newly_reached:
         facts["처음 달성한 단계"] = STEP_TITLES[step]
-    # 그날 할 일·다음에 올 일: 기록 날짜와 이 기록의 단계로 지금 상태를 다시 계산한다
-    step_done_at = dict(cultivation.get("step_done_at") or {})
-    if newly_reached or step not in step_done_at:
-        step_done_at[step] = record_date
-    cultivation.update({"current_step": step, "step_done_at": step_done_at})
-    situation = growth_situation(cultivation, date.fromisoformat(record_date), previous)
-    copy = situation_copy(situation)
-    if copy:
-        facts["그날 할 일"] = copy["headline"]
-        # 앱 버튼 안내("[수확했어요]를 눌러…")는 일기 문장이 아니라서 넘기지 않는다
-        if copy.get("next") and "[" not in copy["next"]:
-            facts["다음에 올 일"] = copy["next"]
-    else:
+    # 지난 기록 모습: 단계를 처음 달성한 날이나 일주일 넘게 지나 다시 기록한 날처럼 변화가 큰 날에만 넘긴다.
+    # 매 기록에 넘기면 모든 일기가 "지난번엔 ~였는데"로 시작하는 새 반복이 된다(2026-12-16).
+    # 오늘 단계 근거를 넘기지 않는 날(단계를 믿지 못한 날·수확 단계의 보통 날)에는 견줄 '지금 모습'이 없어 넘기지 않는다.
+    # 넘기면 "3일 만에 더 자라 풍성해졌어요"처럼 변화를 지어냈다(2026-12-16 시연 장면 12).
+    observation = state.get("previous_observation")
+    has_reason_today = _sends_stage_reason(state, newly_reached)
+    if has_reason_today and isinstance(observation, dict) and observation.get("stage_reason"):
+        gap = (date.fromisoformat(record_date) - date.fromisoformat(observation["record_date"])).days
+        if newly_reached or gap >= PREVIOUS_OBSERVATION_GAP_DAYS:
+            when = "같은 날 앞선 기록" if gap == 0 else f"{gap}일 전 기록"
+            facts["지난 기록 모습"] = f"{when}: {observation['stage_reason']}"
+    # 며칠째는 심은 날과 단계를 처음 달성한 날에만 넘긴다. 매 기록에 넘기면 모든 일기가
+    # "비타민을 심은 지 N일째,"로 시작해 이어 읽으면 같은 글처럼 보였다(2026-12-16 시연 사진 점검: 12편 중 11편).
+    # 날짜는 기록 화면에 따로 보인다.
+    if not newly_reached and day != 1:
+        facts.pop("심은 지 며칠째")
+    # 그날 할 일·관리 안내(솎아주기 확인·수확 예정일·영양제 날)는 홈 가이드가 매일 보여 준다.
+    # 일기에 넘기면 매번 같은 안내로 끝나거나 "다음에는 ~해 봐요" 문장을 지어내 부모가 지우고 저장했다
+    # (2026-12-16 팀 QA·시연 사진 점검). 심은 날 기록에만 다음 단계("싹 기다리기")를 넘긴다.
+    if step == "plant":
         next_title = _next_schedule_title(cultivation, step)
         if next_title:
             facts["다음에 올 일"] = f"{next_title} 단계"
@@ -593,21 +648,32 @@ def banned_phrases() -> tuple[str, ...]:
 def draft_request(state: AgentState) -> dict[str, Any]:
     """write_draft가 draft_diary에 넘기는 값. Firestore를 건드리지 않아서 평가 스크립트(eval/run_demo_sequence.py)도 그대로 쓴다."""
     analysis = state.get("analysis") or state["record"].get("analysis") or {}
-    draft_analysis = {key: value for key, value in analysis.items() if key != "care_note"}
-    change = draft_analysis.get("change")
-    if (
-        change is not None
-        and float(change.get("confidence", 0))
-        < quality_thresholds()["CHANGE_CONF_MIN"]
-    ):
-        draft_analysis.pop("change", None)
-    is_free_record = state["mode"] == "free" or state.get("record", {}).get("kind") == "free"
+    # change(지난 사진과의 비교)는 일기에 넘기지 않는다. 대부분 "지난 기록보다 더 풍성해졌어요"처럼 어느 날에나 맞는
+    # 말이라 매 일기에 같은 문장이 됐다. 비교는 변화가 큰 날에만 사실값 "지난 기록 모습"으로 넘긴다(2026-12-16).
+    draft_analysis = {key: value for key, value in analysis.items() if key not in {"care_note", "change"}}
+    is_free_record = state.get("mode") == "free" or state.get("record", {}).get("kind") == "free"
     step = "자유 기록" if is_free_record else STEP_TITLES.get(state.get("step", "plant"), "재배")
     # 이 기록의 단계가 수확이 아닌데 활동이 수확(harvest_taste)이면 분석과 단계가 충돌한다.
     # 솎아주기 같은 관리를 수확으로 쓰지 않도록 일기에는 그 활동 코드를 넘기지 않는다(저장된 분석 결과는 그대로).
     activities = draft_analysis.get("activities")
     if not is_free_record and state.get("step") != "harvest" and isinstance(activities, list) and "harvest_taste" in activities:
         draft_analysis["activities"] = [code for code in activities if code != "harvest_taste"]
+    facts = draft_facts(state)
+    # 수확 단계의 보통 날은 단계 근거를 넘기지 않는다(_sends_stage_reason). 근거 없는 '자랐어요'는 check_draft가 막는다.
+    if not is_free_record and not _sends_stage_reason(state, "처음 달성한 단계" in facts):
+        draft_analysis.pop("stage_reason", None)
+    # 지난 일기 본문은 예전 이름이 섞일 수 있어 넘기지 않는다(load_context). 대신 지난 기록의 단계 근거(AI가 쓴 한 줄,
+    # 이름 없음)를 "겹치지 않게" 참고로 넘긴다. 사흘 간격 기록은 사진도 근거도 비슷해 첫 줄이 매번
+    # "키트를 덮을 만큼 풍성하게"가 됐다(2026-12-16 시연 장면 10~12). 견주어 쓰는 날("지난 기록 모습")에는 넘기지 않는다.
+    recent = list(state.get("recent_diaries", []))
+    observation = state.get("previous_observation")
+    if (
+        not is_free_record
+        and isinstance(observation, dict)
+        and observation.get("stage_reason")
+        and "지난 기록 모습" not in facts
+    ):
+        recent.append(f"지난 기록의 식물 모습: {observation['stage_reason']}")
     return {
         "analysis": draft_analysis,
         "tone": state.get("user", {}).get("tone", "parent"),
@@ -617,9 +683,9 @@ def draft_request(state: AgentState) -> dict[str, Any]:
             state.get("user", {}).get("call_name", ""),
             state.get("user", {}).get("child_name", ""),
         ),
-        "recent_diaries": state.get("recent_diaries", []),
+        "recent_diaries": recent,
         "retry_feedback": state.get("draft_feedback", ""),
-        "facts": draft_facts(state),
+        "facts": facts,
     }
 
 
@@ -650,6 +716,154 @@ def _display_stage_reason(state: AgentState):
     return firestore.DELETE_FIELD
 
 
+# 아이가 주어인 문장: "{아이}가 …", "{아이}는 …". "{아이}와 함께 세어 봐요" 같은 계획 문장은 남긴다.
+CHILD_AS_SUBJECT = re.compile(r"\{아이\}(?:가|는)")
+
+
+def _photos_show_child(state: AgentState) -> bool | None:
+    """1차 분석의 사진 분류로 아이가 보이는지. 분류가 없으면 None(모름)."""
+    photos = (state.get("analysis") or {}).get("photos") or []
+    subjects = [photo.get("subject") for photo in photos if isinstance(photo, dict) and photo.get("subject")]
+    if not subjects:
+        return None
+    return any(subject in {"child", "both"} for subject in subjects)
+
+
+def _drop_absent_child_lines(text: str, state: AgentState) -> str:
+    """사진에 아이가 없는데(모든 사진이 plant) 아이가 무엇을 했다고 쓴 줄은 뺀다. 지어낸 행동이기 때문이다."""
+    if _photos_show_child(state) is not False:
+        return text
+    user = state.get("user", {})
+    masked = mask_child_name(text, user.get("call_name", ""), user.get("child_name", ""))
+    lines, masked_lines = text.split("\n"), masked.split("\n")
+    if len(lines) != len(masked_lines):
+        return text
+    return "\n".join(line for line, check in zip(lines, masked_lines) if not CHILD_AS_SUBJECT.search(check))
+
+
+# 아이가 보기만 한 줄: "{아이}가 가까이에서 살펴봤어요". 가리키기·만지기·지켜보기 등 다른 동작이 있으면 남긴다.
+LOOK_ONLY = re.compile(r"살펴보|살펴봤|살펴 봤|바라보|바라봤|들여다")
+# 한 글자 어간("담", "따", "넣")은 "따뜻한"처럼 다른 낱말에도 들어 있어 동사 꼴로만 찾는다.
+OTHER_ACTION = re.compile(
+    r"가리키|가리켰|부었|붓|재 |재고|재어|재 봤|만지|만졌|맛보|맛봤|담았|담고|담아|담는|넣었|넣고|넣어|넣는|솎|지켜|들고|들어"
+    r"|따서|따고|땄|따 |따는|따요|따 봤"
+)
+
+
+def _drop_look_only_lines(text: str, state: AgentState) -> str:
+    """프롬프트로 막아도 가끔 남는 '보기만 한' 아이 줄을 뺀다(2026-12-16 시연 사진 점검)."""
+    user = state.get("user", {})
+    masked = mask_child_name(text, user.get("call_name", ""), user.get("child_name", ""))
+    lines, masked_lines = text.split("\n"), masked.split("\n")
+    if len(lines) != len(masked_lines):
+        return text
+    kept = [
+        line for line, check in zip(lines, masked_lines)
+        if not ("{아이}" in check and LOOK_ONLY.search(check) and not OTHER_ACTION.search(check))
+    ]
+    return "\n".join(kept) if kept else text
+
+
+# "비타민을 심은 지 5일째, " / "비타민을 심은 지 5일 만인데, " 처럼 쉼표로 끝나는 첫머리 절.
+# 쉼표가 없으면 어디까지가 첫머리인지 알 수 없어 지우지 않는다(잘못 지우면 "만인데, …" 같은 깨진 문장이 된다).
+DAY_COUNT_CLAUSE = re.compile(r"^[^,\n]*심은 지[^,\n]*,\s*")
+DAY_COUNT_FEEDBACK = (
+    "사실값에 '심은 지 며칠째'가 없어요. '심은 지'와 며칠째를 쓰지 말고, 지난 기록 뒤 일수를 심은 날부터 센 날로 바꾸지 마세요. "
+    "식물의 모습으로 바로 시작해 다시 작성하세요."
+)
+
+
+SMILE = re.compile(r"웃으(?:면서|며) ")
+
+
+def _drop_everyday_smile(text: str, state: AgentState) -> str:
+    """'웃으며'는 심은 날·단계를 처음 달성한 날(사실값에 며칠째가 있는 날)에만 남긴다.
+    시연 사진은 거의 다 웃고 있어서 매 일기에 붙으면 그것이 새 반복이 됐다(2026-12-16, 12편 중 9편)."""
+    facts = draft_facts(state)
+    if not facts or "심은 지 며칠째" in facts:
+        return text
+    return SMILE.sub("", text)
+
+
+def _unsupported_day_count(text: str, state: AgentState) -> bool:
+    """사실값에 며칠째가 없는데(심은 날·처음 달성한 날이 아님) 초안이 '심은 지 N일'을 쓴 경우.
+    모델이 지난 기록 뒤 일수를 '심은 지 N일'로 바꾸거나 날을 지어내던 문제(2026-12-16)."""
+    facts = draft_facts(state)
+    return bool(facts) and "심은 지 며칠째" not in facts and "심은 지" in text
+
+
+# 자란 정도·변화를 말하는 표현과, 표현마다 사진 설명에서 찾을 근거. 단계 근거(stage_reason)가 없는 날에는
+# 근거 없이 지어낸 말이다. 사진 설명에서 찾을 근거는 설명은 "풍성한", "무성하게", "커다란"처럼 꼴이 달라 어간으로 찾는다.
+# 낱말별로 본다: 설명의 "잎이 풍성한"은 "풍성해요"의 근거지만 "키트를 덮을 만큼 자랐어요"의 근거는 아니다.
+GROWTH_SUPPORT = (
+    (re.compile(r"자랐|더 자라|자라서|자라 "), re.compile(r"자라|자랐")),
+    (re.compile(r"풍성해|무성해"), re.compile(r"풍성|무성")),  # 뜻이 같은 말끼리는 서로 근거가 된다
+    (re.compile(r"커졌|더 커"), re.compile(r"커졌|커진|커다란")),
+    # 수확한 날 "그릇에 담긴 잎이 줄어들었어요"처럼 지어낸 변화(2026-12-17 실제 모델 확인, 5회 중 1회)
+    (re.compile(r"줄어들|줄었"), re.compile(r"줄어|줄었")),
+)
+GROWTH_FEEDBACK = (
+    "오늘은 단계 근거(stage_reason)가 없어요. '자랐어요', '더 자라', '풍성해졌어요', '커졌어요', '줄어들었어요'처럼 "
+    "자란 정도나 변화를 쓰지 말고, 사진 설명에 보이는 식물이나 잎의 모습만 써서 다시 작성하세요. "
+    "예: '그릇에 비타민 잎이 담겨 있었어요.'"
+)
+
+
+def _unsupported_growth_line(line: str, descriptions: str) -> bool:
+    return any(claim.search(line) and not support.search(descriptions) for claim, support in GROWTH_SUPPORT)
+
+
+def _growth_check_descriptions(state: AgentState) -> str | None:
+    """성장 표현을 검사할 날이면 사진 설명을 이어 붙여 돌려준다. 검사하지 않는 날은 None."""
+    if not draft_facts(state):
+        return None
+    if draft_request(state)["analysis"].get("stage_reason"):  # 초안에 넘긴 근거가 있으면 성장 표현을 쓸 수 있다
+        return None
+    photos = (state.get("analysis") or {}).get("photos") or []
+    return " ".join(str(photo.get("description", "")) for photo in photos if isinstance(photo, dict))
+
+
+def _unsupported_growth(text: str, state: AgentState) -> bool:
+    """단계 근거가 없는 날(단계를 믿지 못한 날·수확 단계의 보통 날)에 초안이 자란 정도나 변화를 쓴 경우.
+    근거가 없으니 모델이 "3일 만에 더 자라 풍성해졌어요", "그릇에 가득 담길 만큼 자랐어요"처럼 지어냈다
+    (2026-12-16 시연 장면 12, 5회 중 3회). 사진 설명에 같은 낱말이 있으면 근거가 있는 것으로 본다."""
+    descriptions = _growth_check_descriptions(state)
+    if descriptions is None:
+        return False
+    return any(_unsupported_growth_line(line, descriptions) for line in text.split("\n"))
+
+
+def _drop_growth_lines(text: str, state: AgentState) -> str:
+    """마지막 시도에도 남은 근거 없는 '자랐어요' 줄을 뺀다.
+    식물만 찍은 날은 그 줄이 초안의 전부일 수 있다. 빈 초안으로 분석이 실패하지 않게 사실만 담은 한 줄로 바꾼다."""
+    descriptions = _growth_check_descriptions(state)
+    if descriptions is None:
+        return text
+    kept = "\n".join(line for line in text.split("\n") if not _unsupported_growth_line(line, descriptions))
+    if kept == text or kept.strip():
+        return kept
+    plant = draft_facts(state).get("식물 이름") or "식물"
+    return f"오늘도 {plant}의 모습을 사진에 담았어요."
+
+
+def _drop_day_count(text: str) -> str:
+    """마지막 시도에도 남은 '심은 지 N일' 첫머리를 지운다. 지울 수 없게 쓰였으면 그 줄을 뺀다."""
+    lines = []
+    for line in text.split("\n"):
+        line = DAY_COUNT_CLAUSE.sub("", line, count=1)
+        if "심은 지" not in line and line.strip():
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def _final_cleanup(text: str, state: AgentState) -> str:
+    """마지막 시도(다시 쓰게 할 수 없을 때)에 적용하는 모든 후처리. 금지 표현 경로와 보통 경로가 같은 규칙을 쓴다."""
+    text = _drop_everyday_smile(_drop_look_only_lines(_drop_absent_child_lines(text, state), state), state)
+    if _unsupported_day_count(text, state):
+        text = _drop_day_count(text)
+    return _drop_growth_lines(text, state)
+
+
 def check_draft(state: AgentState) -> dict:
     candidate = state.get("draft_candidate", "")
     user = state.get("user", {})
@@ -674,9 +888,10 @@ def check_draft(state: AgentState) -> dict:
                 }
             # 세 번째에도 남으면 그 줄만 빼고, 남는 줄이 없으면 실패로 끝낸다
             kept = [line for line in candidate.split("\n") if not any(phrase in line for phrase in hits)]
-            if not "".join(kept).strip():
+            kept_text = _final_cleanup("\n".join(kept), state)
+            if not kept_text.strip():
                 return {"draft_valid": False, "error_code": "AI_ERROR"}
-            return {"draft_valid": True, "draft_text": "\n".join(kept)}
+            return {"draft_valid": True, "draft_text": kept_text}
     if feedback is not None:
         if state.get("draft_attempt", 0) < 3:
             return {
@@ -687,9 +902,31 @@ def check_draft(state: AgentState) -> dict:
             "draft_valid": False,
             "error_code": "AI_ERROR",
         }
+    text = _drop_everyday_smile(_drop_look_only_lines(_drop_absent_child_lines(candidate, state), state), state)
+    if _unsupported_day_count(text, state):
+        # 흔한 첫머리("비타민을 심은 지 N일째,")는 바로 지운다. 다시 쓰기는 지울 수 없을 때만(시간이 Gemini 한 번만큼 늘어난다)
+        stripped = "\n".join(DAY_COUNT_CLAUSE.sub("", line, count=1) for line in text.split("\n"))
+        if "심은 지" not in stripped:
+            text = stripped
+        elif state.get("draft_attempt", 0) < 3:
+            return {"draft_valid": False, "draft_feedback": DAY_COUNT_FEEDBACK}
+        else:
+            text = _drop_day_count(text)
+    if _unsupported_growth(text, state):
+        if state.get("draft_attempt", 0) < 3:
+            return {"draft_valid": False, "draft_feedback": GROWTH_FEEDBACK}
+        text = _drop_growth_lines(text, state)
+    if not text.strip():
+        # 아이 문장밖에 없던 초안: 식물 모습으로 다시 쓰게 한다
+        if state.get("draft_attempt", 0) < 3:
+            return {
+                "draft_valid": False,
+                "draft_feedback": "사진에 아이가 보이지 않아요. 아이의 행동은 쓰지 말고 사진에 보이는 식물의 모습으로 다시 작성하세요.",
+            }
+        return {"draft_valid": False, "error_code": "AI_ERROR"}
     return {
         "draft_valid": True,
-        "draft_text": candidate,
+        "draft_text": text,
     }
 
 

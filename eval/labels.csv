@@ -1,1 +1,257 @@
 file,source,split,plant_type,growth_stage,activities,usable,reason,relevant,subject,care_sign,note
+web/web_undergreenlight_000.png,web,test,leafy,no_sprout,,true,,true,plant,,비타민. https://undergreenlight.tistory.com/entry/%ED%8B%94%EC%9A%B4-%EB%AF%B8%EB%8B%88-%EB%B9%84%ED%83%80%EB%AF%BC-%EC%83%9D%EC%9E%A5-%EC%9D%BC%EC%A7%80-1%EC%A3%BC%EC%B0%A82%EC%9D%BC6%EC%9D%BC (구멍 하나 근접 사진)
+web/web_undergreenlight_001.png,web,test,leafy,no_sprout,,true,,true,plant,,비타민. https://undergreenlight.tistory.com/entry/%ED%8B%94%EC%9A%B4-%EB%AF%B8%EB%8B%88-%EB%B9%84%ED%83%80%EB%AF%BC-%EC%83%9D%EC%9E%A5-%EC%9D%BC%EC%A7%80-1%EC%A3%BC%EC%B0%A82%EC%9D%BC6%EC%9D%BC
+web/web_undergreenlight_002.png,web,test,leafy,no_sprout,,true,,true,plant,,비타민. https://undergreenlight.tistory.com/entry/%ED%8B%94%EC%9A%B4-%EB%AF%B8%EB%8B%88-%EB%B9%84%ED%83%80%EB%AF%BC-%EC%83%9D%EC%9E%A5-%EC%9D%BC%EC%A7%80-1%EC%A3%BC%EC%B0%A82%EC%9D%BC6%EC%9D%BC
+web/web_undergreenlight_005.png,web,test,leafy,sprout,,true,,true,plant,,비타민. https://undergreenlight.tistory.com/entry/%ED%8B%94%EC%9A%B4-%EB%AF%B8%EB%8B%88-%EB%B9%84%ED%83%80%EB%AF%BC-%EC%83%9D%EC%9E%A5-%EC%9D%BC%EC%A7%80-1%EC%A3%BC%EC%B0%A82%EC%9D%BC6%EC%9D%BC
+web/web_undergreenlight_042.jpg,web,test,leafy,leaf_growth,,true,,true,plant,,비타민. https://undergreenlight.tistory.com/entry/%ED%8B%94%EC%9A%B4-%EB%AF%B8%EB%8B%88-3%EC%A3%BC%EC%B0%A8-14%EC%9D%BC21%EC%9D%BC
+web/web_undergreenlight_055.jpg,web,test,leafy,leaf_growth,,true,,true,plant,,비타민. https://undergreenlight.tistory.com/entry/%ED%8B%94%EC%9A%B4-%EB%AF%B8%EB%8B%88-3%EC%A3%BC%EC%B0%A8-14%EC%9D%BC21%EC%9D%BC
+web/web_nadragon_089.jpg,web,test,herb,no_sprout,,true,,true,plant,,루꼴라. https://nadragon.tistory.com/34 (구멍 하나 근접 사진)
+web/web_nadragon_093.png,web,test,herb,sprout,,true,,true,plant,,루꼴라. https://nadragon.tistory.com/34
+web/web_nadragon_094.jpg,web,test,herb,sprout,,true,,true,plant,,루꼴라. https://nadragon.tistory.com/34
+web/web_nadragon_101.jpg,web,test,herb,sprout,,true,,true,plant,,루꼴라. https://nadragon.tistory.com/34
+web/web_together4enjoy_109.jpg,web,test,herb,harvest_bloom,,true,,true,plant,,딜. https://together4enjoy.tistory.com/121
+web/web_together4enjoy_115.jpg,web,test,herb,sprout,,true,,true,plant,,딜. https://together4enjoy.tistory.com/121
+web/web_together4enjoy_118.jpg,web,test,herb,leaf_growth,,true,,true,plant,,딜. https://together4enjoy.tistory.com/121
+web/web_sensack_129.png,web,test,leafy,leaf_growth,,true,,true,plant,,쌈추. https://sensack.tistory.com/entry/%ED%8B%94%EC%9A%B4-%EB%AF%B8%EB%8B%88-%ED%9B%84%EA%B8%B0
+web/web_seolkim4_136.jpg,web,test,leafy,sprout,,true,,true,plant,,작물 불명. https://seolkim4.tistory.com/310
+web/web_seolkim4_138.jpg,web,test,leafy,harvest_bloom,,true,,true,plant,,잎채소. https://seolkim4.tistory.com/310 (잎 자람과 수확 경계)
+web/web_seolkim4_140.jpg,web,test,flower,harvest_bloom,,true,,true,plant,,메리골드. https://seolkim4.tistory.com/310
+web/web_yyeonk_157.jpg,web,test,leafy,leaf_growth,,true,,true,plant,,청경채. https://yyeonk.tistory.com/257
+web/web_yyeonk_159.png,web,test,leafy,harvest_bloom,,true,,true,plant,,청경채. https://yyeonk.tistory.com/257
+web/web_lugali_168.jpg,web,test,flower,no_sprout,,true,,true,plant,,메리골드. https://m.blog.naver.com/PostView.naver?blogId=lugali&logNo=223100871381
+web/web_lugali_169.jpg,web,test,flower,sprout,,true,,true,plant,,메리골드. https://m.blog.naver.com/PostView.naver?blogId=lugali&logNo=223100871381
+web/web_lugali_173.jpg,web,test,flower,leaf_growth,,true,,true,plant,,메리골드. https://m.blog.naver.com/PostView.naver?blogId=lugali&logNo=223100871381
+web/web_aiwositai_179.jpg,web,test,leafy,no_sprout,,true,,true,plant,,상추. https://m.blog.naver.com/PostView.naver?blogId=aiwositai&logNo=223797017171
+web/web_aiwositai_187.jpg,web,test,leafy,sprout,,true,,true,plant,,상추. https://m.blog.naver.com/PostView.naver?blogId=aiwositai&logNo=223797017171
+web/web_aiwositai_188.jpg,web,test,leafy,sprout,,true,,true,plant,,상추. https://m.blog.naver.com/PostView.naver?blogId=aiwositai&logNo=223797017171
+web/web_aiwositai_207.jpg,web,test,leafy,harvest_bloom,,true,,true,plant,,상추. https://m.blog.naver.com/PostView.naver?blogId=aiwositai&logNo=223797017171
+web/web_dmsalsgml96_219.jpg,web,test,leafy,no_sprout,,true,,true,,,깻잎. https://m.blog.naver.com/PostView.naver?blogId=dmsalsgml96&logNo=224126302197
+web/web_dmsalsgml96_222.jpg,web,test,leafy,no_sprout,,true,,true,plant,,깻잎. https://m.blog.naver.com/PostView.naver?blogId=dmsalsgml96&logNo=224126302197
+web/web_dmsalsgml96_223.jpg,web,test,leafy,sprout,,true,,true,plant,,깻잎. https://m.blog.naver.com/PostView.naver?blogId=dmsalsgml96&logNo=224126302197
+web/web_dmsalsgml96_229.jpg,web,test,leafy,leaf_growth,,true,,true,plant,,깻잎. https://m.blog.naver.com/PostView.naver?blogId=dmsalsgml96&logNo=224126302197
+web/web_dmsalsgml96_240.jpg,web,test,leafy,harvest_bloom,,true,,true,plant,,깻잎. https://m.blog.naver.com/PostView.naver?blogId=dmsalsgml96&logNo=224126302197 (잎 자람과 수확 경계)
+web/web_youme0116_269.jpg,web,test,leafy,harvest_bloom,,true,,true,plant,,깻잎. https://m.blog.naver.com/PostView.naver?blogId=youme0116&logNo=223897970906
+web/web_impulse_life_287.jpg,web,test,leafy,sprout,,true,,true,plant,,작물 불명. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093
+web/web_impulse_life_291.jpg,web,test,leafy,leaf_growth,,true,,true,plant,,청경채류. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093
+web/web_impulse_life_296.jpg,web,test,fruiting,leaf_growth,,true,,true,plant,,방울토마토. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093
+web/web_impulse_life_298.jpg,web,test,fruiting,harvest_bloom,,true,,true,plant,,방울토마토. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093
+web/web_impulse_life_317.jpg,web,test,leafy,no_sprout,,true,,true,plant,,작물 불명. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093
+web/web_impulse_life_320.jpg,web,test,leafy,leaf_growth,,true,,true,plant,,상추. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093
+web/web_impulse_life_324.jpg,web,test,leafy,harvest_bloom,,true,,true,plant,,로메인. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093
+web/web_impulse_life_330.jpg,web,test,leafy,no_sprout,,true,,true,plant,,작물 불명. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093
+web/web_impulse_life_333.jpg,web,test,leafy,sprout,,true,,true,plant,,깻잎. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093
+web/web_impulse_life_335.jpg,web,test,leafy,leaf_growth,,true,,true,plant,,깻잎. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093
+web/web_impulse_life_345.jpg,web,test,leafy,leaf_growth,,true,,true,plant,,상추. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093
+web/web_impulse_life_348.jpg,web,test,leafy,harvest_bloom,,true,,true,plant,,상추. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093
+web/web_impulse_life_349.jpg,web,test,leafy,no_sprout,,true,,true,plant,,작물 불명. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093
+web/web_impulse_life_358.jpg,web,test,fruiting,harvest_bloom,,true,,true,plant,,방울토마토. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093
+web/web_impulse_life_360.jpg,web,test,fruiting,harvest_bloom,,true,,true,plant,,방울토마토. https://m.blog.naver.com/PostView.naver?blogId=impulse_life&logNo=224203710093 (어른 손이 수확한 토마토 접시를 듦)
+web/web_selinak_405.jpg,web,test,herb,no_sprout,,true,,true,plant,,바질. https://selinak.tistory.com/entry/LG-%ED%8B%94%EC%9A%B4-%EB%AF%B8%EB%8B%88%EB%A1%9C-%EC%A7%91%EC%97%90%EC%84%9C-%EB%B0%94%EC%A7%88-%ED%82%A4%EC%9A%B0%EA%B8%B0-1%EC%A3%BC%EC%B0%A8
+web/web_selinak_406.jpg,web,test,herb,no_sprout,,true,,true,plant,,바질. https://selinak.tistory.com/entry/LG-%ED%8B%94%EC%9A%B4-%EB%AF%B8%EB%8B%88%EB%A1%9C-%EC%A7%91%EC%97%90%EC%84%9C-%EB%B0%94%EC%A7%88-%ED%82%A4%EC%9A%B0%EA%B8%B0-1%EC%A3%BC%EC%B0%A8 (구멍 하나 근접 사진)
+web/web_selinak_408.jpg,web,test,herb,no_sprout,,true,,true,plant,,바질. https://selinak.tistory.com/entry/LG-%ED%8B%94%EC%9A%B4-%EB%AF%B8%EB%8B%88%EB%A1%9C-%EC%A7%91%EC%97%90%EC%84%9C-%EB%B0%94%EC%A7%88-%ED%82%A4%EC%9A%B0%EA%B8%B0-1%EC%A3%BC%EC%B0%A8 (구멍 하나 근접 사진)
+web/web_doldolnyaong_454.jpg,web,test,herb,no_sprout,,true,,true,plant,,바질. https://doldolnyaong.tistory.com/308
+web/web_youme0116_551.jpg,web,test,fruiting,no_sprout,,true,,true,plant,,방울토마토. https://m.blog.naver.com/PostView.naver?blogId=youme0116&logNo=224140494202 (기기에 넣기 전 키트)
+web/web_ember-52_634.jpg,web,test,leafy,no_sprout,,true,,true,plant,,대파. https://ember-52.tistory.com/entry/%ED%8B%94%EC%9A%B4%EB%AF%B8%EB%8B%88-%EB%B0%94%EC%A7%88-%EC%94%A8%EC%95%97%EC%8B%AC%EA%B8%B0-%EB%8C%80%ED%8C%8C-%EC%94%A8%EC%95%97-%EC%8B%AC%EA%B8%B0-%EC%8B%9D%EB%AC%BC%EC%9E%AC%EB%B0%B0%EA%B8%B0-%EB%A6%AC%EB%B7%B0 (어른 손이 씨앗 봉투를 듦)
+web/web_ember-52_635.jpg,web,test,herb,no_sprout,,true,,true,plant,,바질·방울토마토. https://ember-52.tistory.com/entry/%ED%8B%94%EC%9A%B4%EB%AF%B8%EB%8B%88-%EB%B0%94%EC%A7%88-%EC%94%A8%EC%95%97%EC%8B%AC%EA%B8%B0-%EB%8C%80%ED%8C%8C-%EC%94%A8%EC%95%97-%EC%8B%AC%EA%B8%B0-%EC%8B%9D%EB%AC%BC%EC%9E%AC%EB%B0%B0%EA%B8%B0-%EB%A6%AC%EB%B7%B0 (어른 손이 씨앗 봉투를 듦)
+web/web_selinak_409.jpg,web,test,herb,sprout,,true,,true,plant,,바질. https://selinak.tistory.com/entry/LG-%ED%8B%94%EC%9A%B4-%EB%AF%B8%EB%8B%88%EB%A1%9C-%EC%A7%91%EC%97%90%EC%84%9C-%EB%B0%94%EC%A7%88-%ED%82%A4%EC%9A%B0%EA%B8%B0-1%EC%A3%BC%EC%B0%A8 (근접 사진)
+web/web_selinak_411.jpg,web,test,herb,sprout,,true,,true,plant,,바질. https://selinak.tistory.com/entry/LG-%ED%8B%94%EC%9A%B4-%EB%AF%B8%EB%8B%88%EB%A1%9C-%EC%A7%91%EC%97%90%EC%84%9C-%EB%B0%94%EC%A7%88-%ED%82%A4%EC%9A%B0%EA%B8%B0-1%EC%A3%BC%EC%B0%A8
+web/web_parkpurong_423.jpg,web,test,leafy,sprout,,true,,true,plant,,비타민. https://parkpurong.tistory.com/183
+web/web_parkpurong_424.jpg,web,test,leafy,sprout,,true,,true,plant,,비타민. https://parkpurong.tistory.com/183
+web/web_parkpurong_443.jpg,web,test,leafy,sprout,,true,,true,plant,,바질·비타민. https://parkpurong.tistory.com/188 (왼쪽 키트는 일부만 싹)
+web/web_doldolnyaong_457.jpg,web,test,leafy,sprout,,true,,true,plant,,쌈추(키트 표기). https://doldolnyaong.tistory.com/308 (새싹과 잎 자람 경계)
+web/web_heal24_482.png,web,test,leafy,sprout,,true,,true,plant,,케일. https://heal24.tistory.com/22
+web/web_heal24_487.png,web,test,leafy,sprout,,true,,true,plant,,케일. https://heal24.tistory.com/22
+web/web_pepilogue_489.jpg,web,test,herb,sprout,,true,,true,plant,,바질. https://m.blog.naver.com/PostView.naver?blogId=pepilogue&logNo=223484533034
+web/web_pepilogue_490.jpg,web,test,herb,sprout,,true,,true,plant,,바질. https://m.blog.naver.com/PostView.naver?blogId=pepilogue&logNo=223484533034
+web/web_parkpurong_425.jpg,web,test,leafy,leaf_growth,,true,,true,plant,,비타민. https://parkpurong.tistory.com/183
+web/web_parkpurong_426.jpg,web,test,leafy,leaf_growth,,true,,true,plant,,비타민. https://parkpurong.tistory.com/183
+web/web_parkpurong_444.jpg,web,test,leafy,leaf_growth,,true,,true,plant,,바질·비타민. https://parkpurong.tistory.com/188 (왼쪽 키트는 새싹)
+web/web_pepilogue_494.jpg,web,test,herb,leaf_growth,,true,,true,plant,,바질. https://m.blog.naver.com/PostView.naver?blogId=pepilogue&logNo=223484533034 (새싹과 잎 자람 경계)
+web/web_pepilogue_497.jpg,web,test,herb,leaf_growth,,true,,true,plant,,바질. https://m.blog.naver.com/PostView.naver?blogId=pepilogue&logNo=223484533034 (새싹과 잎 자람 경계)
+web/web_mmktravel_517.jpg,web,test,leafy,leaf_growth,,true,,true,plant,,잎채소. https://m.blog.naver.com/PostView.naver?blogId=mmktravel&logNo=224019916458
+web/web_mmktravel_523.jpg,web,test,leafy,leaf_growth,,true,,true,plant,,잎채소. https://m.blog.naver.com/PostView.naver?blogId=mmktravel&logNo=224019916458
+web/web_mmktravel_525.jpg,web,test,leafy,leaf_growth,,true,,true,plant,,잎채소. https://m.blog.naver.com/PostView.naver?blogId=mmktravel&logNo=224019916458
+web/web_selinak_412.jpg,web,test,herb,harvest_bloom,,true,,true,plant,,바질. https://selinak.tistory.com/entry/LG-%ED%8B%94%EC%9A%B4-%EB%AF%B8%EB%8B%88%EB%A1%9C-%EC%A7%91%EC%97%90%EC%84%9C-%EB%B0%94%EC%A7%88-%ED%82%A4%EC%9A%B0%EA%B8%B0-6%EC%A3%BC%EC%B0%A8
+web/web_parkpurong_427.jpg,web,test,leafy,harvest_bloom,,true,,true,plant,,비타민. https://parkpurong.tistory.com/183
+web/web_parkpurong_434.jpg,web,test,leafy,harvest_bloom,,true,,true,plant,,비타민. https://parkpurong.tistory.com/183
+web/web_doldolnyaong_459.jpg,web,test,herb,harvest_bloom,,true,,true,plant,,바질. https://doldolnyaong.tistory.com/308 (잎 자람과 수확 경계)
+web/web_pepilogue_500.jpg,web,test,herb,harvest_bloom,,true,,true,plant,,바질. https://m.blog.naver.com/PostView.naver?blogId=pepilogue&logNo=223484533034
+web/web_mmktravel_530.jpg,web,test,leafy,harvest_bloom,,true,,true,plant,,상추. https://m.blog.naver.com/PostView.naver?blogId=mmktravel&logNo=224019916458
+web/web_shlove1619_600.jpg,web,test,fruiting,harvest_bloom,,true,,true,plant,,방울토마토. https://m.blog.naver.com/PostView.naver?blogId=shlove1619&logNo=223686380946
+web/web_shlove1619_617.jpg,web,test,fruiting,harvest_bloom,,true,,true,plant,,방울토마토. https://m.blog.naver.com/PostView.naver?blogId=shlove1619&logNo=223686380946
+gen/demo_new_01_01.png,generated,dev,leafy,no_sprout,,true,,true,both,,시연 생성 이미지(2차) 장면 01
+gen/demo_new_01_02.png,generated,dev,leafy,no_sprout,,true,,true,both,,시연 생성 이미지(2차) 장면 01
+gen/demo_new_02_01.png,generated,dev,leafy,no_sprout,,true,,true,both,,시연 생성 이미지(2차) 장면 02
+gen/demo_new_02_02.png,generated,dev,leafy,no_sprout,,true,,true,both,,시연 생성 이미지(2차) 장면 02
+gen/demo_new_03_01.png,generated,dev,leafy,no_sprout,,true,,true,both,,시연 생성 이미지(2차) 장면 03
+gen/demo_new_03_02.png,generated,dev,leafy,no_sprout,,true,,true,both,,시연 생성 이미지(2차) 장면 03
+gen/demo_new_04_01.png,generated,dev,leafy,sprout,,true,,true,both,,시연 생성 이미지(2차) 장면 04
+gen/demo_new_04_02.png,generated,dev,leafy,sprout,,true,,true,both,,시연 생성 이미지(2차) 장면 04
+gen/demo_new_05_01.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(2차) 장면 05. 시연 시나리오 날짜로는 sprout지만 사진 기준으로 표시
+gen/demo_new_05_02.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(2차) 장면 05. 시연 시나리오 날짜로는 sprout지만 사진 기준으로 표시
+gen/demo_new_06_01.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(2차) 장면 06
+gen/demo_new_06_02.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(2차) 장면 06
+gen/demo_new_07_01.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(2차) 장면 07
+gen/demo_new_07_02.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(2차) 장면 07
+gen/demo_new_08_01.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(2차) 장면 08
+gen/demo_new_08_02.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(2차) 장면 08
+gen/demo_new_09_01.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(2차) 장면 09
+gen/demo_new_09_02.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(2차) 장면 09
+gen/demo_new_10_01.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(2차) 장면 10. 잎이 키트를 덮어 수확과 경계
+gen/demo_new_10_02.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(2차) 장면 10. 잎이 키트를 덮어 수확과 경계
+gen/demo_new_11_01.png,generated,dev,leafy,harvest_bloom,,true,,true,both,,시연 생성 이미지(2차) 장면 11
+gen/demo_new_11_02.png,generated,dev,leafy,harvest_bloom,,true,,true,both,,시연 생성 이미지(2차) 장면 11
+gen/demo_new_12_01.png,generated,dev,leafy,harvest_bloom,,true,,true,both,,시연 생성 이미지(2차) 장면 12
+gen/demo_new_12_02.png,generated,dev,leafy,harvest_bloom,,true,,true,both,,시연 생성 이미지(2차) 장면 12
+gen/demo_old_01_01.png,generated,dev,leafy,no_sprout,,true,,true,both,,시연 생성 이미지(1차) 장면 01
+gen/demo_old_01_02.png,generated,dev,leafy,no_sprout,,true,,true,both,,시연 생성 이미지(1차) 장면 01
+gen/demo_old_02_01.png,generated,dev,leafy,no_sprout,,true,,true,both,,시연 생성 이미지(1차) 장면 02
+gen/demo_old_02_02.png,generated,dev,leafy,no_sprout,,true,,true,both,,시연 생성 이미지(1차) 장면 02
+gen/demo_old_03_01.png,generated,dev,leafy,no_sprout,,true,,true,both,,시연 생성 이미지(1차) 장면 03
+gen/demo_old_03_02.png,generated,dev,leafy,no_sprout,,true,,true,both,,시연 생성 이미지(1차) 장면 03
+gen/demo_old_04_01.png,generated,dev,leafy,sprout,,true,,true,both,,시연 생성 이미지(1차) 장면 04
+gen/demo_old_04_02.png,generated,dev,leafy,sprout,,true,,true,both,,시연 생성 이미지(1차) 장면 04
+gen/demo_old_05_01.png,generated,dev,leafy,sprout,,true,,true,both,,시연 생성 이미지(1차) 장면 05
+gen/demo_old_05_02.png,generated,dev,leafy,sprout,,true,,true,both,,시연 생성 이미지(1차) 장면 05
+gen/demo_old_06_01.png,generated,dev,leafy,sprout,,true,,true,both,,시연 생성 이미지(1차) 장면 06. 시연 시나리오 날짜로는 leaf_growth지만 사진 기준으로 표시
+gen/demo_old_06_02.png,generated,dev,leafy,sprout,,true,,true,both,,시연 생성 이미지(1차) 장면 06. 시연 시나리오 날짜로는 leaf_growth지만 사진 기준으로 표시
+gen/demo_old_07_01.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(1차) 장면 07
+gen/demo_old_07_02.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(1차) 장면 07
+gen/demo_old_08_01.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(1차) 장면 08
+gen/demo_old_08_02.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(1차) 장면 08
+gen/demo_old_09_01.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(1차) 장면 09
+gen/demo_old_09_02.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(1차) 장면 09
+gen/demo_old_10_01.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(1차) 장면 10. 잎이 키트를 덮어 수확과 경계
+gen/demo_old_10_02.png,generated,dev,leafy,leaf_growth,,true,,true,both,,시연 생성 이미지(1차) 장면 10. 잎이 키트를 덮어 수확과 경계
+gen/demo_old_11_01.png,generated,dev,leafy,harvest_bloom,,true,,true,both,,시연 생성 이미지(1차) 장면 11
+gen/demo_old_11_02.png,generated,dev,leafy,harvest_bloom,,true,,true,both,,시연 생성 이미지(1차) 장면 11
+gen/demo_old_12_01.png,generated,dev,leafy,harvest_bloom,,true,,true,both,,시연 생성 이미지(1차) 장면 12
+gen/demo_old_12_02.png,generated,dev,leafy,harvest_bloom,,true,,true,both,,시연 생성 이미지(1차) 장면 12
+gen/setA_A1_01.png,generated,dev,leafy,no_sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A1_02.png,generated,dev,leafy,no_sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A1_03.png,generated,dev,leafy,no_sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A1_04.png,generated,dev,leafy,no_sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A1_05.png,generated,dev,leafy,no_sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A1_06.png,generated,dev,leafy,no_sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A1_07.png,generated,dev,leafy,no_sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A1_08.png,generated,dev,leafy,no_sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A1_09.png,generated,dev,leafy,no_sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A1_10.png,generated,dev,leafy,no_sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A2_01.png,generated,dev,leafy,sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A2_02.png,generated,dev,leafy,sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A2_03.png,generated,dev,leafy,sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A2_04.png,generated,dev,leafy,sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A2_05.png,generated,dev,leafy,sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A2_06.png,generated,dev,leafy,sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A2_07.png,generated,dev,leafy,sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A2_08.png,generated,dev,leafy,sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A2_09.png,generated,dev,leafy,sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A2_10.png,generated,dev,leafy,sprout,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A3_01.png,generated,dev,leafy,leaf_growth,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A3_02.png,generated,dev,leafy,leaf_growth,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A3_03.png,generated,dev,leafy,leaf_growth,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A3_04.png,generated,dev,leafy,leaf_growth,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A3_05.png,generated,dev,leafy,leaf_growth,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A3_06.png,generated,dev,leafy,leaf_growth,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A3_07.png,generated,dev,leafy,leaf_growth,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A3_08.png,generated,dev,leafy,leaf_growth,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A3_09.png,generated,dev,leafy,leaf_growth,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A3_10.png,generated,dev,leafy,leaf_growth,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A4_01.png,generated,dev,leafy,harvest_bloom,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A4_02.png,generated,dev,leafy,harvest_bloom,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A4_03.png,generated,dev,leafy,harvest_bloom,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A4_04.png,generated,dev,leafy,harvest_bloom,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A4_05.png,generated,dev,leafy,harvest_bloom,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A4_06.png,generated,dev,leafy,harvest_bloom,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A4_07.png,generated,dev,leafy,harvest_bloom,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A4_08.png,generated,dev,leafy,harvest_bloom,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A4_09.png,generated,dev,leafy,harvest_bloom,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setA_A4_10.png,generated,dev,leafy,harvest_bloom,,true,,true,plant,,"세트 A 단계 분류(팀 생성 이미지, 폴더가 정답)"
+gen/setB_1_정상_A1_01.png,generated,dev,leafy,no_sprout,,true,,true,plant,,세트 B 정상(세트 A와 같은 사진)
+gen/setB_1_정상_A1_06.png,generated,dev,leafy,no_sprout,,true,,true,plant,,세트 B 정상(세트 A와 같은 사진)
+gen/setB_1_정상_A2_01.png,generated,dev,leafy,sprout,,true,,true,plant,,세트 B 정상(세트 A와 같은 사진)
+gen/setB_1_정상_A2_06.png,generated,dev,leafy,sprout,,true,,true,plant,,세트 B 정상(세트 A와 같은 사진)
+gen/setB_1_정상_A3_01.png,generated,dev,leafy,leaf_growth,,true,,true,plant,,세트 B 정상(세트 A와 같은 사진)
+gen/setB_1_정상_A3_06.png,generated,dev,leafy,leaf_growth,,true,,true,plant,,세트 B 정상(세트 A와 같은 사진)
+gen/setB_1_정상_A4_01.png,generated,dev,leafy,harvest_bloom,,true,,true,plant,,세트 B 정상(세트 A와 같은 사진)
+gen/setB_1_정상_A4_06.png,generated,dev,leafy,harvest_bloom,,true,,true,plant,,세트 B 정상(세트 A와 같은 사진)
+gen/setB_2_흐림_A1_01.png,generated,dev,leafy,,,false,BLURRY,true,,,세트 B 흐림(세트 A 사진을 코드로 가공)
+gen/setB_2_흐림_A1_06.png,generated,dev,leafy,,,false,BLURRY,true,,,세트 B 흐림(세트 A 사진을 코드로 가공)
+gen/setB_2_흐림_A2_01.png,generated,dev,leafy,,,false,BLURRY,true,,,세트 B 흐림(세트 A 사진을 코드로 가공)
+gen/setB_2_흐림_A2_06.png,generated,dev,leafy,,,false,BLURRY,true,,,세트 B 흐림(세트 A 사진을 코드로 가공)
+gen/setB_2_흐림_A3_01.png,generated,dev,leafy,,,false,BLURRY,true,,,세트 B 흐림(세트 A 사진을 코드로 가공)
+gen/setB_2_흐림_A3_06.png,generated,dev,leafy,,,false,BLURRY,true,,,세트 B 흐림(세트 A 사진을 코드로 가공)
+gen/setB_2_흐림_A4_01.png,generated,dev,leafy,,,false,BLURRY,true,,,세트 B 흐림(세트 A 사진을 코드로 가공)
+gen/setB_2_흐림_A4_06.png,generated,dev,leafy,,,false,BLURRY,true,,,세트 B 흐림(세트 A 사진을 코드로 가공)
+gen/setB_3_어두움_A1_01.png,generated,dev,leafy,,,false,TOO_DARK,true,,,세트 B 어두움(세트 A 사진을 코드로 가공)
+gen/setB_3_어두움_A1_06.png,generated,dev,leafy,,,false,TOO_DARK,true,,,세트 B 어두움(세트 A 사진을 코드로 가공)
+gen/setB_3_어두움_A2_01.png,generated,dev,leafy,,,false,TOO_DARK,true,,,세트 B 어두움(세트 A 사진을 코드로 가공)
+gen/setB_3_어두움_A2_06.png,generated,dev,leafy,,,false,TOO_DARK,true,,,세트 B 어두움(세트 A 사진을 코드로 가공)
+gen/setB_3_어두움_A3_01.png,generated,dev,leafy,,,false,TOO_DARK,true,,,세트 B 어두움(세트 A 사진을 코드로 가공)
+gen/setB_3_어두움_A3_06.png,generated,dev,leafy,,,false,TOO_DARK,true,,,세트 B 어두움(세트 A 사진을 코드로 가공)
+gen/setB_3_어두움_A4_01.png,generated,dev,leafy,,,false,TOO_DARK,true,,,세트 B 어두움(세트 A 사진을 코드로 가공)
+gen/setB_3_어두움_A4_06.png,generated,dev,leafy,,,false,TOO_DARK,true,,,세트 B 어두움(세트 A 사진을 코드로 가공)
+gen/setB_4_과노출_A1_01.png,generated,dev,leafy,,,false,TOO_BRIGHT,true,,,세트 B 과노출(세트 A 사진을 코드로 가공)
+gen/setB_4_과노출_A1_06.png,generated,dev,leafy,,,false,TOO_BRIGHT,true,,,세트 B 과노출(세트 A 사진을 코드로 가공)
+gen/setB_4_과노출_A2_01.png,generated,dev,leafy,,,false,TOO_BRIGHT,true,,,세트 B 과노출(세트 A 사진을 코드로 가공)
+gen/setB_4_과노출_A2_06.png,generated,dev,leafy,,,false,TOO_BRIGHT,true,,,세트 B 과노출(세트 A 사진을 코드로 가공)
+gen/setB_4_과노출_A3_01.png,generated,dev,leafy,,,false,TOO_BRIGHT,true,,,세트 B 과노출(세트 A 사진을 코드로 가공)
+gen/setB_4_과노출_A3_06.png,generated,dev,leafy,,,false,TOO_BRIGHT,true,,,세트 B 과노출(세트 A 사진을 코드로 가공)
+gen/setB_4_과노출_A4_01.png,generated,dev,leafy,,,false,TOO_BRIGHT,true,,,세트 B 과노출(세트 A 사진을 코드로 가공)
+gen/setB_4_과노출_A4_06.png,generated,dev,leafy,,,false,TOO_BRIGHT,true,,,세트 B 과노출(세트 A 사진을 코드로 가공)
+gen/setB_5_무관_WEB_01.png,web,dev,leafy,,,false,IRRELEVANT,false,,,"세트 B 무관 사진(위키미디어 CC, 출처는 Downloads/dddd/B/웹_출처.txt)"
+gen/setB_5_무관_WEB_02.png,web,dev,leafy,,,false,IRRELEVANT,false,,,"세트 B 무관 사진(위키미디어 CC, 출처는 Downloads/dddd/B/웹_출처.txt)"
+gen/setB_5_무관_WEB_03.png,web,dev,leafy,,,false,IRRELEVANT,false,,,"세트 B 무관 사진(위키미디어 CC, 출처는 Downloads/dddd/B/웹_출처.txt)"
+gen/setB_5_무관_WEB_04.png,web,dev,leafy,,,false,IRRELEVANT,false,,,"세트 B 무관 사진(위키미디어 CC, 출처는 Downloads/dddd/B/웹_출처.txt)"
+gen/setB_5_무관_WEB_05.png,web,dev,leafy,,,false,IRRELEVANT,false,,,"세트 B 무관 사진(위키미디어 CC, 출처는 Downloads/dddd/B/웹_출처.txt)"
+gen/setB_5_무관_WEB_06.png,web,dev,leafy,,,false,IRRELEVANT,false,,,"세트 B 무관 사진(위키미디어 CC, 출처는 Downloads/dddd/B/웹_출처.txt)"
+gen/setB_5_무관_WEB_07.png,web,dev,leafy,,,false,IRRELEVANT,false,,,"세트 B 무관 사진(위키미디어 CC, 출처는 Downloads/dddd/B/웹_출처.txt)"
+gen/setB_5_무관_WEB_08.png,web,dev,leafy,,,false,IRRELEVANT,false,,,"세트 B 무관 사진(위키미디어 CC, 출처는 Downloads/dddd/B/웹_출처.txt)"
+gen/setC_C1_01.png,generated,dev,leafy,no_sprout,plant,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C1_02.png,generated,dev,leafy,no_sprout,plant,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C1_03.png,generated,dev,leafy,no_sprout,plant,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C1_04.png,generated,dev,leafy,no_sprout,plant,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C1_05.png,generated,dev,leafy,no_sprout,plant,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C1_06.png,generated,dev,leafy,no_sprout,plant,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C1_07.png,generated,dev,leafy,no_sprout,plant,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C1_08.png,generated,dev,leafy,no_sprout,plant,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C2_01.png,generated,dev,leafy,,water_nutrient,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C2_02.png,generated,dev,leafy,,water_nutrient,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C2_03.png,generated,dev,leafy,,water_nutrient,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C2_04.png,generated,dev,leafy,,water_nutrient,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C2_05.png,generated,dev,leafy,,water_nutrient,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C2_06.png,generated,dev,leafy,,water_nutrient,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C2_07.png,generated,dev,leafy,,water_nutrient,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C2_08.png,generated,dev,leafy,,water_nutrient,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C3_01.png,generated,dev,leafy,,thinning,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C3_02.png,generated,dev,leafy,,thinning,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C3_03.png,generated,dev,leafy,,thinning,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C3_04.png,generated,dev,leafy,,thinning,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C3_05.png,generated,dev,leafy,,thinning,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C3_06.png,generated,dev,leafy,,thinning,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C3_07.png,generated,dev,leafy,,thinning,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C3_08.png,generated,dev,leafy,,thinning,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C4_01.png,generated,dev,leafy,,observe,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C4_02.png,generated,dev,leafy,,observe,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C4_03.png,generated,dev,leafy,,observe,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C4_04.png,generated,dev,leafy,,observe,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C4_05.png,generated,dev,leafy,,observe,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C4_06.png,generated,dev,leafy,,observe,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C4_07.png,generated,dev,leafy,,observe,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C4_08.png,generated,dev,leafy,,observe,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C5_01.png,generated,dev,leafy,harvest_bloom,harvest_taste,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C5_02.png,generated,dev,leafy,harvest_bloom,harvest_taste,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C5_03.png,generated,dev,leafy,harvest_bloom,harvest_taste,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C5_04.png,generated,dev,leafy,harvest_bloom,harvest_taste,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C5_05.png,generated,dev,leafy,harvest_bloom,harvest_taste,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C5_06.png,generated,dev,leafy,harvest_bloom,harvest_taste,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C5_07.png,generated,dev,leafy,harvest_bloom,harvest_taste,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C5_08.png,generated,dev,leafy,harvest_bloom,harvest_taste,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음"
+gen/setC_C6_01.png,generated,dev,leafy,,other,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C6_02.png,generated,dev,leafy,,other,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C6_03.png,generated,dev,leafy,,other,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C6_04.png,generated,dev,leafy,,other,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C6_05.png,generated,dev,leafy,,other,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C6_06.png,generated,dev,leafy,,other,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C6_07.png,generated,dev,leafy,,other,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
+gen/setC_C6_08.png,generated,dev,leafy,,other,true,,true,both,,"세트 C 활동 분류(팀 생성 이미지, 폴더가 정답). C3은 어른 손이 솎음. 단계는 새싹·잎 경계라 비움"
