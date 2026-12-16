@@ -573,15 +573,17 @@ class UnsupportedGrowthTests(unittest.TestCase):
         self.assertIn("지난 기록 모습", graph.draft_facts(leaf))  # 다른 단계는 그대로
 
     def test_redraft_of_first_harvest_keeps_reason(self):
-        # [다시 쓰기]는 stage_gate를 거치지 않는다. 저장된 달성일로 첫 수확 날을 알아내 근거와 기념 사실값을 유지한다
+        # [다시 쓰기]는 stage_gate를 거치지 않는다. 달성일로 첫 수확 날을 알아내 근거와 기념 사실값을 유지한다.
+        # 저장 전 기록이라 첫 수확이면 달성일에 수확이 아직 없다
         base = DraftFactsTests().state("2026-12-19", "harvest", "harvest")
         redraft = {**base, "mode": "redraft", "stage_source": "ai"}
         for key in ("base_step", "stage_trusted", "previous_record_date"):
             redraft.pop(key)
-        redraft["cultivation"] = {**base["cultivation"], "step_done_at": {"harvest": "2026-12-19"}}
         self.assertEqual(graph.draft_facts(redraft)["처음 달성한 단계"], "수확")
         self.assertIn("stage_reason", graph.draft_request(redraft)["analysis"])
-        later = {**redraft, "record": {"record_date": "2026-12-22", "kind": "roadmap"}}
+        # 12/19 첫 수확 기록이 저장된 뒤 12/22 기록을 다시 쓰면 보통 수확 날이다
+        later = {**redraft, "record": {"record_date": "2026-12-22", "kind": "roadmap"},
+                 "cultivation": {**base["cultivation"], "step_done_at": {"harvest": "2026-12-19"}}}
         self.assertNotIn("stage_reason", graph.draft_request(later)["analysis"])
 
     def test_description_stem_counts_as_support(self):
@@ -597,6 +599,34 @@ class UnsupportedGrowthTests(unittest.TestCase):
     def test_made_up_decrease_asks_for_rewrite(self):
         state = self.state("비타민 잎을 수확하여 그릇에 담긴 잎이 줄어들었어요.\n{아이}가 잎을 한입 맛봤어요.", 1)
         self.assertFalse(graph.check_draft(state)["draft_valid"])
+
+    def test_redraft_before_first_harvest_is_saved(self):
+        # 실제 [다시 쓰기]는 저장 전 기록에만 된다. 첫 수확이면 달성일이 아직 없다(PR #73 리뷰)
+        base = DraftFactsTests().state("2026-12-19", "harvest", "leaf")
+        redraft = {**base, "mode": "redraft", "stage_source": "ai"}
+        for key in ("base_step", "stage_trusted", "previous_record_date"):
+            redraft.pop(key)
+        redraft["cultivation"] = {**base["cultivation"], "step_done_at": {"leaf": "2026-12-04"}}
+        self.assertEqual(graph.draft_facts(redraft)["처음 달성한 단계"], "수확")
+        self.assertIn("stage_reason", graph.draft_request(redraft)["analysis"])
+        # 더 늦은 날짜에 이미 수확 기록이 저장돼 있어도(소급 기록) 이 날이 처음이다
+        later_saved = {**redraft, "cultivation": {**base["cultivation"], "step_done_at": {"harvest": "2026-12-22"}}}
+        self.assertIn("처음 달성한 단계", graph.draft_facts(later_saved))
+        # 같은 날이나 그 전에 이미 수확 기록이 저장돼 있으면 보통 수확 날이다
+        for done in ("2026-12-19", "2026-12-15"):
+            saved = {**redraft, "cultivation": {**base["cultivation"], "step_done_at": {"harvest": done}}}
+            self.assertNotIn("처음 달성한 단계", graph.draft_facts(saved))
+        # AI 단계를 채택하지 않은 기록은 처음 달성으로 보지 않는다
+        self.assertNotIn("처음 달성한 단계", graph.draft_facts({**redraft, "stage_source": "date"}))
+
+    def test_banned_phrase_last_attempt_uses_same_cleanup(self):
+        # 3회차 금지 표현 경로도 보기만 한 줄·'웃으며'를 보통 경로처럼 지운다(PR #73 리뷰)
+        state = DraftFactsTests().state("2026-12-10", "leaf", "leaf", previous="2026-12-07")
+        state["analysis"]["photos"] = [{"subject": "both", "description": "아이가 잎을 가리키고 있어요."}]
+        banned = graph.banned_phrases()[0]
+        draft = f"잎이 여러 장으로 늘었어요.\n{{아이}}가 웃으며 잎을 가리켰어요.\n{{아이}}가 잎을 살펴봤어요.\n{banned}"
+        result = graph.check_draft({**state, "draft_candidate": draft, "draft_attempt": 3, "user": {}})
+        self.assertEqual(result, {"draft_valid": True, "draft_text": "잎이 여러 장으로 늘었어요.\n{아이}가 잎을 가리켰어요."})
 
     def test_check_draft_without_mode(self):
         state = self.state(self.DRAFT, 3)

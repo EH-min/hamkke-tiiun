@@ -1,5 +1,7 @@
 # 단계·재촬영·활동 평가 (2026-12-16)
 
+> **결과 파일**: PR #73 리뷰에 따라 저장소에는 대표 결과 `repeat/main_test_run1.json`(웹 80장, 현재 코드)만 둔다. 아래에 나오는 나머지 실행 원본 JSON은 용량(PR diff 2만 줄 초과) 때문에 빼서 팀 QA 폴더(`research/team-qa-20261216/eval-raw/`, 저장소 밖)에 보관한다. 숫자는 이 문서에 모두 적었다.
+
 `eval/labels.csv`를 처음 채우고 `eval/run_eval.py`로 두 코드를 비교했다.
 - **지금 코드:** origin/main 53b43ac, 지금 서버에 배포된 코드
 - **수정 코드:** 일기 수정 브랜치 `fix/diary-draft-quality`. 사진 분석 프롬프트(`understand.txt`)에 "웃으며" 문장 하나를 더했다.

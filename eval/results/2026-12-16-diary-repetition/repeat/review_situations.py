@@ -86,8 +86,11 @@ for run in range(1, 6):
 
     # C: 첫 수확 날(장면 11) [다시 쓰기]. load_context처럼 stage_gate 결과(base_step 등)와 지난 기록 정보가 없다
     row11 = scene(run, "11")
+    # [다시 쓰기]는 저장 전 기록에만 되므로 첫 수확이면 달성일에 수확이 아직 없다(PR #73 리뷰)
+    before_save = {**CULTIVATION, "current_step": "leaf",
+                   "step_done_at": {k: v for k, v in CULTIVATION["step_done_at"].items() if k != "harvest"}}
     state_c = {"mode": "redraft", "record": {"record_date": row11["record_date"], "kind": "roadmap"},
-               "analysis": analysis_from(row11), "user": {"tone": "parent"}, "cultivation": CULTIVATION,
+               "analysis": analysis_from(row11), "user": {"tone": "parent"}, "cultivation": before_save,
                "step": "harvest", "stage_source": "ai", "recent_diaries": []}
     c = run_draft(state_c)
     c.update(situation="C", run=run, original=row11["draft"])

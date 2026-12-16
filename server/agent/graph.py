@@ -559,13 +559,17 @@ PREVIOUS_OBSERVATION_GAP_DAYS = 7
 
 def _newly_reached(state: AgentState, step: str, record_date: str) -> bool:
     """이 기록이 그 단계를 처음 달성한 날인지. 첫 초안은 stage_gate 결과로 판단한다.
-    [다시 쓰기]는 stage_gate를 거치지 않으므로, 저장된 기록의 단계 출처와 재배 문서의 달성일(그 단계 기록 중
-    가장 이른 record_date, 03-data-model.md)로 판단한다. 그래야 첫 수확 날 일기를 다시 써도 같은 사실값을 받는다."""
+    [다시 쓰기]는 stage_gate를 거치지 않으므로, 기록의 단계 출처와 재배 문서의 달성일(저장된 그 단계 기록 중
+    가장 이른 record_date, 03-data-model.md)로 판단한다. 그래야 첫 수확 날 일기를 다시 써도 같은 사실값을 받는다.
+    [다시 쓰기]는 저장 전(draft) 기록에만 되므로 이 기록은 달성일에 아직 들어가 있지 않다(PR #73 리뷰).
+    그래서 달성일이 없거나 이 기록보다 뒤면 처음 달성한 날이다. 같은 날 저장된 기록이 이미 그 단계면
+    stage_gate처럼(같은 날 기록을 기준에 넣는다) 처음이 아니다."""
     if step not in {"sprout", "leaf", "harvest"}:
         return False
     if state.get("mode") == "redraft":
         done_at = (state.get("cultivation") or {}).get("step_done_at") or {}
-        return state.get("stage_source") == "ai" and str(done_at.get(step, ""))[:10] == record_date
+        existing = str(done_at.get(step) or "")[:10]
+        return state.get("stage_source") == "ai" and (not existing or existing > record_date)
     base_step = state.get("base_step")
     return bool(state.get("stage_trusted") and base_step in STEP_RANK and STEP_RANK[step] > STEP_RANK[base_step])
 
@@ -788,9 +792,8 @@ def _unsupported_day_count(text: str, state: AgentState) -> bool:
     return bool(facts) and "심은 지 며칠째" not in facts and "심은 지" in text
 
 
-# 자란 정도·변화를 말하는 표현. 단계 근거(stage_reason)가 없는 날에는 근거 없이 지어낸 말이다.
-GROWTH_CLAIM = re.compile(r"자랐|더 자라|자라서|자라 |풍성해|무성해|커졌|더 커|줄어들|줄었")
-# 표현마다 사진 설명에서 찾을 근거. 설명은 "풍성한", "무성하게", "커다란"처럼 꼴이 달라 어간으로 찾는다.
+# 자란 정도·변화를 말하는 표현과, 표현마다 사진 설명에서 찾을 근거. 단계 근거(stage_reason)가 없는 날에는
+# 근거 없이 지어낸 말이다. 사진 설명에서 찾을 근거는 설명은 "풍성한", "무성하게", "커다란"처럼 꼴이 달라 어간으로 찾는다.
 # 낱말별로 본다: 설명의 "잎이 풍성한"은 "풍성해요"의 근거지만 "키트를 덮을 만큼 자랐어요"의 근거는 아니다.
 GROWTH_SUPPORT = (
     (re.compile(r"자랐|더 자라|자라서|자라 "), re.compile(r"자라|자랐")),
@@ -853,6 +856,14 @@ def _drop_day_count(text: str) -> str:
     return "\n".join(lines)
 
 
+def _final_cleanup(text: str, state: AgentState) -> str:
+    """마지막 시도(다시 쓰게 할 수 없을 때)에 적용하는 모든 후처리. 금지 표현 경로와 보통 경로가 같은 규칙을 쓴다."""
+    text = _drop_everyday_smile(_drop_look_only_lines(_drop_absent_child_lines(text, state), state), state)
+    if _unsupported_day_count(text, state):
+        text = _drop_day_count(text)
+    return _drop_growth_lines(text, state)
+
+
 def check_draft(state: AgentState) -> dict:
     candidate = state.get("draft_candidate", "")
     user = state.get("user", {})
@@ -877,10 +888,7 @@ def check_draft(state: AgentState) -> dict:
                 }
             # 세 번째에도 남으면 그 줄만 빼고, 남는 줄이 없으면 실패로 끝낸다
             kept = [line for line in candidate.split("\n") if not any(phrase in line for phrase in hits)]
-            kept_text = _drop_absent_child_lines("\n".join(kept), state)
-            if _unsupported_day_count(kept_text, state):
-                kept_text = _drop_day_count(kept_text)
-            kept_text = _drop_growth_lines(kept_text, state)
+            kept_text = _final_cleanup("\n".join(kept), state)
             if not kept_text.strip():
                 return {"draft_valid": False, "error_code": "AI_ERROR"}
             return {"draft_valid": True, "draft_text": kept_text}
