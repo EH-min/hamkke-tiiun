@@ -10,6 +10,7 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
 from app.models import Activity, CareSign, ChangeKind, GrowthStage
+from app.services import timing
 from app.services.gemini import get_gemini_client, get_gemini_model
 from google.genai import types
 
@@ -124,7 +125,8 @@ def sanitize_image(image_bytes: bytes, path: str) -> bytes:
 def assess_photo_quality(
     client: vision.ImageAnnotatorClient, image_bytes: bytes, thresholds: dict
 ) -> tuple[str | None, float, float]:
-    sharpness, brightness = inspect_image(image_bytes)
+    with timing.span("image_inspect"):
+        sharpness, brightness = inspect_image(image_bytes)
     if assess_safe_search(client, image_bytes):
         reason = "UNSAFE"
     elif brightness < thresholds["min_brightness"]:
@@ -139,7 +141,8 @@ def assess_photo_quality(
 
 
 def assess_safe_search(client: vision.ImageAnnotatorClient, image_bytes: bytes) -> bool:
-    response = client.safe_search_detection(image=vision.Image(content=image_bytes))
+    with timing.span("vision_safe_search"):
+        response = client.safe_search_detection(image=vision.Image(content=image_bytes))
     if response.error.message:
         raise RuntimeError(response.error.message)
     annotation = response.safe_search_annotation
@@ -151,7 +154,8 @@ def assess_safe_search(client: vision.ImageAnnotatorClient, image_bytes: bytes) 
 
 
 def detect_emotion(client: vision.ImageAnnotatorClient, image_bytes: bytes) -> str | None:
-    response = client.face_detection(image=vision.Image(content=image_bytes))
+    with timing.span("vision_face"):
+        response = client.face_detection(image=vision.Image(content=image_bytes))
     if response.error.message:
         logger.warning("Cloud Vision face detection failed: %s", response.error.message)
         return None
@@ -200,6 +204,10 @@ def understand_photos(
         "Return photo observations only for current photos, with their supplied indices. "
         "The previous record photo is not part of the current photos."
     )
+    timing.annotate_lazy(lambda: {
+        "image_count": sum(isinstance(part, types.Part) for part in contents),
+        "image_bytes_total": sum(len(part.inline_data.data) for part in contents if isinstance(part, types.Part)),
+    })
     try:
         response = get_gemini_client().models.generate_content(
             model=get_gemini_model(),
@@ -210,6 +218,7 @@ def understand_photos(
                 response_schema=PhotoAnalysis,
             ),
         )
+        timing.record_usage(response)
     except Exception as exc:
         if _safety_blocked(exc):
             raise SafetyBlockedError("The image request was blocked by the model safety filter.") from exc
@@ -230,6 +239,7 @@ def draft_diary(
     retry_feedback: str = "",
     facts: dict[str, str] | None = None,
     prompt_path: Path | None = None,
+    guide: dict | None = None,
 ) -> str:
     # prompt_path는 평가 스크립트가 개선 전 프롬프트와 비교할 때만 넘긴다
     prompt_path = prompt_path or Path(__file__).resolve().parent / "prompts" / "write_draft.txt"
@@ -241,6 +251,8 @@ def draft_diary(
         recent_diaries=json.dumps(recent_diaries, ensure_ascii=False),
         retry_feedback=retry_feedback or "없음",
         facts=json.dumps(facts or {}, ensure_ascii=False),
+        # 장면별 작성 안내(graph.draft_guide). 개선 전 프롬프트에는 {guide} 칸이 없어 무시된다
+        guide=json.dumps(guide or {}, ensure_ascii=False),
     )
     try:
         response = get_gemini_client().models.generate_content(
@@ -252,6 +264,7 @@ def draft_diary(
                 response_schema=DiaryDraft,
             ),
         )
+        timing.record_usage(response)
     except Exception as exc:
         if _safety_blocked(exc):
             raise SafetyBlockedError("The diary request was blocked by the model safety filter.") from exc

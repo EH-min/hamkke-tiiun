@@ -18,6 +18,7 @@ from app.services.albums import RetryableAlbumError, process_album_job
 from app.services.analysis import RetryableAnalysisError, process_analysis_job
 from app.services.daily_push import DailyPushError, collect_push_receipts, send_daily_guides
 from app.services.queue import enqueue_account_deletion
+from app.services import timing
 
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -75,17 +76,26 @@ def require_daily_push_caller(authorization: Annotated[str | None, Header()] = N
 @router.post("/analyze-record", status_code=status.HTTP_200_OK)
 async def analyze_record_task(
     task: AnalyzeRecordTask,
+    # 계측(DIARY_TIMING_LOG)용. OIDC 검증 의존성보다 먼저 선언해야 검증 시간을 잴 수 있다.
+    started_ns: Annotated[int | None, Depends(timing.request_started)],
     _caller: Annotated[None, Depends(require_task_caller)],
     retry_count: Annotated[int, Header(alias="X-CloudTasks-TaskRetryCount")] = 0,
 ) -> Response:
-    try:
-        await asyncio.to_thread(process_analysis_job, task.model_dump(), retry_count)
-    except RetryableAnalysisError:
-        raise HTTPException(
-            status_code=500,
-            detail={"code": "ANALYSIS_RETRYABLE", "message": "Record analysis will be retried."},
-        ) from None
-    return Response(status_code=status.HTTP_200_OK)
+    with timing.trace(
+        "worker_analysis",
+        started_ns=started_ns,
+        trace_id=timing.trace_id_for(task.record_instance_id, task.run, task.mode),
+        mode=task.mode,
+        task_retry_count=retry_count,
+    ):
+        try:
+            await asyncio.to_thread(process_analysis_job, task.model_dump(), retry_count)
+        except RetryableAnalysisError:
+            raise HTTPException(
+                status_code=500,
+                detail={"code": "ANALYSIS_RETRYABLE", "message": "Record analysis will be retried."},
+            ) from None
+        return Response(status_code=status.HTTP_200_OK)
 
 
 @router.post("/build-album", status_code=status.HTTP_200_OK)

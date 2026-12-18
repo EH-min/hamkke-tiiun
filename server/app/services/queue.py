@@ -8,6 +8,7 @@ from functools import lru_cache
 from google.api_core.exceptions import AlreadyExists
 from google.cloud import tasks_v2
 
+from app.services.timing import trace_id_for
 from app.settings import get_setting, is_local, use_fake_analysis
 
 logger = logging.getLogger(__name__)
@@ -32,7 +33,7 @@ def close_cloud_tasks_client() -> None:
         _get_cloud_tasks_client.cache_clear()
 
 
-def _track_local_task(task: asyncio.Task[None], record_id: str) -> None:
+def _track_local_task(task: asyncio.Task[None], label: str) -> None:
     _local_tasks.add(task)
 
     def finished(done: asyncio.Task[None]) -> None:
@@ -43,7 +44,7 @@ def _track_local_task(task: asyncio.Task[None], record_id: str) -> None:
         if error is not None:
             logger.error(
                 "Local background task failed for %s (%s)",
-                record_id,
+                label,
                 type(error).__name__,
             )
 
@@ -112,7 +113,9 @@ async def enqueue_analyze_record(payload: dict[str, object], *, name: str) -> No
             from app.services.analysis import run_local_analysis
 
             task = asyncio.create_task(run_local_analysis(payload))
-        _track_local_task(task, str(payload.get("record_id", "unknown")))
+        # 기록 id 원문 대신 계측과 같은 불투명 추적 id를 남긴다
+        trace_id = trace_id_for(payload.get("record_instance_id"), payload.get("run"), payload.get("mode"))
+        _track_local_task(task, f"analysis trace {trace_id or 'unknown'}")
         return
 
     try:
