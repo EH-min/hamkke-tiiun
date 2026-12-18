@@ -27,7 +27,6 @@ import type { CultivationDoc } from '@/types/cultivation';
 // TODO(docs): 식물 클로즈업이 4장 이상일 때 표지가 플립북(사진이 빠르게 바뀜)으로 시작하는 연출은 다음 PR이다. 지금 표지는 정지 표지다.
 // TODO(docs): [이미지로 공유] 버튼 위치(앱 바 오른쪽 글자 "공유")와 공유 그림의 모양(종이 한 장만, 문구·워터마크 없음)은 시안에 없어 임시로 정했다.
 // TODO(docs): 이전·다음 장 버튼 이름(시안의 "수확 장", "성장 비교")과 번외 페이지의 "n / N" 대신 "번외" 표시는 정해진 규칙이 없어 "이전 장"/"다음 장"/"성장 비교"로 단순화했다.
-const PAGE_PHOTO_H = 296; // 본문 사진 높이(탭을 없애고 키움)
 const PAPER = '#fcfbf6'; // 본문 종이색
 const COVER_PAPER = '#f3f5ec'; // 표지 종이색(연한 초록빛)
 const PAPER_BACK = '#f0eee6'; // 뒤에 비치는 종이
@@ -296,9 +295,10 @@ function coverParts({ cultivation, album, who, count, ph, onOpen, onCompare, onR
 }
 
 // 사진은 불러오는 대로 바로 보인다(페이드 없음). 종이는 첫 프레임부터 보이고, 사진 자리는 연한 바탕이다.
+// 사진은 칸을 꽉 채운다(cover). 본문 칸은 4:3 가로라 가로 사진은 거의 그대로, 세로 사진은 위아래가 잘린다.
 function BookImage({ uri, slot, onBroken }: { uri: string; slot: string; onBroken?: () => void }) {
   const onLoaded = useContext(LoadedCtx);
-  return <Image source={{ uri }} resizeMode={slot === 'photo' ? 'contain' : 'cover'} fadeDuration={0} onLoad={() => onLoaded(`${slot}|${uri}`)} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />;
+  return <Image source={{ uri }} resizeMode="cover" fadeDuration={0} onLoad={() => onLoaded(`${slot}|${uri}`)} onError={onBroken} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />;
 }
 
 function Photo({ uri, slot, style, onBroken }: { uri?: string; slot: string; style: object; onBroken?: () => void }) {
@@ -463,7 +463,7 @@ const styles = StyleSheet.create({
   coverCount: { marginTop: 10, fontFamily: fonts.medium, fontSize: 12, lineHeight: 18, color: colors.textSub },
 
   pageSheet: { backgroundColor: PAPER, paddingTop: 20, paddingHorizontal: 20, paddingBottom: 10 },
-  pagePhoto: { height: PAGE_PHOTO_H, borderRadius: 4 },
+  pagePhoto: { aspectRatio: 4 / 3, borderRadius: 4 }, // 모든 장이 같은 크기인 4:3 가로 칸(종이 크기가 장마다 바뀌지 않게)
   openPhotos: { height: 44, borderRadius: 22, borderWidth: 1, borderColor: PAPER_LINE, alignItems: 'center', justifyContent: 'center' },
   openPhotosText: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 20, color: colors.green800 },
   photoFail: { gap: 8 },
