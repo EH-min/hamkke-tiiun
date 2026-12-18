@@ -120,8 +120,10 @@ class StageJumpTests(unittest.TestCase):
         )
         self.assertEqual(result["base_step"], "sprout")
         self.assertEqual(result["previous_record_date"], "2026-11-24")
+        # Phase 4: 지난 기록 날짜(자유 기록 포함)는 단계 판정에만 쓰고 일기 사실값("지난 기록 뒤 일수")으로 넘기지 않는다
+        # (예전 기대: "1일 만" → 지금: 키 없음)
         facts = graph.draft_facts(DraftFactsTests().state("2026-11-25", "sprout", "sprout", previous="2026-11-24"))
-        self.assertEqual(facts["지난 기록 뒤 일수"], "1일 만")
+        self.assertNotIn("지난 기록 뒤 일수", facts)
 
     def test_only_free_records_keep_planting_clock(self):
         # 성장 기록 없이 자유 기록만 있으면 기준 단계는 wait, 허용 칸 수는 심은 날(11/3)부터: 1 + 38//7 = 6칸
@@ -390,16 +392,18 @@ class DraftFactsTests(unittest.TestCase):
 
     def test_first_sprout_facts(self):
         facts = graph.draft_facts(self.state("2026-11-25", "sprout", "wait", previous="2026-11-21"))
-        self.assertEqual(facts["심은 지 며칠째"], "14일째")
-        self.assertEqual(facts["지난 기록 뒤 일수"], "4일 만")
-        self.assertEqual(facts["처음 달성한 단계"], "새싹 만나기")
+        # Phase 4: 처음 달성한 날에도 날 수를 넘기지 않는다(예전 기대: "14일째"·"4일 만")
+        self.assertNotIn("심은 지 며칠째", facts)
+        self.assertNotIn("지난 기록 뒤 일수", facts)
+        # Phase 2.3: 앱 단계 이름 대신 일기에 쓸 말. Phase 4: "기록에 처음 보인 것"(예전 값 "싹이 처음 보인 날")
+        self.assertEqual(facts["처음 달성한 단계"], "처음 눈에 띈 싹")
         self.assertNotIn("그날 할 일", facts)  # 할 일·관리 안내는 홈 가이드가 맡는다
         self.assertNotIn("다음에 올 일", facts)
 
     def test_leaf_day_and_free_record(self):
         facts = graph.draft_facts(self.state("2026-12-04", "leaf", "leaf", previous="2026-12-01"))
         self.assertNotIn("처음 달성한 단계", facts)
-        self.assertEqual(set(facts), {"식물 이름", "지난 기록 뒤 일수"})  # 며칠째는 심은 날·처음 달성한 날에만
+        self.assertEqual(set(facts), {"식물 이름"})  # Phase 4: 며칠째는 심은 날에만, 간격은 넘기지 않음(예전: + "지난 기록 뒤 일수")
         self.assertEqual(graph.draft_facts(self.state("2026-12-04", "leaf", "leaf", kind="free")), {})
 
     def test_banned_phrase_triggers_rewrite_then_drops_line(self):
@@ -432,17 +436,19 @@ class DraftRepetitionTests(unittest.TestCase):
     def test_next_guide_only_on_planting_record(self):
         planting = DraftFactsTests().state("2026-11-12", "plant", "plant")
         planting["cultivation"]["schedule"] = build_cultivation_schedule(get_kit("vitamin_greens"))
-        self.assertEqual(graph.draft_facts(planting)["다음에 올 일"], "싹 기다리기 단계")
+        self.assertEqual(graph.draft_facts(planting)["다음에 올 일"], "싹이 트기를 기다리기")  # Phase 2.3: "~ 단계" 대신
         self.assertEqual(graph.draft_facts(planting)["심은 지 며칠째"], "심은 날")
         first_leaf = graph.draft_facts(self.state("2026-12-04", "leaf", "sprout"))
-        self.assertEqual(first_leaf["처음 달성한 단계"], "잎이 자라요")
+        self.assertEqual(first_leaf["처음 달성한 단계"], "처음 눈에 띈 자란 잎")  # 예전: "잎이 자라는 모습을 처음 확인한 날"
         self.assertNotIn("다음에 올 일", first_leaf)  # 수확 예정일("12월 17일쯤")은 홈 가이드에만
         self.assertNotIn("그날 할 일", first_leaf)
-        self.assertEqual(first_leaf["심은 지 며칠째"], "23일째")  # 처음 달성한 날은 며칠째를 쓴다
+        # Phase 4: 처음 달성한 날에도 며칠째를 넘기지 않는다(예전 기대: "23일째"). "심은 지 N일째가 되니" 반복의 원인
+        self.assertNotIn("심은 지 며칠째", first_leaf)
 
 
 class PreviousObservationFactsTests(unittest.TestCase):
-    """지난 기록의 단계 근거는 변화가 큰 날(단계를 처음 달성한 날, 일주일 넘게 지난 날)에만 일기에 넘긴다."""
+    """지난 기록의 단계 근거는 단계를 처음 달성한 날에만, 날 수 없이 일기에 넘긴다(Phase 4).
+    예전에는 일주일 넘게 지난 날에도 넘기고 값 앞에 "N일 전 기록:"을 붙였다."""
 
     OBSERVATION = {"record_date": "2026-11-21", "stage_reason": "키트 구멍이 모두 비어 있어요"}
 
@@ -453,13 +459,14 @@ class PreviousObservationFactsTests(unittest.TestCase):
 
     def test_milestone_day_gets_then_and_now(self):
         facts = self.facts("2026-11-25", "sprout", "wait")
-        self.assertEqual(facts["지난 기록 모습"], "4일 전 기록: 키트 구멍이 모두 비어 있어요")
+        self.assertEqual(facts["지난 기록 모습"], "키트 구멍이 모두 비어 있어요")  # 예전: "4일 전 기록: …"
 
     def test_ordinary_day_does_not(self):
         self.assertNotIn("지난 기록 모습", self.facts("2026-11-25", "wait", "wait"))
 
-    def test_long_gap_gets_then_and_now(self):
-        self.assertIn("지난 기록 모습", self.facts("2026-11-28", "wait", "wait"))
+    def test_long_gap_alone_does_not_get_then_and_now(self):
+        # 예전 기대: 일주일(7일) 넘게 지나면 넘김 → Phase 4: 보통 관찰 날은 간격과 상관없이 기본 생략
+        self.assertNotIn("지난 기록 모습", self.facts("2026-11-28", "wait", "wait"))
 
     def test_no_saved_reason(self):
         self.assertNotIn("지난 기록 모습", self.facts("2026-11-25", "sprout", "wait", observation=None))
@@ -484,7 +491,7 @@ class RecentPlantLineTests(unittest.TestCase):
 
     def test_ordinary_day_gets_previous_plant_line_to_avoid(self):
         request = self.request("2026-12-18", "harvest", "harvest")
-        self.assertEqual(request["recent_diaries"], ["지난 기록의 식물 모습: 잎이 키트를 거의 덮을 만큼 풍성해요"])
+        self.assertEqual(request["recent_diaries"], ["최근 식물 모습: 잎이 키트를 거의 덮을 만큼 풍성해요"])
         self.assertNotIn("지난 기록 모습", request["facts"])
 
     def test_comparison_day_uses_facts_only(self):
@@ -552,7 +559,8 @@ class UnsupportedGrowthTests(unittest.TestCase):
         leaf_day = DraftFactsTests().state("2026-12-10", "leaf", "leaf", previous="2026-12-07")
         leaf_day = {**leaf_day, "draft_candidate": "잎이 키트 위로 풍성하게 자랐어요.", "draft_attempt": 1, "user": {}}
         self.assertTrue(graph.check_draft(leaf_day)["draft_valid"])
-        described = self.state(self.DRAFT, 1, descriptions=("잎이 무성하게 자라 키트를 덮고 있어요.",))
+        # Phase 2.3: 맛본 일도 사진 설명에 있어야 한다(설명에 없는 행동은 다시 쓰게 함)
+        described = self.state(self.DRAFT, 1, descriptions=("잎이 무성하게 자라 키트를 덮고 있고 아이가 잎을 맛보고 있어요.",))
         self.assertTrue(graph.check_draft(described)["draft_valid"])
 
 
@@ -570,7 +578,11 @@ class UnsupportedGrowthTests(unittest.TestCase):
         self.assertNotIn("지난 기록 모습", graph.draft_facts(state))
         leaf = DraftFactsTests().state("2026-12-21", "leaf", "leaf", previous="2026-12-13")
         leaf["previous_observation"] = state["previous_observation"]
-        self.assertIn("지난 기록 모습", graph.draft_facts(leaf))  # 다른 단계는 그대로
+        # 예전 기대: 다른 단계의 8일 간격 날에는 넘김 → Phase 4: 보통 날은 단계와 상관없이 넘기지 않고, 처음 달성한 날에만 넘긴다
+        self.assertNotIn("지난 기록 모습", graph.draft_facts(leaf))
+        first_leaf = DraftFactsTests().state("2026-12-21", "leaf", "sprout", previous="2026-12-13")
+        first_leaf["previous_observation"] = state["previous_observation"]
+        self.assertIn("지난 기록 모습", graph.draft_facts(first_leaf))
 
     def test_redraft_of_first_harvest_keeps_reason(self):
         # [다시 쓰기]는 stage_gate를 거치지 않는다. 달성일로 첫 수확 날을 알아내 근거와 기념 사실값을 유지한다.
@@ -579,7 +591,10 @@ class UnsupportedGrowthTests(unittest.TestCase):
         redraft = {**base, "mode": "redraft", "stage_source": "ai"}
         for key in ("base_step", "stage_trusted", "previous_record_date"):
             redraft.pop(key)
-        self.assertEqual(graph.draft_facts(redraft)["처음 달성한 단계"], "수확")
+        # Phase 4: 사진에 수확 근거가 없으므로 수확 말이 아닌 값(예전: "수확 시기를 처음 맞은 날"). 첫 초안과 같은 값이다
+        first_draft = DraftFactsTests().state("2026-12-19", "harvest", "leaf")
+        self.assertEqual(graph.draft_facts(redraft)["처음 달성한 단계"], graph.FIRST_REACHED_LABELS["harvest"])
+        self.assertEqual(graph.draft_facts(redraft), graph.draft_facts(first_draft))
         self.assertIn("stage_reason", graph.draft_request(redraft)["analysis"])
         # 12/19 첫 수확 기록이 저장된 뒤 12/22 기록을 다시 쓰면 보통 수확 날이다
         later = {**redraft, "record": {"record_date": "2026-12-22", "kind": "roadmap"},
@@ -607,7 +622,7 @@ class UnsupportedGrowthTests(unittest.TestCase):
         for key in ("base_step", "stage_trusted", "previous_record_date"):
             redraft.pop(key)
         redraft["cultivation"] = {**base["cultivation"], "step_done_at": {"leaf": "2026-12-04"}}
-        self.assertEqual(graph.draft_facts(redraft)["처음 달성한 단계"], "수확")
+        self.assertEqual(graph.draft_facts(redraft)["처음 달성한 단계"], graph.FIRST_REACHED_LABELS["harvest"])  # 예전: "수확 시기를 처음 맞은 날"
         self.assertIn("stage_reason", graph.draft_request(redraft)["analysis"])
         # 더 늦은 날짜에 이미 수확 기록이 저장돼 있어도(소급 기록) 이 날이 처음이다
         later_saved = {**redraft, "cultivation": {**base["cultivation"], "step_done_at": {"harvest": "2026-12-22"}}}
@@ -645,23 +660,24 @@ class LookOnlyActionTests(unittest.TestCase):
 
 
 class DayCountOpeningTests(unittest.TestCase):
-    """며칠째는 심은 날·처음 달성한 날에만 넘긴다. 없는데 '심은 지 N일'을 쓰면 다시 쓰게 하고, 마지막엔 지운다."""
+    """며칠째 사실값은 심은 날에만 넘긴다(Phase 4). 초안에 쓴 날 수·기간은 코드가 고치거나 지우지 않는다(Phase 4.2).
+
+    기대값 변화: P3.2까지는 사실값에 며칠째가 없으면 쉼표 첫머리를 지우고 나머지는 다시 쓰게 했고(day_count), Phase 4는
+    쉼표 없는 첫머리까지 지웠고, Phase 4.1은 심은 날·기록 날짜로 계산해 숫자를 고쳤다. Phase 4.2부터 날짜를 쓰지 않게 하는
+    일은 프롬프트·작성 안내가 맡고, 날짜 말이 있다는 이유로 고치거나 지우거나 Gemini를 다시 부르지 않는다."""
 
     def state(self, draft, attempt, step="leaf", base_step="leaf"):
         state = DraftFactsTests().state("2026-12-08", step, base_step, previous="2026-12-04")
         return {**state, "draft_candidate": draft, "draft_attempt": attempt, "user": {}}
 
-    def test_common_day_count_opening_is_removed_without_rewrite(self):
-        for opening in ("비타민을 심은 지 5일 만인데, ", "비타민을 심은 지 6일째가 되었지만, ", "비타민을 심은 지 3일 만에, "):
-            with self.subTest(opening=opening):
-                result = graph.check_draft(self.state(opening + "잎이 더 커졌어요.\n{아이}가 물을 부었어요.", 1))
-                self.assertEqual(result, {"draft_valid": True, "draft_text": "잎이 더 커졌어요.\n{아이}가 물을 부었어요."})
-
-    def test_other_day_count_asks_for_rewrite(self):
-        draft = "비타민을 심은 지 4일 만에 보니 잎이 더 커졌어요.\n{아이}가 물을 부었어요."  # 쉼표가 없으면 지우지 않고 다시 쓴다
-        result = graph.check_draft(self.state(draft, 1))
-        self.assertFalse(result["draft_valid"])
-        self.assertIn("심은 지", result["draft_feedback"])
+    def test_day_count_is_left_without_rewrite(self):
+        # 27일째(심은 날 11/12)인 날의 틀린 날 수도 그대로 둔다(첫 시도·마지막 시도 모두, 다시 쓰기 없음)
+        for opening in ("비타민을 심은 지 5일 만인데, ", "비타민을 심은 지 6일째가 되었지만, ", "비타민을 심은 지 3일 만에, ",
+                        "비타민을 심은 지 4일 만에 보니 ", "비타민을 심은 지 27일째, "):
+            for attempt in (1, 3):
+                with self.subTest(opening=opening, attempt=attempt):
+                    draft = opening + "잎이 여러 장 보여요.\n{아이}가 물을 부었어요."
+                    self.assertEqual(graph.check_draft(self.state(draft, attempt)), {"draft_valid": True, "draft_text": draft})
 
     def test_smile_only_on_milestone_days(self):
         draft = "본잎이 올라왔어요.\n{아이}가 웃으면서 물을 부었어요."
@@ -676,22 +692,6 @@ class DayCountOpeningTests(unittest.TestCase):
             with self.subTest(kept=kept):
                 draft = "본잎이 올라왔어요.\n" + kept
                 self.assertEqual(graph.check_draft(self.state(draft, 1))["draft_text"], draft)
-
-    def test_last_attempt_drops_day_count_opening(self):
-        cases = {
-            "비타민을 심은 지 5일째, 아직 싹이 보이지 않아요.\n{아이}가 물을 부었어요.": "아직 싹이 보이지 않아요.\n{아이}가 물을 부었어요.",
-            "비타민을 심은 지 4일 만에 보았지만 아직 싹이 보이지 않아요.\n{아이}가 물을 부었어요.": "{아이}가 물을 부었어요.",
-        }
-        for draft, expected in cases.items():
-            with self.subTest(draft=draft):
-                result = graph.check_draft(self.state(draft, 3))
-                self.assertEqual(result, {"draft_valid": True, "draft_text": expected})
-
-    def test_milestone_day_keeps_day_count(self):
-        draft = "비타민을 심은 지 27일째, 본잎이 올라왔어요."
-        result = graph.check_draft(self.state(draft, 1, step="leaf", base_step="sprout"))
-        self.assertEqual(result, {"draft_valid": True, "draft_text": draft})
-
 
 class AbsentChildDraftTests(unittest.TestCase):
     """팀 QA(2026-12-16): 식물만 찍힌 사진인데 일기에 아이가 '바라봤어요'라고 나온 문제."""

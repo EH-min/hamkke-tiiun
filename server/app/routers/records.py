@@ -24,6 +24,7 @@ from app.services.care import refresh_plan_best_effort
 from app.services.queue import analysis_task_name, enqueue_analyze_record
 from app.services.stages import calculate_cultivation_progress
 from app.services.storage import delete_photos, object_generation
+from app.services import timing
 
 
 router = APIRouter(tags=["records"])
@@ -147,17 +148,20 @@ async def _enqueue_record_analysis(uid: str, rid: str, record: dict[str, Any]) -
     instance_id = str(record["record_instance_id"])
     mode = str(record["analysis_mode"])
     run = int(record["analysis_run"])
+    timing.set_attr(mode=mode)
+    timing.set_trace_id(timing.trace_id_for(instance_id, run, mode))
     try:
-        await enqueue_analyze_record(
-            {
-                "uid": uid,
-                "record_id": rid,
-                "record_instance_id": instance_id,
-                "mode": mode,
-                "run": run,
-            },
-            name=analysis_task_name(uid, rid, instance_id, run, mode),
-        )
+        with timing.span("enqueue"):
+            await enqueue_analyze_record(
+                {
+                    "uid": uid,
+                    "record_id": rid,
+                    "record_instance_id": instance_id,
+                    "mode": mode,
+                    "run": run,
+                },
+                name=analysis_task_name(uid, rid, instance_id, run, mode),
+            )
     except Exception:
         raise _error("TASK_ENQUEUE_FAILED", "분석 작업을 등록하지 못했습니다. 다시 시도해 주세요.", 503) from None
 
@@ -202,7 +206,8 @@ def _validate_uploaded_photos(uid: str, record_id: str, uploads: list[Any]) -> l
         if photo.path not in allowed_paths or path.is_absolute() or ".." in path.parts:
             raise _error("INVALID_PHOTO_PATH", "사진 경로를 확인해 주세요.", 422)
         try:
-            generation = object_generation(photo.path)
+            with timing.span("storage_metadata", index=index):
+                generation = object_generation(photo.path)
         except Exception:
             raise _error("STORAGE_UNAVAILABLE", "Storage에 연결할 수 없습니다.", 503) from None
         if generation is None:
@@ -214,21 +219,34 @@ def _validate_uploaded_photos(uid: str, record_id: str, uploads: list[Any]) -> l
 @router.post("/records", status_code=status.HTTP_202_ACCEPTED, response_model=CreateRecordResponse)
 async def create_record(
     request: CreateRecordRequest,
+    # 계측(DIARY_TIMING_LOG)용. 인증 의존성보다 먼저 선언해야 인증·요청 검증 시간을 잴 수 있다.
+    started_ns: Annotated[int | None, Depends(timing.request_started)],
     user: Annotated[dict[str, Any], Depends(require_user)],
 ) -> CreateRecordResponse:
-    uid = user["uid"]
-    await asyncio.to_thread(_require_consent, uid)
-    existing = await asyncio.to_thread(_ensure_existing_task_identity, uid, request.record_id)
+    with timing.trace("api_create_record", started_ns=started_ns, photo_count=len(request.photos)):
+        response = await _create_record(request, user["uid"])
+        timing.set_result("accepted", only_if_unset=True)
+        return response
+
+
+async def _create_record(request: CreateRecordRequest, uid: str) -> CreateRecordResponse:
+    with timing.span("consent"):
+        await asyncio.to_thread(_require_consent, uid)
+    with timing.span("ensure_existing"):
+        existing = await asyncio.to_thread(_ensure_existing_task_identity, uid, request.record_id)
     if existing is not None:
         if existing.get("delete_pending"):
             raise _error("RECORD_DELETING", "Record deletion is in progress.", 409)
         if existing.get("status") == "analyzing":
+            timing.set_attr(outcome="resume")
             return await _resume_analysis(uid, request.record_id, existing, True)
+        timing.set_attr(outcome="already_exists")
         return CreateRecordResponse(record_id=request.record_id)
 
-    photos = await asyncio.to_thread(
-        _validate_uploaded_photos, uid, request.record_id, request.photos
-    )
+    with timing.span("validate_photos", photo_count=len(request.photos)):
+        photos = await asyncio.to_thread(
+            _validate_uploaded_photos, uid, request.record_id, request.photos
+        )
     client = await asyncio.to_thread(get_firestore_client)
     user_ref = client.collection("users").document(uid)
     record_ref = user_ref.collection("records").document(request.record_id)
@@ -308,7 +326,9 @@ async def create_record(
         )
         return "created"
 
-    outcome = await asyncio.to_thread(create_once, client.transaction())
+    with timing.span("create_tx"):
+        outcome = await asyncio.to_thread(create_once, client.transaction())
+    timing.set_attr(outcome=outcome)
     if outcome == "user_not_found":
         raise _error("USER_NOT_FOUND", "사용자 정보를 찾을 수 없습니다.", 404)
     if outcome == "consent_required":

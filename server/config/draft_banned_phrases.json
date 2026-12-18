@@ -1,5 +1,5 @@
 {
-  "_note": "일기 초안 금지 표현 (docs/05-agent.md \"일기 초안 구조\"). check_draft가 문자열 포함으로 검사한다. 시연 결과를 보고 기획 팀과 늘린다.",
+  "_note": "일기 초안 금지 표현 (docs/05-agent.md \"일기 초안 구조\"). check_draft가 문자열 포함으로 검사한다. phrases는 들어 있으면 다시 쓰게 하고(마지막 시도엔 그 줄만 뺌), context_limited는 조건이 맞을 때 한 초안에 한 번만 남기고 아니면 그 줄만 뺀다(다시 쓰지 않음, 2026-12-17 Phase 2). 시연 결과를 보고 기획 팀과 늘린다.",
   "phrases": [
     "즐거운 시간을 보냈어요",
     "뿌듯한 마음",
@@ -13,5 +13,14 @@
     "확인할 수 있어요",
     "식물을 살펴봤어요",
     "식물을 바라봤어요"
+  ],
+  "_context_note": "allow_when: next_step = 사실값에 '다음에 올 일'(심은 날), milestone = 사실값에 '심은 지 며칠째'(심은 날·단계를 처음 달성한 날), surprise = 아이 표정 surprise 또는 사진 설명에 놀람·신기. '풍성해졌어요'는 근거 없는 성장 검사(GROWTH_SUPPORT)가 맡는다.",
+  "context_limited": [
+    {"phrase": "기다려 봐요", "allow_when": "next_step"},
+    {"phrase": "기다려 보아요", "allow_when": "next_step"},
+    {"phrase": "소중한 추억", "allow_when": "milestone"},
+    {"phrase": "행복한 시간", "allow_when": "milestone"},
+    {"phrase": "앞으로가 기대", "allow_when": "milestone"},
+    {"phrase": "신기해", "allow_when": "surprise"}
   ]
 }
