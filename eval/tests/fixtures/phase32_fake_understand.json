@@ -1,0 +1,416 @@
+{
+ "N1-01": {
+  "relevant_any": true,
+  "growth_stage": "no_sprout",
+  "stage_confidence": 0.9,
+  "stage_reason": "씨앗 키트 구멍이 비어 있어요.",
+  "activities": [
+   "plant"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "both",
+    "plant_closeup": false,
+    "description": "아이가 씨앗 키트를 기기에 넣고 있어요."
+   }
+  ]
+ },
+ "N1-02": {
+  "relevant_any": true,
+  "growth_stage": "no_sprout",
+  "stage_confidence": 0.9,
+  "stage_reason": "키트 구멍에 아직 싹이 없어요.",
+  "activities": [
+   "water_nutrient"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "both",
+    "plant_closeup": false,
+    "description": "아이가 컵으로 물을 붓고 있어요."
+   }
+  ]
+ },
+ "N1-03": {
+  "relevant_any": true,
+  "growth_stage": "sprout",
+  "stage_confidence": 0.9,
+  "stage_reason": "여러 구멍에서 작은 새싹이 올라왔어요.",
+  "activities": [
+   "observe"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "plant",
+    "plant_closeup": true,
+    "description": "키트의 여러 구멍에서 작은 초록 새싹이 올라와 있어요."
+   }
+  ]
+ },
+ "N1-04": {
+  "relevant_any": true,
+  "growth_stage": "leaf_growth",
+  "stage_confidence": 0.9,
+  "stage_reason": "본잎이 여러 장 자랐어요.",
+  "activities": [
+   "observe"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "both",
+    "plant_closeup": false,
+    "description": "아이가 자를 대고 잎의 높이를 재고 있어요."
+   }
+  ]
+ },
+ "N1-05": {
+  "relevant_any": true,
+  "growth_stage": "leaf_growth",
+  "stage_confidence": 0.9,
+  "stage_reason": "잎이 더 크고 촘촘해졌어요.",
+  "activities": [
+   "observe"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "both",
+    "plant_closeup": false,
+    "description": "아이가 자로 잎의 높이를 재고 있어요."
+   }
+  ]
+ },
+ "N1-06": {
+  "relevant_any": true,
+  "growth_stage": "harvest_bloom",
+  "stage_confidence": 0.9,
+  "stage_reason": "잎이 키트를 덮을 만큼 자랐어요.",
+  "activities": [
+   "harvest_taste"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "both",
+    "plant_closeup": false,
+    "description": "아이가 잎을 따서 그릇에 담고 있어요."
+   }
+  ]
+ },
+ "N1-07": {
+  "relevant_any": true,
+  "growth_stage": "harvest_bloom",
+  "stage_confidence": 0.9,
+  "stage_reason": "잎이 풍성하게 자라 있어요.",
+  "activities": [
+   "harvest_taste"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "both",
+    "plant_closeup": false,
+    "description": "아이가 씻은 잎을 맛보고 있어요."
+   }
+  ]
+ },
+ "N2-00": {
+  "relevant_any": true,
+  "growth_stage": "no_sprout",
+  "stage_confidence": 0.9,
+  "stage_reason": "키트 구멍이 비어 있어요.",
+  "activities": [
+   "observe"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "both",
+    "plant_closeup": false,
+    "description": "아이가 손가락으로 빈 키트 구멍을 가리키고 있어요."
+   }
+  ]
+ },
+ "N2-01": {
+  "relevant_any": true,
+  "growth_stage": "sprout",
+  "stage_confidence": 0.9,
+  "stage_reason": "둥근 떡잎 두 장이 올라왔어요.",
+  "activities": [
+   "observe"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "plant",
+    "plant_closeup": true,
+    "description": "깻잎 새싹이 둥근 떡잎 두 장을 펼치고 있어요."
+   }
+  ]
+ },
+ "N2-02": {
+  "relevant_any": true,
+  "growth_stage": "leaf_growth",
+  "stage_confidence": 0.9,
+  "stage_reason": "본잎이 넓게 자랐어요.",
+  "activities": [
+   "observe"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "both",
+    "plant_closeup": false,
+    "description": "아이가 돋보기를 들고 키트 옆에 서 있어요."
+   }
+  ]
+ },
+ "N2-03": {
+  "relevant_any": true,
+  "growth_stage": "leaf_growth",
+  "stage_confidence": 0.9,
+  "stage_reason": "넓은 잎이 여러 장 보여요.",
+  "activities": [
+   "water_nutrient"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "both",
+    "plant_closeup": false,
+    "description": "아이가 물을 주려고 물뿌리개를 들고 있어요."
+   }
+  ]
+ },
+ "N2-03b": {
+  "relevant_any": true,
+  "growth_stage": "leaf_growth",
+  "stage_confidence": 0.9,
+  "stage_reason": "넓은 잎이 키트를 덮어 가요.",
+  "activities": [
+   "observe"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "plant",
+    "plant_closeup": true,
+    "description": "저녁 조명 아래 넓은 깻잎이 키트를 덮어 가고 있어요."
+   }
+  ]
+ },
+ "N3-01": {
+  "relevant_any": true,
+  "growth_stage": "no_sprout",
+  "stage_confidence": 0.9,
+  "stage_reason": "씨앗 키트가 기기에 놓여 있어요.",
+  "activities": [
+   "plant"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "both",
+    "plant_closeup": false,
+    "description": "아이가 씨앗 키트를 기기에 넣고 있어요."
+   }
+  ]
+ },
+ "N3-02": {
+  "relevant_any": true,
+  "growth_stage": "sprout",
+  "stage_confidence": 0.9,
+  "stage_reason": "작은 떡잎이 올라왔어요.",
+  "activities": [
+   "observe"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "plant",
+    "plant_closeup": true,
+    "description": "키트에서 작은 떡잎이 올라와 있어요."
+   }
+  ]
+ },
+ "N3-03": {
+  "relevant_any": true,
+  "growth_stage": "sprout",
+  "stage_confidence": 0.9,
+  "stage_reason": "떡잎 사이로 작은 잎이 보여요.",
+  "activities": [
+   "observe"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "plant",
+    "plant_closeup": true,
+    "description": "떡잎 사이로 가는 잎이 몇 장 보여요."
+   }
+  ]
+ },
+ "N3-04": {
+  "relevant_any": true,
+  "growth_stage": "harvest_bloom",
+  "stage_confidence": 0.85,
+  "stage_reason": "분홍 꽃봉오리가 맺혔어요.",
+  "activities": [
+   "observe"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "plant",
+    "plant_closeup": true,
+    "description": "줄기 끝에 분홍 꽃봉오리가 맺혀 있고, 꽃은 아직 피지 않았어요."
+   }
+  ]
+ },
+ "N3-05": {
+  "relevant_any": true,
+  "growth_stage": "harvest_bloom",
+  "stage_confidence": 0.9,
+  "stage_reason": "분홍 꽃이 처음 피었어요.",
+  "activities": [
+   "observe"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "plant",
+    "plant_closeup": true,
+    "description": "줄기 끝에 분홍 꽃이 피어 있어요."
+   }
+  ]
+ },
+ "N4-01": {
+  "relevant_any": true,
+  "growth_stage": "no_sprout",
+  "stage_confidence": 0.9,
+  "stage_reason": "씨앗 키트가 기기에 놓여 있어요.",
+  "activities": [
+   "plant"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "both",
+    "plant_closeup": false,
+    "description": "아이가 씨앗 키트를 기기에 넣고 있어요."
+   }
+  ]
+ },
+ "N4-02": {
+  "relevant_any": true,
+  "growth_stage": "sprout",
+  "stage_confidence": 0.9,
+  "stage_reason": "토마토 떡잎이 올라왔어요.",
+  "activities": [
+   "observe"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "plant",
+    "plant_closeup": true,
+    "description": "키트에서 토마토 떡잎이 올라와 있어요."
+   }
+  ]
+ },
+ "N4-03": {
+  "relevant_any": true,
+  "growth_stage": "leaf_growth",
+  "stage_confidence": 0.9,
+  "stage_reason": "본잎이 여러 장 자랐어요.",
+  "activities": [
+   "water_nutrient"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "both",
+    "plant_closeup": false,
+    "description": "아이가 물통으로 물을 붓고 있어요."
+   }
+  ]
+ },
+ "N4-04": {
+  "relevant_any": true,
+  "growth_stage": "leaf_growth",
+  "stage_confidence": 0.85,
+  "stage_reason": "잎이 지난번과 비슷해요.",
+  "activities": [
+   "observe"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "plant",
+    "plant_closeup": true,
+    "description": "토마토 잎이 여러 장 펼쳐져 있어요."
+   }
+  ]
+ },
+ "N4-05": {
+  "relevant_any": true,
+  "growth_stage": "harvest_bloom",
+  "stage_confidence": 0.9,
+  "stage_reason": "초록 열매가 달렸어요.",
+  "activities": [
+   "observe"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "plant",
+    "plant_closeup": true,
+    "description": "줄기에 작은 초록 토마토가 여러 개 달려 있고, 딴 열매는 없어요."
+   }
+  ]
+ },
+ "N4-06": {
+  "relevant_any": true,
+  "growth_stage": "harvest_bloom",
+  "stage_confidence": 0.9,
+  "stage_reason": "초록 열매가 커졌어요.",
+  "activities": [
+   "water_nutrient"
+  ],
+  "photos": [
+   {
+    "index": 0,
+    "relevant": true,
+    "subject": "both",
+    "plant_closeup": false,
+    "description": "다른 사람의 손이 물을 붓고 있고, 아이가 그 모습을 지켜보고 있어요."
+   }
+  ]
+ }
+}
