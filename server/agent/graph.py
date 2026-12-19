@@ -1684,6 +1684,10 @@ def draft_guide(
         if not _bloom_seen(_bloom_texts(state)):
             avoid.append("꽃이 피었다는 말: 오늘 근거에는 꽃봉오리까지만 있습니다")
     name, order = SCENE_STRATEGIES[scene]
+    # 재배 시작 장면(아이가 씨앗 키트를 넣는 첫 기록)만 작성 안내를 바꾼다. 그 밖의 장면은 V2.2 그대로다
+    start = _kit_start(state, analysis, facts, is_free_record, descriptions)
+    if start:
+        return _kit_start_guide(scene, name, start, expression, parent_context, first, avoid)
     return {
         "장면": f"{scene} {name}",
         "쓰는 순서": order,
@@ -1692,6 +1696,97 @@ def draft_guide(
         **({"꼭 쓸 것": [f"오늘 눈에 띈 모습이나 경험({first}). 시점은 단정하지 않습니다."]} if first else {}),
         "쓸 수 있는 정보": units,
         "쓰지 않을 것": avoid,
+    }
+
+
+# 재배 시작 장면(2026-12-19). 실제 앱의 청치마상추 키트 설치 일기가 "{아이}가 어른과 함께 … 넣었어요. {아이}가 … 붓고 있어요.
+# 키트의 모든 구멍이 비어 있고 아직 싹은 보이지 않아요."처럼 분석 결과를 늘어놓았다. 이 장면만 "재배 시작 → 아이가 한 일 →
+# 가벼운 기대" 순서로 쓰게 한다. 판단은 이미 있는 값(사실값의 심은 날, 성장 단계, 앞선 기록, 사진 설명의 아이 절)만 쓴다.
+# 씨앗 키트를 넣는 동작(아이 혼자 또는 아이가 다른 사람과 함께 주어인 끝낸 절). MEMORY_ACTIONS의 plant_kit은 "씨앗 키트를 틔운 미니 기기에 넣고"처럼
+# 사이 낱말이 많으면 놓치지만, 재배 기억에 쓰는 값이라 바꾸지 않고 이 장면 판단에만 넓게 본다
+# 키트 자체가 목적어일 때만(키트를/키트도 … 넣다). "키트 구멍에 씨앗을 넣다"처럼 다른 목적어가 끼면 키트 설치가 아니다
+KIT_PUT = re.compile(r"키트(?:를|도)\s(?:(?![을를]\s).)*?(?:넣|끼우|끼워|꽂)")
+# 아이가 다른 사람과 함께 넣은 공동 행동(재배 시작 분기 안에서만 쓴다. 공통 아이 행동 추출은 그대로)
+KIT_TOGETHER = re.compile(
+    r"(?:아이(?:가|는)\s+(?:어른|엄마|아빠|보호자|가족|다른 사람)(?:과|와|이랑|랑|하고)"
+    r"|아이(?:와|랑|하고)\s+(?:어른|엄마|아빠|보호자|가족|다른 사람)(?:이|가))\s+(?:함께|같이)"
+)
+# 교체·다시 넣기 근거가 적혀 있으면 심은 날·첫 기록이어도 시작 장면으로 보지 않는다
+KIT_REDO = re.compile(r"다시|교체|바꾸|바꿔|바꿨|기존|원래|재설치")
+
+
+def _kit_start(
+    state: AgentState, analysis: dict[str, Any], facts: dict[str, str], is_free_record: bool, descriptions: list[str]
+) -> dict[str, bool] | None:
+    """재배를 시작하는 장면인지. 모두 맞을 때만 값을 돌려준다(아니면 None → V2.2 작성 안내 그대로).
+    - 보호자 시점, 성장 기록(자유 기록 아님), 단계가 씨앗 심기·싹 기다리기(성장 단계 판정은 그대로 쓴다)
+    - 사진 설명에 아이가 씨앗 키트 자체를 기기에 넣는 끝낸 동작. 아이 혼자(alone) 또는 아이가 다른 사람과 '함께'(together)만
+      인정한다. 다른 사람만 넣었거나 아이가 지켜본 절, 키트 구멍에 씨앗을 넣는 절, 교체·다시 넣기 근거가 있으면 뺀다
+    - 시작 근거: 심은 날이거나, 이 재배에 앞선 기록이 없다(앞선 기록을 모르면 시작으로 보지 않는다).
+      앞선 기록이 있으면 키트 교체·다시 넣기일 수 있어 뺀다. 날짜 단정("오늘부터")은 심은 날에만 허용한다"""
+    if is_free_record or (state.get("user") or {}).get("tone") == "child" or state.get("step") not in ("plant", "wait"):
+        return None
+    clauses = [(clause, subject) for clause, subject in _done_clauses(descriptions) if KIT_PUT.search(clause)]
+    alone = any(subject == "child" and not DESC_OTHER_SUBJECT.search(clause) for clause, subject in clauses)
+    together = any(KIT_TOGETHER.search(clause) for clause, _subject in clauses)
+    if not (alone or together):
+        return None
+    memo = str(state.get("parent_context") or "")
+    if any(KIT_REDO.search(clause) for clause, _subject in clauses) or ("키트" in memo and KIT_REDO.search(memo)):
+        return None
+    planting = facts.get("심은 지 며칠째") == "심은 날"
+    first_record = not _past_records_unknown(state) and not state.get("memory_records") and not state.get("previous_record_date")
+    if not (planting or first_record):
+        return None
+    texts = descriptions + [str(analysis.get("stage_reason") or "")]
+    return {
+        "planting": planting,
+        "together": not alone,
+        "water": "water" in _child_action_codes(descriptions),
+        "sprout_seen": _affirmed(texts, re.compile(r"싹|떡잎")),
+    }
+
+
+def _kit_start_guide(
+    scene: str, name: str, start: dict[str, bool], expression: str | None, parent_context: str, first: str | None,
+    avoid: list[str],
+) -> dict[str, Any]:
+    """재배 시작 장면의 작성 안내. 장면 기호는 V2.2 값 그대로 두고 쓰는 순서·칸·예시만 바꾼다.
+    빈 구멍·싹 없음·놓인 키트는 단계 판단 근거로만 쓰고(분석·검증은 그대로) 일기 칸에는 넣지 않는다."""
+    when = ("오늘부터 {아이}와 무엇을 키우기 시작했는지(심은 날)" if start["planting"]
+            else "{아이}와 무엇을 키우기 시작했는지('오늘부터'·날짜 없이. 오늘 시작했다고 단정하지 않음)")
+    units = [f"재배의 시작: {when}. 한 문장",
+             ("아이가 한 일: 키트는 다른 사람과 '함께' 넣었다고 쓰고 아이 혼자 넣었다고 쓰지 않음. 누구와 함께인지는 쓰지 않음("
+              if start["together"] else "아이가 직접 한 일: 사진 설명에서 주어가 아이인 동작만(")
+             + "키트 넣기" + ("·물 붓기" if start["water"] else "")
+             + "). 여러 동작은 한 문장에 자연스럽게 잇고 아이 이름은 한 번만, 과거형으로"]
+    optional = 0
+    if expression:
+        optional += 1
+        units.append("선택: 아이의 표정(" + ("웃는 얼굴" if expression == "smile" else "놀란 얼굴") + ". 행동 문장에 짧게 붙이고, 쓰지 않아도 됨)")
+    if parent_context.strip():
+        units.append("보호자 메모")
+    units.append("마무리: 앞으로에 대한 보호자의 가벼운 기대 한 문장"
+                 + ("(이미 싹이 보이니 새싹을 기다린다는 말은 쓰지 않음)" if start["sprout_seen"]
+                    else "(\"다음에 올 일\"이 있으면 이 문장 하나로 함께 씁니다)"))
+    count = len(units) - optional
+    put = "씨앗 키트를 함께 " if start["together"] else "직접 씨앗 키트를 "
+    action = put + ("넣고 물도 부어 봤어요" if start["water"] else "기기에 넣어 봤어요")
+    example = (("오늘부터 " if start["planting"] else "") + "{아이}와 바질을 키우기 시작했어요. {아이}가 " + action + ". "
+               + ("작은 잎이 어떻게 자라날지 기대돼요." if start["sprout_seen"] else "작은 새싹이 올라오는 날이 벌써 기다려져요."))
+    return {
+        "장면": f"{scene} {name}",
+        "쓰는 순서": "아이와 이 식물을 키우기 시작한 일로 시작하고, 아이가 직접 한 일, 가벼운 기대 순서로 씁니다.",
+        "문장 수": f"{count}문장" if count == 3 else f"3~{count}문장",
+        "길이": "60~110자 안팎",
+        **({"꼭 쓸 것": [f"오늘 눈에 띈 모습이나 경험({first}). 시점은 단정하지 않습니다."]} if first else {}),
+        "쓸 수 있는 정보": units,
+        "문체 예시(다른 식물. 낱말을 옮기지 말고 사진에 있는 동작만)": example,
+        "쓰지 않을 것": avoid + [
+            "키트·구멍 설명('구멍이 비어 있어요', '아직 싹이 보이지 않아요', '키트가 놓여 있어요', '설치되어 있어요', '발아 전')",
+            "다른 사람의 행동과 '어른과 함께'·'누군가'(사진만으로는 누구인지 모릅니다). 보호자가 키트를 넣거나 물을 부었다는 말",
+            "싹이 나는 날짜 예측, 잘 자랄 거라는 보장, 아이의 마음·생각, 하지 않은 대화·약속·계획, 관리 방법, 동화 같은 말",
+        ],
     }
 
 

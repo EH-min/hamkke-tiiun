@@ -42,7 +42,9 @@ class KitInstallSceneTests(unittest.TestCase):
                           stage_reason=EMPTY_KIT, activities=("plant",), photos=[photo(description)], **kwargs)
 
     def test_guide_allows_four_with_optional_smile_and_closing(self):
-        result = guide(self.state())
+        # 재배 시작 장면(2026-12-19): 앞선 기록이 없는 설치 장면은 재배 시작 안내를 쓴다(test_kit_start_scene.py).
+        # 여기서는 앞선 기록이 있는 같은 사진(키트 다시 넣기 → V2.2 안내 그대로)으로 V2.2 칸 규칙을 본다
+        result = guide(self.state(previous="2026-12-02"))
         # V2.1은 아이 행동·식물 모습 2칸이라 "2문장"이었다(14-v22 보고서 8절).
         # 독립 리뷰 뒤: 표정은 선택 칸이라 하한은 필수 2칸 그대로, 상한만 4(첫 후보는 표정을 필수 칸으로 세어 3~4문장)
         self.assertEqual((result["장면"][0], result["문장 수"]), ("B", "2~4문장"))
@@ -61,7 +63,7 @@ class KitInstallSceneTests(unittest.TestCase):
         self.assertEqual(check(adult, kept)["draft_text"], kept)  # 설명에 '어른'이 있으면 그대로 둔다
 
     def test_without_smile_evidence_no_expression(self):
-        plain = self.state(description="아이가 청치마상추 씨앗 키트를 틔운 미니 기기에 넣고 있어요.")
+        plain = self.state(description="아이가 청치마상추 씨앗 키트를 틔운 미니 기기에 넣고 있어요.", previous="2026-12-02")
         result = guide(plain)
         self.assertEqual(result["문장 수"], "2~3문장")  # 표정 칸이 없으면 선택 칸은 마무리 하나
         self.assertTrue(any("아이의 표정" in item for item in result["쓰지 않을 것"]))
@@ -71,9 +73,11 @@ class KitInstallSceneTests(unittest.TestCase):
     def test_planting_day_keeps_next_event_as_closing(self):
         planting = self.state(record_date="2026-12-01", step="plant", base_step="plant")
         result = guide(planting)
-        self.assertEqual(result["문장 수"], "3~4문장")
-        self.assertTrue(any(unit.startswith("다음에 올 일") for unit in result["쓸 수 있는 정보"]))
-        self.assertFalse(any(unit.startswith("선택 마무리:") for unit in result["쓸 수 있는 정보"]))  # 마무리는 하나만
+        # 재배 시작 장면(2026-12-19): 심은 날 아이가 키트를 넣으면 "다음에 올 일"은 마무리 한 문장에 함께 쓴다(마무리는 하나만)
+        self.assertEqual(result["문장 수"], "3문장")
+        closings = [unit for unit in result["쓸 수 있는 정보"] if unit.startswith(("마무리:", "선택 마무리:", "다음에 올 일"))]
+        self.assertEqual(len(closings), 1)
+        self.assertIn("다음에 올 일", closings[0])
 
 
 class LookOnlyTests(unittest.TestCase):
