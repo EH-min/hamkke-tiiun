@@ -679,11 +679,26 @@ class DayCountOpeningTests(unittest.TestCase):
                     draft = opening + "잎이 여러 장 보여요.\n{아이}가 물을 부었어요."
                     self.assertEqual(graph.check_draft(self.state(draft, attempt)), {"draft_valid": True, "draft_text": draft})
 
-    def test_smile_only_on_milestone_days(self):
+    def test_smile_needs_evidence_not_milestone(self):
+        # V2.2(2026-12-19) 기대값 변경: 예전(test_smile_only_on_milestone_days)에는 근거와 상관없이 심은 날·처음 달성한 날에만
+        # '웃으며'를 남겼다. 그래서 설명에 '웃으며'가 있는 보통 날의 표정을 지웠고(개발 12장면 B08), 근거 없는 처음 달성한 날의
+        # 표정은 남겼다. 이제 날과 상관없이 사진 설명·메모의 '웃'이나 child_emotion joy가 있을 때만 남긴다
         draft = "본잎이 올라왔어요.\n{아이}가 웃으면서 물을 부었어요."
-        self.assertEqual(graph.check_draft(self.state(draft, 1))["draft_text"], "본잎이 올라왔어요.\n{아이}가 물을 부었어요.")
+        stripped = "본잎이 올라왔어요.\n{아이}가 물을 부었어요."
+        self.assertEqual(graph.check_draft(self.state(draft, 1))["draft_text"], stripped)  # 근거 없음, 보통 날: 전과 같음
         milestone = graph.check_draft(self.state(draft, 1, step="leaf", base_step="sprout"))
-        self.assertEqual(milestone["draft_text"], draft)
+        self.assertEqual(milestone["draft_text"], stripped)  # 근거 없음, 처음 달성한 날: 예전에는 남김
+        for photo in ({"subject": "both", "description": "아이가 웃으며 물을 붓고 있어요."},
+                      {"subject": "both", "description": "아이가 물을 붓고 있어요.", "child_emotion": "joy"}):
+            with self.subTest(photo=photo):
+                state = self.state(draft, 1)
+                state["analysis"] = {**state["analysis"], "photos": [photo]}
+                self.assertEqual(graph.check_draft(state)["draft_text"], draft)  # 근거 있음, 보통 날: 예전에는 지움
+        memo = {**self.state(draft, 1), "parent_context": "물 주면서 계속 웃었어요"}
+        self.assertEqual(graph.check_draft(memo)["draft_text"], draft)
+        # 표정만 쓴 줄은 근거가 없으면 뺀다(V2.2에서 더한 보호). 감정 낱말은 지금처럼 다른 검사가 맡는다
+        only_face = "본잎이 올라왔어요.\n{아이}의 얼굴에 미소가 번졌어요."
+        self.assertEqual(graph.check_draft(self.state(only_face, 1))["draft_text"], "본잎이 올라왔어요.")
 
     def test_look_only_child_line_is_dropped(self):
         draft = "본잎이 올라왔어요.\n여러 칸의 잎들을 {아이}가 가까이에서 살펴보았어요."

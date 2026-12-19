@@ -194,7 +194,9 @@ class ChildPlaceholderTests(unittest.TestCase):
 
     def test_masking_still_applies_and_names_are_restored(self):
         user = {"call_name": "하윤이", "child_name": "김하윤"}
-        state = self.state(user=user)
+        # V2.2(2026-12-19): 근거 없는 표정 줄은 빠지므로(_drop_unsupported_smile) 사진 설명에 웃는 모습을 넣었다.
+        # 이 테스트가 보는 이름 가리기·되돌리기는 그대로다. 표정 근거가 없는 경우는 test_growth_state에서 본다
+        state = self.state(user=user, description="아이가 웃으며 잎을 가리키고 있어요.")
         result = check(state, "하윤이가 잎을 가리켰어요.\n아이는 웃었어요.")
         self.assertEqual(result["draft_text"], "하윤이가 잎을 가리켰어요.\n{아이}는 웃었어요.")
         rendered = restore_child_name(mask_child_name(result["draft_text"], "하윤이", "김하윤"), "하윤이")
@@ -339,8 +341,10 @@ class GuideUnitTests(unittest.TestCase):
         state = make_state(record_date="2026-12-01", step="leaf", base_step="leaf", previous="2026-11-27",
                            photos=[photo("딜이 심긴 키트가 기기 안에서 자라고 있어요.", "plant")], stage_reason="딜 잎이 키트 위로 뻗어 있어요")
         guide = graph.draft_request(state)["guide"]
-        self.assertEqual(guide["문장 수"], "1문장")
-        self.assertEqual(len(guide["쓸 수 있는 정보"]), 1)
+        # V2.2(2026-12-19): 필수 칸은 식물 모습 하나 그대로, 선택 마무리 칸이 더해져 1문장 → 1~2문장
+        self.assertEqual(guide["문장 수"], "1~2문장")
+        self.assertEqual(len(guide["쓸 수 있는 정보"]), 2)
+        self.assertTrue(guide["쓸 수 있는 정보"][1].startswith("선택 마무리:"))
 
     def test_first_reached_comparison_is_optional(self):
         observation = {"record_date": "2026-11-21", "stage_reason": "키트의 모든 구멍이 비어 있어요"}

@@ -74,13 +74,16 @@ class GeneralActivityTests(unittest.TestCase):
 
     def test_sentence_ranges(self):
         plain = graph.draft_request(self.state(*self.CASES["observe"]))["guide"]
-        self.assertEqual(plain["문장 수"], "1문장")  # 단순한 장면은 짧게
+        # V2.2(2026-12-19): 단순한 장면의 하한은 1문장 그대로, 선택 마무리 칸으로 상한만 2(1문장 → 1~2문장)
+        self.assertEqual(plain["문장 수"], "1~2문장")
         child = graph.draft_request(self.state(*self.CASES["ruler"]))["guide"]
         # Phase 4: 아이 장면 2~3문장, "90~130자" 목표 없음. V2.1(2026-12-18 최종 후보): V2 분량(3~4문장)으로 돌아가되
-        # 칸 수(아이 행동 2절·식물 모습 = 3칸)가 상한이라 3문장, 3문장 이상일 때만 90~130자 안팎을 권한다
-        self.assertEqual(child["문장 수"], "3문장")
+        # 칸 수(아이 행동 2절·식물 모습 = 3칸)가 상한이라 3문장, 3문장 이상일 때만 90~130자 안팎을 권한다.
+        # V2.2(2026-12-19): 필수 3칸은 그대로이고 선택 마무리 칸으로 상한만 4(3문장 → 3~4문장)
+        self.assertEqual(child["문장 수"], "3~4문장")
         self.assertEqual(child["길이"], "90~130자 안팎(근거가 모자라면 더 짧게)")
-        self.assertEqual(plain["길이"], "근거만큼 짧게(길이를 채우려고 늘이지 않음)")  # 단순한 장면은 분량 목표 없음
+        # V2.2(2026-12-19): '짧게'를 뺐다(분량 목표 없음은 그대로)
+        self.assertEqual(plain["길이"], "근거만큼(길이를 채우려고 늘이지 않음)")
 
     def test_draft_without_comparison_is_accepted_without_rewrite(self):
         state = self.state(*self.CASES["ruler"])
