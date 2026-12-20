@@ -13,7 +13,7 @@
       "state": "observe",
       "headline": "싹 기다리기",
       "guide": "싹이 나오는지 살펴봐요.",
-      "child_question": "싹이 나오면 무슨 색일까?",
+      "child_question": "싹이 처음 나오면 무슨 색일 것 같아?",
       "can_complete": false,
       "fact_ids": [],
       "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"

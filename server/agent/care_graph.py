@@ -32,7 +32,7 @@ OBSERVE_COPY_CODES = {"waiting_early", "waiting", "just_sprouted", "leaf_growing
 OBSERVE_FACTS = {"waiting_early": ["germination_days"], "waiting": ["germination_days"], "leaf_growing": ["extension_pole"]}
 # ponytail: 단순 문자열 목록. 문구가 늘면 draft_banned_phrases.json처럼 설정 파일로
 BANNED = ("영양제를 더", "{", "}", "진단", "처방", "물을 부어", "물을 붓고")
-COPY_VERSION = "2026-12-15c"  # 문구·판단 규칙을 바꾸면 올린다(input_hash에 들어가 같은 날 저장 계획도 다시 계산)
+COPY_VERSION = "2026-12-20"  # 문구·판단 규칙을 바꾸면 올린다(input_hash에 들어가 같은 날 저장 계획도 다시 계산)
 
 
 @lru_cache(maxsize=1)
@@ -439,8 +439,8 @@ def compose(state: CareState) -> dict:
                   else reasons["default"].format(d=dv["d"]))
         task = _situation_task(kind, situation_copy(_growth(cultivation, today, "waiting_long")), reason)
     elif kind == "harvest_check":
-        reason = specs[kind]["reason"]["default"].format(harvest_weeks=dv["harvest_from"] // 7)
-        task = _situation_task(kind, situation_copy(_growth(cultivation, today, "harvest_check")), reason)
+        # 심은 주 수는 가이드 첫 문장에 이미 있어 이유 줄을 따로 두지 않는다 (05-agent.md 문구 표)
+        task = _situation_task(kind, situation_copy(_growth(cultivation, today, "harvest_check")), None)
     else:
         spec = specs[kind]
         state_name = chosen.get("state", "due")

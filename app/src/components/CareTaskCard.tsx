@@ -84,7 +84,7 @@ export function CareTaskCard({ image, plantName, day, progress, stepName, headli
             {keepWords(entry ? message : (task?.headline ?? headline))}
           </Text>
           {!entry && <Text style={styles.guide}>{task?.guide ?? guide}</Text>}
-          {!entry && !!task?.reason && <Text style={styles.reason}>왜 오늘인가요? · {task.reason}</Text>}
+          {!entry && !!task?.reason && <Text style={styles.reason}>{task.reason}</Text>}
           {care.plan?.source === 'care_graph' ? (
             <>
               {!entry && (

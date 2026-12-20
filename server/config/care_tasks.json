@@ -5,16 +5,16 @@
     "weekly_care": {
       "title": "물탱크 청소·영양제",
       "headline": {
-        "due": "오늘은 물탱크를 씻고 영양제를 넣는 날이에요",
-        "overdue": "물탱크 청소와 영양제를 아직 기록하지 않았어요"
+        "due": "오늘은 물탱크 청소와 영양제 날이에요",
+        "overdue": "물탱크 청소와 영양제를 챙겼나요?"
       },
-      "guide": "물탱크의 물을 버리고 씻은 뒤, 새 물과 영양제 A·B를 1개씩 넣어요. 씻고 넣는 건 보호자가 해 주세요.",
+      "guide": "남은 물을 버리고 물탱크를 씻은 뒤, 새 물과 영양제 A·B를 1개씩 넣어요. 씻고 넣는 건 보호자가 해 주세요.",
       "reason": {
         "first": "심은 지 일주일이 지나 첫 주간 관리를 할 때예요.",
-        "after": "지난 관리({last_date}) 뒤 7일이 지났어요.",
-        "overdue": "{due_date}에 할 예정이었어요. 이미 했다면 [했어요]를 눌러 주세요."
+        "after": "지난 관리({last_date}) 뒤 일주일이 지났어요.",
+        "overdue": "{due_date}에 할 일이었어요. 이미 했다면 [했어요]를 눌러 주세요."
       },
-      "child_question": "영양제 A와 B를 같이 찾아볼까?",
+      "child_question": "영양제는 어디 있을까?",
       "push": "오늘은 물탱크를 씻고 영양제를 넣는 날이에요. 넣는 건 보호자가 해 주세요.",
       "method_title": "물탱크 청소 방법",
       "method": {
@@ -38,14 +38,14 @@
     "thinning": {
       "title": "솎아주기",
       "headline": {
-        "due": "한 칸에 새싹이 몇 개 자랐나요?",
-        "overdue": "한 칸에 새싹이 몇 개 자랐나요?"
+        "due": "한 칸에 새싹이 여러 개인지 봐요",
+        "overdue": "한 칸에 새싹이 여러 개인지 봐요"
       },
       "guide": "한 구멍에 새싹이 여러 개라면 가장 튼튼한 새싹 하나만 남기고, 나머지는 보호자가 가위로 잘라 줘요.",
       "reason": {
-        "default": "새싹이 나온 지 {days}일이 지났고 아직 솎아주기 기록이 없어요."
+        "default": "새싹이 나온 지 {days}일이 지났어요."
       },
-      "child_question": "어떤 새싹이 가장 튼튼해 보이니?",
+      "child_question": "이 칸에서 어떤 새싹을 남길까?",
       "push": "새싹이 자랐어요. 한 구멍에 새싹이 여러 개인지 확인해 보세요.",
       "method_title": "솎아주기 방법",
       "method_from": "thinning",
@@ -63,9 +63,9 @@
       },
       "guide": "보호자가 전원을 끄고 연장 막대를 끼워 주세요. 너무 일찍 끼우면 빛이 멀어져요.",
       "reason": {
-        "default": "{answered_date}에 식물이 레벨 업 스티커 높이까지 자랐다고 확인해 주셨어요."
+        "default": "{answered_date}에 레벨 업 스티커 높이까지 자란 걸 확인했어요."
       },
-      "child_question": "스티커보다 얼마나 더 자랐을까?",
+      "child_question": "스티커보다 손가락 몇 개만큼 더 컸을까?",
       "method_title": "연장 막대 끼우는 방법",
       "method": {
         "steps": [
@@ -87,7 +87,7 @@
       "situation": "waiting_long",
       "reason": {
         "default": "심은 지 {d}일이 지났어요.",
-        "with_photo": "심은 지 {d}일이 지났고, 최근 사진({record_date})에서도 새싹이 보이지 않았어요."
+        "with_photo": "심은 지 {d}일이 지났는데, 최근 사진({record_date})에서도 싹이 보이지 않았어요."
       },
       "fact_ids": [
         "germination_days",
@@ -97,9 +97,6 @@
     "harvest_check": {
       "title": "수확 확인",
       "situation": "harvest_check",
-      "reason": {
-        "default": "심은 지 {harvest_weeks}주가 지났어요."
-      },
       "fact_ids": [
         "harvest_timing"
       ]
