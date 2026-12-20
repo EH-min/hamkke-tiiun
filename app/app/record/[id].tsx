@@ -261,7 +261,7 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
   const [coverChanged, setCoverChanged] = useState(false);
   const [sheet, setSheet] = useState<'step' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  // 오늘 아이와 나눈 질문 (02-ux.md S7): 초안(B·C)이고 단계 기록일 때만. 부모가 고른 단계가 바뀌면 질문도 그 단계로 다시 고른다.
+  // 오늘 아이와 나눌 질문 (02-ux.md S7): 초안(B·C)이고 단계 기록일 때만. 부모가 고른 단계가 바뀌면 질문도 그 단계로 다시 고른다.
   const { user } = useAuth();
   const today = useToday();
   const showQuestion = !manual && !free;
@@ -341,9 +341,9 @@ function Editor({ rid, record, who, manual, onSave }: { rid: string; record: Rec
         helper={manual ? undefined : '아이가 한 말을 일기에 한 줄 더해 보세요.'}
         top={
           manual ? undefined : question ? (
-            <View style={styles.questionBox} accessible accessibilityLabel={`${record.record_date === today ? '오늘' : '그날'} 아이와 나눈 질문. ${question}. 아이가 한 말을 일기에 한 줄 더해 보세요.`}>
+            <View style={styles.questionBox} accessible accessibilityLabel={`${record.record_date === today ? '오늘 아이와 나눌 질문' : '그날 아이와 나눈 질문'}. ${question}. 아이가 한 말을 일기에 한 줄 더해 보세요.`}>
               {/* 제목: 오늘 기록은 "오늘", 지난 날짜 기록은 "그날" (02-ux.md S7) */}
-              <Text style={styles.questionLabel}>{record.record_date === today ? '오늘 아이와 나눈 질문' : '그날 아이와 나눈 질문'}</Text>
+              <Text style={styles.questionLabel}>{record.record_date === today ? '오늘 아이와 나눌 질문' : '그날 아이와 나눈 질문'}</Text>
               <Text style={styles.questionText}>{`“${question}”`}</Text>
               <Text style={styles.questionHelper}>아이가 한 말을 일기에 한 줄 더해 보세요.</Text>
             </View>
