@@ -40,7 +40,7 @@ class AlbumCaptionRetryTests(unittest.TestCase):
                 models=SimpleNamespace(generate_content=self.generate)
             )
         ))
-        self.enterContext(patch.object(graph, "get_gemini_model", return_value="mock-model"))
+        self.enterContext(patch.object(graph, "get_album_gemini_model", return_value="mock-model"))
         self.enterContext(patch.object(graph, "_album_ref", return_value=album_ref))
         self.enterContext(patch.object(graph, "account_deletion_pending", return_value=False))
 
@@ -196,3 +196,42 @@ class AlbumCaptionRetryTests(unittest.TestCase):
             self.assertEqual(graph._render_album_closing(graph.FALLBACK_CLOSING[view]), graph.FALLBACK_CLOSING[view])
         self.assertNotEqual(graph.FALLBACK_BODY["child"], graph.FALLBACK_BODY["plant"])
         self.assertNotEqual(graph.FALLBACK_CLOSING["child"], graph.FALLBACK_CLOSING["plant"])
+
+
+class AlbumPlantNoteTests(unittest.TestCase):
+    """식물 모습·변화 한 줄만 근거로 보내고, 이름·사람·경로가 섞이면 빼며, 일기 본문은 보내지 않는다."""
+
+    USER = {"child_name": "테스트이름", "call_name": "테스트호칭"}
+
+    def notes(self, change_text, **extra):
+        return graph._plant_notes({"change": {"kind": "grew", "text": change_text}, **extra}, self.USER)
+
+    def test_plain_plant_lines_are_kept(self):
+        self.assertEqual(self.notes("상추 잎이  키트 위로 돋아나 있어요."), {"plant_change": "상추 잎이 키트 위로 돋아나 있어요."})
+        record = {"step": "leaf", "stage_source": "ai", "analysis": {"stage_reason": "잎이 키트를 덮고 있어요."}}
+        self.assertEqual(graph._plant_notes(record, self.USER), {"plant_look": "잎이 키트를 덮고 있어요."})
+
+    def test_unsafe_lines_are_dropped(self):
+        for text in ("테스트호칭이 본 잎이 커졌어요.", "아이가 잎을 만져요.", "엄마가 물을 줬어요.", "{아이} 옆 잎이 자랐어요.", "gs://bucket/a.jpg", ""):
+            self.assertEqual(self.notes(text), {}, text)
+        self.assertEqual(self.notes("잎이 자랐어요.", kind="free"), {})
+        self.assertEqual(graph._plant_notes({"change": None}, self.USER), {})
+
+    def test_prompt_gets_plant_line_but_not_diary_text(self):
+        state = {
+            "uid": "u", "cultivation_id": "c", "build_id": "b", "user": self.USER,
+            "grouped_records": {"leaf": [{
+                "record_id": "1", "record_date": "2040-05-10", "activities": ["observe"],
+                "change": {"kind": "grew", "text": "잎이 넓게 펼쳐졌어요."},
+                "final_text": "테스트호칭이 잎을 보며 웃었어요.",
+                "photos": [{"description": "테스트호칭이 잎을 가리켜요."}],
+            }]},
+        }
+        generate = Mock(return_value=response(chapter("leaf", "아이와 함께 잎을 살펴봤어요.", "잎이 넓게 펼쳐졌어요.")))
+        with patch.object(graph, "get_gemini_client", return_value=SimpleNamespace(models=SimpleNamespace(generate_content=generate))), \
+                patch.object(graph, "get_album_gemini_model", return_value="m"):
+            graph.write_chapters(state)
+        prompt = generate.call_args.kwargs["contents"]
+        self.assertIn("잎이 넓게 펼쳐졌어요.", prompt)
+        self.assertNotIn("테스트호칭", prompt)
+        self.assertNotIn("웃었어요", prompt)

@@ -13,7 +13,9 @@ from pydantic import BaseModel, Field, StringConstraints
 from app.firestore import get_firestore_client
 from app.models import Activity, ChangeKind
 from app.services.account_deletion import account_deletion_pending
-from app.services.gemini import get_gemini_client, get_gemini_model
+from app.services.gemini import get_album_gemini_model, get_gemini_client
+from agent.graph import PAST_LOOK_UNSAFE, past_look
+from agent.privacy import mask_child_name
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +51,7 @@ class AlbumState(TypedDict, total=False):
     build_id: str
     harvested_at: str
     harvest_confirmed_at: Any
+    user: dict[str, Any]
     active: bool
     records: list[dict[str, Any]]
     grouped_records: dict[str, list[dict[str, Any]]]
@@ -115,6 +118,7 @@ def load_context(state: AlbumState) -> dict[str, Any]:
     album_ref = user_ref.collection("albums").document(state["cultivation_id"])
     cultivation_snapshot = cultivation_ref.get()
     album_snapshot = album_ref.get()
+    user_snapshot = user_ref.get()
     if not cultivation_snapshot.exists or not album_snapshot.exists:
         return {"active": False}
     album = album_snapshot.to_dict() or {}
@@ -149,6 +153,8 @@ def load_context(state: AlbumState) -> dict[str, Any]:
         "records": records,
         "harvested_at": str(cultivation.get("harvested_at") or ""),
         "harvest_confirmed_at": album.get("created_at"),
+        # 식물 모습 한 줄에 등록된 이름·호칭이 섞였는지 거르는 데만 쓴다. Gemini에는 보내지 않는다.
+        "user": {key: (user_snapshot.to_dict() or {}).get(key, "") for key in ("child_name", "call_name")},
     }
 
 
@@ -208,6 +214,32 @@ def collect_records(state: AlbumState) -> dict[str, Any]:
         )
         return {"grouped_records": {}, "active": False}
     return {"grouped_records": grouped, "active": True}
+
+
+def _safe_plant_line(text: Any, user: dict[str, Any]) -> str | None:
+    """식물 모습 한 줄을 앨범 근거로 쓸 수 있으면 다듬어 돌려준다. 일기 '재배 기억'과 같은 기준:
+    사람·이름 자리표시·경로가 나오거나 등록된 이름·호칭이 들어 있으면 쓰지 않는다(05-agent.md, 09-privacy.md)."""
+    if not isinstance(text, str):
+        return None
+    text = " ".join(text.split())
+    if not text or len(text) > 120 or PAST_LOOK_UNSAFE.search(text):
+        return None
+    if mask_child_name(text, user.get("call_name", ""), user.get("child_name", "")) != text:
+        return None
+    return text
+
+
+def _plant_notes(record: dict[str, Any], user: dict[str, Any]) -> dict[str, str]:
+    """성장 기록의 식물 모습(단계를 믿은 기록의 AI 판단 한 줄)과 지난 기록과의 변화 한 줄만 돌려준다.
+    일기 본문과 사진 설명 원문은 보내지 않는다."""
+    if record.get("kind", "roadmap") != "roadmap":
+        return {}
+    change = record.get("change")
+    notes = {
+        "plant_look": _safe_plant_line(past_look(record), user),
+        "plant_change": _safe_plant_line(change.get("text") if isinstance(change, dict) else None, user),
+    }
+    return {key: value for key, value in notes.items() if value}
 
 
 def _diary_activities(final_text: Any) -> list[str]:
@@ -533,6 +565,7 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
                 observation["activities"] = activities
             if change_kind in get_args(ChangeKind):
                 observation["change_kind"] = change_kind
+            observation.update(_plant_notes(record, state.get("user") or {}))
             diary_activities = _diary_activities(record.get("final_text"))
             if diary_activities:
                 observation["diary_activities"] = diary_activities
@@ -545,7 +578,9 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
                 subjects[str(photo.get("subject") or "unknown")] += 1
                 emotions[str(photo.get("child_emotion") or "unknown")] += 1
                 closeup_count += int(photo.get("plant_closeup") is True)
-        preferred = sorted(observations, key=lambda entry: "diary_activities" not in entry)[:12]
+        preferred = sorted(
+            observations, key=lambda entry: ("diary_activities" not in entry, "plant_look" not in entry and "plant_change" not in entry)
+        )[:12]
         selected = sorted(preferred, key=lambda entry: entry["record_date"])
         evidence = {f"{step}-{index}": entry for index, entry in enumerate(selected, start=1)}
         overview_id = f"{step}-overview"
@@ -570,11 +605,28 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
         "단계마다 부모가 가족 앨범에 남기듯 해요체로 아이 보기와 식물 보기 글을 각각 쓰세요. "
         "두 보기의 화자는 모두 부모예요. 아이나 식물이 화자가 되어 말을 하지 않아요. "
         "아이 보기는 아이와 함께한 활동과 관찰을, 식물 보기는 부모가 지켜본 식물의 변화를 중심으로 쓰세요. "
-        "부모가 사진첩을 펼쳐 보고 기억에 남길 대목을 고르는 느낌으로, 본문을 짧은 회상 한 문단으로 쓰세요. "
+        "부모가 사진첩을 펼쳐 보고 기억에 남길 대목을 고르는 느낌으로, 본문을 회상 한 문단으로 쓰세요. "
         "기록 속 활동이나 변화에서 눈에 들어오는 대목 하나를 중심에 두고, 관련된 다른 기록을 필요할 때 덧붙이세요. "
         "날짜별로 한 문장씩 요약하거나 ‘다음 날’, ‘며칠 뒤’를 연달아 써서 일지를 재현하지 마세요. "
         "실제로 있었던 일은 기록 범위 안에서 쓰되, 사진첩을 지금 살펴보며 드는 생각은 문장에 녹여도 돼요. "
-        "근거가 충분하면 본문 두세 문장, 적으면 한 문장이면 돼요. 두 보기에서 문장을 반복하거나 사진·기록 수를 나열하지 마세요. "
+        "recorded_observations가 두 개 이상이거나 plant_look·plant_change가 하나라도 있으면 child_sentences와 plant_sentences를 각각 두 문장 이상, 세 문장까지 쓰세요. "
+        "첫 문장은 이 챕터의 중심 장면, 둘째 문장은 그 장면이 눈에 그려지는 모습(plant_look·plant_change에 적힌 잎이 난 자리, 크기, 모양, 색, 키트를 덮은 정도나 사진 속 표정), "
+        "셋째 문장은 처음과 나중의 차이나 함께 한 다른 활동이에요. "
+        "아이 보기의 둘째 문장은 아이와 함께 들여다본 식물 모습을 쓰고, 아이가 무엇을 느꼈는지는 짓지 않아요. "
+        "‘아이와 함께’는 한 챕터에 한 번만 쓰고, 문장마다 ‘~를 관찰했어요’로 끝내지 마세요. "
+        "recorded_observations가 하나이고 그 안에 모습 줄도 없을 때만 한 문장으로 끝내요. "
+        "두 보기에서 문장을 반복하거나 사진·기록 수를 나열하지 마세요. "
+        "plant_look은 그날 사진에서 본 식물 모습 한 줄, plant_change는 지난 기록과 비교한 변화 한 줄이에요. "
+        "식물 보기는 이 두 줄에 적힌 구체적인 모습(잎이 난 자리, 크기, 모양, 색, 키트를 덮은 정도)을 살려 쓰고, 적히지 않은 모습은 덧붙이지 마세요. "
+        "이 두 줄을 쓴 문장은 그 관찰의 evidence_id를 인용하세요. 두 줄에 나온 수확·솎아내기 같은 행동은 활동 코드가 있을 때만 쓰고, "
+        "두 줄이 서로 다르거나 변화 유형과 맞지 않으면 변화 유형을 따르고 그 줄은 쓰지 마세요. "
+        "두 줄을 그대로 옮겨 적지 말고, 부모가 사진을 돌아보며 말하듯 지난 일을 말하는 해요체(~었어요)로 다시 쓰세요. "
+        "비슷한 줄이 여러 개면 한 장면으로 묶어 처음과 나중의 차이를 보여 주세요(예: 작은 싹 하나가 보이던 키트가 떡잎으로 채워졌어요). "
+        "‘씨앗 키트만 보여요’처럼 보이는 것이 적으면 그 모습을 기다리던 마음으로 풀어 쓰되 없는 변화는 만들지 마세요. "
+        "아이 보기도 이 모습 하나를 아이와 함께 들여다본 장면으로 엮어 써도 돼요. "
+        "child_emotions는 사진 분석이 본 아이 표정 수예요(joy는 웃는 얼굴, surprise는 놀란 얼굴). "
+        "joy나 surprise가 1 이상인 챕터에서만 아이 보기에 ‘사진 속 아이가 환하게 웃고 있어요’처럼 사진에 보이는 표정을 쓸 수 있어요. "
+        "표정의 이유, 당시 마음, 아이가 한 말은 짓지 마세요. 이 문장은 overview_evidence_id를 인용해요. "
         "활동은 plant(씨앗 심기), water_nutrient(물·영양제 관리), thinning(솎아주기), "
         "observe(관찰), harvest_taste(수확 관련 기록), other(기타)로 기록됩니다. "
         "harvest_taste만으로 수확물을 실제로 먹었다고 단정하지 마세요. other는 구체화하지 마세요. "
@@ -595,16 +647,17 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
         "변화 유형 sprouted, more_leaves, grew, flowered, similar는 각각 싹, 잎 증가, 성장, 개화, 뚜렷한 변화 없음입니다. "
         "이 앨범은 흙을 쓰지 않는 틔운 미니 수경재배 기록입니다. 흙, 배양토, 화분을 묘사하지 마세요. "
         "step은 기록을 묶는 제목이에요. 활동이나 성장 변화의 근거가 아니에요. "
-        "예를 들어 sprout으로 묶였어도 인용한 관찰에 sprouted가 없으면 ‘싹이 났어요’, ‘싹이 튼 날’처럼 쓰지 마세요. "
+        "예를 들어 sprout으로 묶였어도 인용한 관찰에 sprouted가 없으면 ‘싹이 났어요’, ‘싹이 튼 날’, ‘싹이 돋았어요’처럼 쓰지 마세요. "
+        "이때 plant_look에 싹이 보이면 ‘작은 싹이 올라와 있었어요’처럼 사진에 보인 모습으로 쓰세요. 잎·꽃·크기도 변화 유형이 없으면 같은 방식으로 보인 모습만 써요. "
         "plant, leaf, harvest처럼 다른 단계 이름도 같은 규칙을 따라요. "
         "more_leaves가 없으면 잎이 늘었다고 하지 말고, harvest_taste가 없으면 수확했다고 하지 마세요. "
         "observe만 있다면 함께 살펴본 일이나 사진첩을 돌아보는 이야기로 쓰세요. "
         "각 활동과 변화는 해당 문장에서 인용한 recorded_observations의 코드가 뒷받침해야 해요. "
-        "날짜별 활동과 변화 유형에 나온 사실을 우선 쓰세요. 활동 코드에 없는 행동이나 도구, 장소, "
+        "날짜별 활동과 변화 유형에 나온 사실을 우선 쓰세요. 활동 코드와 plant_look·plant_change에 없는 행동이나 도구, 장소, "
         "색, 날씨, 신체 반응은 덧붙이지 마세요. 사진 집계는 장면의 세부를 추론할 근거가 아닙니다. "
         "가족이 함께 돌본 분위기는 ‘아이와 함께’처럼 자연스럽게 표현해도 좋아요. 아이 혼자 특정 행동을 했다고 단정하지 마세요. "
         "솎아주기는 ‘솎아주기를 했어요’까지만 묘사하세요. 골라낸 잎의 위치나 이유를 덧붙이지 마세요. "
-        "본문에 추가할 근거가 없으면 한 문장으로 끝내세요. 이름, 대화, 감정이나 사건을 지어내지 마세요. "
+        "문장 수를 채우려고 근거에 없는 사실을 만들지 마세요. 이름, 대화, 감정이나 사건을 지어내지 마세요. "
         "본문은 해요체로 쓰세요. child_sentences와 plant_sentences의 각 항목에 문장 하나와 그 문장을 뒷받침하는 evidence_ids를 넣어요. "
         "같은 챕터의 recorded_observations에 들어 있는 evidence_id만 그대로 인용하세요. "
         "여러 활동이 한 문장에 있으면 각 활동에 해당하는 근거를 모두 참조하세요. "
@@ -613,17 +666,17 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
         "마지막 한 줄에는 본문에 이미 나온 내용이라도 활동, 성장 변화, 당시 감정이나 날짜를 다시 적지 마세요. "
         "‘함께 관찰한 잎이 자랐네요’처럼 사건을 되풀이하지 말고, ‘이 페이지는 오래 펼쳐 두고 싶어요’처럼 지금 사진첩을 돌아보는 느낌만 써요. "
         "기록된 활동과 변화를 날짜순으로 ‘~했어요. 다음 날 ~했어요. 며칠 뒤 ~했어요’처럼 나열하지 마세요. "
-        "‘한 장씩 넘기다 보니, [이 챕터에 기록된 변화]가 보이는 사진에서 자꾸 눈이 멈춰요. "
-        "[이 챕터에 기록된 활동]을 했던 날들도 그 사진 옆에 남아 있어요’처럼, 대괄호 자리에는 이 챕터의 "
-        "recorded_observations에 있는 변화와 활동만 넣어 써요. 기록에 영양제가 없으면 영양제를 쓰지 마세요. "
-        "‘성장 과정을 지켜봤어요’, ‘차곡차곡 쌓여가요’처럼 어느 챕터에나 붙일 수 있는 표현은 피하세요. "
+        "이 챕터에서만 볼 수 있는 장면(plant_look·plant_change의 모습, 사진 속 표정, 이 챕터의 활동)을 중심에 두세요. 기록에 영양제가 없으면 영양제를 쓰지 마세요. "
+        "‘성장 과정을 지켜봤어요’, ‘차곡차곡 쌓여가요’, ‘성장의 기록’, ‘생명력을 배워요’, ‘소중한 추억’, ‘한눈에 들어와요’, "
+        "‘한 장씩 넘기다 보니’, ‘자꾸 눈이 멈춰요’, ‘생명의 신비’, ‘작은 생명’, ‘결실’처럼 어느 챕터에나 붙일 수 있는 표현은 쓰지 마세요. "
         "입력에 없는 사실은 예시에서도 가져오지 마세요. "
-        "아이의 반응, 부모가 당시 느꼈던 감정, 활동의 결과나 원인은 기록에 없으면 쓰지 마세요. "
+        "아이의 반응, 부모가 당시 느꼈던 감정, 활동의 결과나 원인은 기록에 없으면 쓰지 마세요(사진 속 표정은 위 규칙대로 쓸 수 있어요). "
         "child_closing과 plant_closing에는 사진 아래에 붙일 짧은 여운 문장을 각각 한 줄 쓰세요. "
-        "마지막 줄도 부모의 말투로 기록을 되돌아보거나 앨범에 남기는 의미를 담으세요. "
+        "마지막 줄도 부모의 말투로 기록을 되돌아보거나 앨범에 남기는 의미를 담으세요. 본문과 마지막 줄 모두 ‘~요’로 끝내고 ‘~니다’로 끝내지 마세요. "
         "예시 톤은 '작은 변화도 오래 기억해 두고 싶어요.', '사소한 순간들이 모여 우리의 계절이 돼요.'예요. "
         "예시 문장을 그대로 복제하거나 본문을 반복하지 마세요. 두 시점의 마지막 줄을 다르게 쓰세요. "
         "기록에 없는 웃음, 날씨, 나들이 같은 이야기를 마지막 줄에서도 덧붙이지 마세요. "
+        "마지막 줄에는 아이의 눈빛, 손길, 표정, 마음을 쓰지 말고 부모 자신의 마음만 써요. 위에서 쓰지 말라고 한 표현은 마지막 줄에서도 쓰지 마세요. "
         "이번 요청에 포함된 step마다 한 챕터를 만들고 step 값은 그대로 유지하세요.\n"
     )
     config = types.GenerateContentConfig(
@@ -645,7 +698,7 @@ def write_chapters(state: AlbumState) -> dict[str, Any]:
 
         pending = [entry for entry in context if len(accepted_parts[entry["step"]]) < 4]
         response = get_gemini_client().models.generate_content(
-            model=get_gemini_model(),
+            model=get_album_gemini_model(),
             contents=prompt + json.dumps(pending, ensure_ascii=False) + feedback,
             config=config,
         )
