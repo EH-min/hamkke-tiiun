@@ -418,3 +418,32 @@ class ParentVoiceTests(unittest.TestCase):
         for draft, expected in cases.items():
             with self.subTest(draft=draft):
                 self.assertEqual(graph._diary_endings(draft), expected)
+
+
+class JointActionTests(unittest.TestCase):
+    """2026-12-20: 아이와 부모님이 '함께' 한 일은 칸 하나다. 아이 칸과 다른 사람 칸으로 나누면 같은 일을 주어만 바꿔 두 번 썼다."""
+
+    def count(self, state, prefix):
+        return sum(1 for unit in guide(state)["쓸 수 있는 정보"] if unit.startswith(prefix))
+
+    def test_joint_action_is_one_shared_unit(self):
+        for text in ("아이가 웃으며 어른과 함께 씨앗 키트를 기기에 넣고 있어요.",
+                     "어른이 아이와 함께 씨앗 키트를 기기에 넣고 있어요.",
+                     "다른 사람의 손이 아이와 같이 물을 붓고 있어요."):
+            state = leaf_day(photo(text, "both"))
+            self.assertEqual(self.count(state, "아이와 부모님이 함께 한 일"), 1, text)
+            self.assertEqual(self.count(state, "다른 사람의 행동"), 0, text)
+            self.assertEqual(self.count(state, "아이의 행동"), 0, text)
+
+    def test_same_action_in_another_photo_folds_into_joint_unit(self):
+        state = leaf_day(photo("아이가 어른과 함께 씨앗 키트를 넣고 있어요.", "both"), photo("아이가 씨앗 키트를 넣고 있어요."))
+        self.assertEqual(self.count(state, "아이와 부모님이 함께 한 일"), 1)
+        self.assertEqual(self.count(state, "아이의 행동"), 0)
+
+    def test_separate_actions_keep_separate_units(self):
+        state = leaf_day(photo("아이가 물을 붓고 있고, 어른이 키트를 잡고 있어요.", "both"))
+        self.assertEqual(self.count(state, "아이와 부모님이 함께 한 일"), 0)
+        self.assertEqual(self.count(state, "아이의 행동"), 1)
+        self.assertEqual(self.count(state, "다른 사람의 행동"), 1)
+        hands = leaf_day(photo("다른 사람의 손이 가위로 새싹을 다듬고 있어요.", "plant"))
+        self.assertEqual(self.count(hands, "아이와 부모님이 함께 한 일"), 0)

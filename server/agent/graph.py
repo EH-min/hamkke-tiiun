@@ -1505,6 +1505,12 @@ DESC_ACTION = re.compile(
 )
 DESC_OTHER_SUBJECT = re.compile(r"어른|엄마|아빠|보호자|가족|다른 사람|손이")
 DESC_CHILD_SUBJECT = re.compile(r"아이(?:가|는|도)")
+DESC_CHILD_WORD = re.compile(r"아이(?![콘템디])")
+JOINT_WORD = re.compile(r"함께|같이")
+# 함께 한 동작의 열쇠를 아이 동작과 맞추려고 '어른과 함께'·'어른이 아이와 같이' 같은 말을 걷어 낸다
+JOINT_PHRASE = re.compile(
+    r"(?:아이|어른|엄마|아빠|보호자|가족|다른 사람(?:의 손)?)(?:이|가|은|는|와|과|이랑|랑|하고)?\s*(?:함께|같이)?\s*"
+)
 DESC_PLANT = re.compile(r"잎|싹|꽃|봉오리|줄기|열매|토마토|키트|구멍")
 
 
@@ -1616,23 +1622,34 @@ def scene_evidence(state: AgentState, analysis: dict[str, Any]) -> dict[str, Any
         shows_child = any(DESC_CHILD_SUBJECT.search(text) for text in descriptions)
     plant_base = PRODUCT_NAME.sub(lambda m: m.group("base"), str((state.get("cultivation") or {}).get("plant_name", ""))).strip()
     plant_words = re.compile(DESC_PLANT.pattern + (f"|{re.escape(plant_base)}" if plant_base else ""))
-    child_actions, other_actions = [], []
+    child_actions, other_actions, joint_actions = [], [], []
     for text in descriptions:
         keys = []
         for clause, subject in _description_clauses(text):
-            if DESC_ACTION.search(clause) and subject == "child":
+            if not DESC_ACTION.search(clause):
+                continue
+            # 2026-12-20: 아이와 다른 사람이 '함께' 한 동작은 한 칸이다. 아이 칸과 다른 사람 칸에 나눠 넣으면
+            # "아이가 부모님과 함께 넣었어요. / 부모님도 아이와 함께 넣었어요."처럼 같은 일을 주어만 바꿔 두 번 썼다(에뮬 심기 사진)
+            if shows_child and JOINT_WORD.search(clause) and DESC_OTHER_SUBJECT.search(clause) and DESC_CHILD_WORD.search(text):
+                key = _action_key("아이가 " + JOINT_PHRASE.sub("", clause))
+                if key not in joint_actions:
+                    joint_actions.append(key)
+            elif subject == "child":
                 keys.append(_action_key(clause))
-            elif DESC_ACTION.search(clause) and subject == "other":
+            elif subject == "other":
                 other_actions.append(clause)
         # 2026-12-20: 사진 두 장에 같은 동작(물 붓기 두 번)이면 칸 하나. 칸이 둘이면 같은 행동을 두 문장으로 썼다.
         # "물병을 들고 물을 붓고"의 들고는 뒤 동작의 준비라 같은 사진에 다른 동작이 있으면 세지 않는다
         if any(key not in HOLD_KEY for key in keys):
             keys = [key for key in keys if key not in HOLD_KEY]
         child_actions.extend(key for key in keys if key not in child_actions)
+    # 함께 한 동작과 같은 아이 동작(같은 사진이든 다른 사진이든)은 함께 칸 하나로 쓴다
+    child_actions = [key for key in child_actions if key not in joint_actions]
     return {
         "shows_child": bool(shows_child),
         "child_actions": len(child_actions) if shows_child else 0,
         "other_action": bool(other_actions),
+        "joint_action": bool(joint_actions),
         "plant_views": sum(1 for text in descriptions if plant_words.search(text)),
         "tasting": "harvest_taste" in (analysis.get("activities") or [])
         or any(re.search(r"맛보|먹", text) for text in descriptions),
@@ -1652,10 +1669,11 @@ def draft_guide(
     first = facts.get("처음 달성한 단계")
     planting = facts.get("심은 지 며칠째") == "심은 날"
     past = "지난 기록 모습" in facts or "재배 기억" in facts or "change" in analysis
+    joint = evidence["joint_action"]
     child_action = evidence["child_actions"] > 0
-    child_look = not child_action and evidence["child_looks"]
+    child_look = not child_action and not joint and evidence["child_looks"]
     expression = _child_expression(analysis, parent_context) if evidence["shows_child"] else None
-    family = evidence["other_action"] and evidence["shows_child"]
+    family = (evidence["other_action"] or joint) and evidence["shows_child"]
     flower = _is_flower(state)
     descriptions = [str(p.get("description") or "") for p in analysis.get("photos") or [] if isinstance(p, dict)]
     # 수확 단계 ≠ 수확한 일(Phase 4). 수확 회상형은 오늘 사진에 수확·맛보기 근거가 있을 때만 고른다.
@@ -1682,6 +1700,8 @@ def draft_guide(
     # 순서는 우선순위대로다(아이 행동 → 표정 → 식물 → 경험 → 메모·날짜 → 선택 칸)
     units: list[str] = []
     optional = attached = 0
+    if joint:
+        units.append("아이와 부모님이 함께 한 일(한 문장에 '{아이}가 부모님과 함께 …'처럼 쓰고, 같은 일을 주어만 바꿔 다시 쓰지 않음)")
     if child_action:
         units.extend(["아이의 행동(사진 설명에서 주어가 아이인 동작, 적힌 단계까지만)"] * min(evidence["child_actions"], 2))
     elif child_look:
