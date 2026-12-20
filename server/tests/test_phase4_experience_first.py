@@ -74,13 +74,18 @@ class GeneralActivityTests(unittest.TestCase):
 
     def test_sentence_ranges(self):
         plain = graph.draft_request(self.state(*self.CASES["observe"]))["guide"]
-        self.assertEqual(plain["문장 수"], "1문장")  # 단순한 장면은 짧게
+        # V2.2(2026-12-19): 단순한 장면의 하한은 1문장 그대로, 선택 마무리 칸으로 상한만 2(1문장 → 1~2문장)
+        # 2026-12-20: 선택 마무리는 처음 달성한 날·첫 수확 날에만 있어 보통 날은 다시 1문장
+        self.assertEqual(plain["문장 수"], "1문장")
         child = graph.draft_request(self.state(*self.CASES["ruler"]))["guide"]
         # Phase 4: 아이 장면 2~3문장, "90~130자" 목표 없음. V2.1(2026-12-18 최종 후보): V2 분량(3~4문장)으로 돌아가되
-        # 칸 수(아이 행동 2절·식물 모습 = 3칸)가 상한이라 3문장, 3문장 이상일 때만 90~130자 안팎을 권한다
+        # 칸 수(아이 행동 2절·식물 모습 = 3칸)가 상한이라 3문장, 3문장 이상일 때만 90~130자 안팎을 권한다.
+        # V2.2(2026-12-19): 필수 3칸은 그대로이고 선택 마무리 칸으로 상한만 4(3문장 → 3~4문장)
+        # 2026-12-20: 선택 마무리는 처음 달성한 날·첫 수확 날에만 있어 보통 날은 다시 3문장
         self.assertEqual(child["문장 수"], "3문장")
         self.assertEqual(child["길이"], "90~130자 안팎(근거가 모자라면 더 짧게)")
-        self.assertEqual(plain["길이"], "근거만큼 짧게(길이를 채우려고 늘이지 않음)")  # 단순한 장면은 분량 목표 없음
+        # V2.2(2026-12-19): '짧게'를 뺐다(분량 목표 없음은 그대로)
+        self.assertEqual(plain["길이"], "근거만큼(길이를 채우려고 늘이지 않음)")
 
     def test_draft_without_comparison_is_accepted_without_rewrite(self):
         state = self.state(*self.CASES["ruler"])
@@ -162,8 +167,10 @@ class MilestoneTests(unittest.TestCase):
         facts = graph.draft_facts(state)
         self.assertIn("꽃봉오리가 보였을 때", facts["재배 기억"])
         # 지난 꽃봉오리와 잇는 문장(날 수 없음)은 다시 쓰지 않고 통과
-        draft = "지난번에 보았던 꽃봉오리가 오늘은 분홍색 꽃으로 피어 있네요."
+        draft = "지난번에 보았던 꽃봉오리가 오늘은 분홍색 꽃으로 피어 있어요."
         self.assertEqual(check(state, draft), {"draft_valid": True, "draft_text": draft})
+        # 2026-12-20: 구경하는 말투 '~네요'는 같은 뜻의 '~어요'로 고친다(다시 쓰지 않음)
+        self.assertEqual(check(state, draft.replace("있어요", "있네요"))["draft_text"], draft)
         # 날짜 말은 코드가 고치거나 지우지 않는다(Phase 4.2. 쓰지 않게 하는 일은 프롬프트·작성 안내). 다시 쓰기도 없다
         self.assertEqual(check(state, "7일 만에 분홍색 꽃이 피었어요."), {"draft_valid": True, "draft_text": "7일 만에 분홍색 꽃이 피었어요."})
 

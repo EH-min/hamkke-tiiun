@@ -1361,7 +1361,7 @@ def _join_broken_lines(text: str) -> str:
 
 def normalize_draft(text: str, state: AgentState) -> str:
     """유형 1(코드로 고치는 단순 오류): 줄 쪼개기, 등록 이름,
-    (Phase 2.3) 아이 자리·조사, '다른 사람의 손이', 근거 없는 태도 부사, (Phase 4.2) 근거 없는 '처음'.
+    (Phase 2.3) 아이 자리·조사, '다른 사람의 손이', 근거 없는 태도 부사, (Phase 4.2) 근거 없는 '처음', (V2.2) 근거 없는 '어른'.
     날짜·기간은 고치지 않는다(Phase 4.2, "0일째" 줄만 뺀다). Gemini를 다시 부르지 않는다."""
     text = _join_broken_lines(text)
     plant_name = str((state.get("cultivation") or {}).get("plant_name", ""))
@@ -1373,7 +1373,9 @@ def normalize_draft(text: str, state: AgentState) -> str:
         )
     text = _normalize_first_word(text, state, facts)
     text = _normalize_child_placeholder(text, state)
-    text = OTHER_HAND.sub("누군가 ", text)
+    text = OTHER_HAND.sub("부모님이 ", text)
+    text = _plain_parent(_adult_to_parent(text))
+    text = _diary_endings(text)
     text = _drop_unsupported_manner(text, state)
     return _drop_zero_day_lines(text)
 
@@ -1389,9 +1391,52 @@ OTHER_CHILD_BEFORE = re.compile(
 # call_name은 받침 없는 호칭이다(03-data-model.md: 하윤 → 하윤이). {아이} 뒤에는 받침 없는 조사가 맞다.
 PLACEHOLDER_PARTICLE = re.compile(r"\{아이\}이?(?P<particle>은|을|과|이랑|가|는|를|와|랑|의|도)(?![가-힣])")
 PLACEHOLDER_PARTICLE_FIX = {"은": "는", "을": "를", "과": "와", "이랑": "랑"}
-# 1차 분석은 화면 밖 손을 "다른 사람의 손이"로 쓴다(understand.txt). 일기에 그대로 옮기면 어색해 "누군가"로 바꾼다.
-# 엄마·아빠로 정하지 않는다
+# 1차 분석은 화면 밖 손을 "다른 사람의 손이"로 쓴다(understand.txt). 일기에 그대로 옮기면 어색해 바꾼다.
+# 2026-12-20(사용자 결정): 가족 앨범 일기라 손만 보여도 "부모님이"로 쓴다(예전: "누군가"). 엄마·아빠로 정하지 않는다
 OTHER_HAND = re.compile(r"다른 사람(?:의 손)?(?:이|가)\s+")
+# 2026-12-20: 일기에서는 다른 사람('어른', 손만 보이는 사람)을 '부모님'으로 쓴다(사용자 결정. 예전 V2.2는 근거에 '어른'이
+# 없으면 "누군가"·"함께"로 바꿨다). 엄마·아빠는 지금처럼 DETAIL_CHECKS가 근거를 본다. 프롬프트·작성 안내가 먼저 '부모'로 쓰게 하고,
+# 모델이 설명을 그대로 옮겨 '어른'이 남은 경우만 받침에 맞는 조사와 함께 바꾼다. '어른스럽다'처럼 조사가 아닌 말이
+# 붙은 낱말은 바꾸지 않는다
+ADULT_WORD = re.compile(r"(?<![가-힣])어른(?=[^가-힣]|이|은|을|과|의|도|에게|한테|하고|만|$)")
+# 모델이 '부모'로 쓴 경우 '부모님'으로 높이고 받침에 맞게 조사를 고친다("부모가"→"부모님이", "부모와"→"부모님과")
+PARENT_WORD = re.compile(r"(?<![가-힣])부모(?!님)(?P<particle>가|는|를|와|랑|의|도|에게|한테|하고|만)?(?![가-힣])")
+PARENT_PARTICLE_FIX = {"가": "이", "는": "은", "를": "을", "와": "과", "랑": "이랑"}
+
+
+# 2026-12-20(사용자 결정): 보호자가 자기 일을 쓰는 일기라 '부모님'을 높이지 않는다. 프롬프트가 먼저 막고,
+# 남은 '께서'·'~셨'만 '부모님'이 든 줄에서 고친다
+PARENT_KESEO = re.compile(r"부모님께서(?P<particle>도|는)?")
+HONORIFIC_PAST = (("하셨", "했"), ("주셨", "줬"), ("보셨", "봤"), ("오셨", "왔"), ("으셨", "었"), ("셨", "었"))
+# 보호자가 직접 남기는 일기라 옆에서 구경하는 '~네요'는 쓰지 않는다(프롬프트). 남은 것 가운데 바꿔도 뜻이 같은
+# 끝만 고친다: 받침 ㅆ인 글자(있·었·왔·졌…) + 네요 → 어요, 하네요 → 해요, 보네요 → 봐요. 그 밖의 '~네요'는 그대로 둔다
+NEYO = re.compile(r"(?P<before>[가-힣])네요")
+
+
+def _has_ss_final(char: str) -> bool:
+    return (ord(char) - 0xAC00) % 28 == 20  # 한글 음절의 받침 번호 20 = ㅆ
+
+
+def _plain_parent(text: str) -> str:
+    lines = []
+    for line in text.split("\n"):
+        if "부모님" in line:
+            line = PARENT_KESEO.sub(lambda m: "부모님" + {"도": "도", "는": "은"}.get(m.group("particle") or "", "이"), line)
+            for honor, plain in HONORIFIC_PAST:
+                line = line.replace(honor, plain)
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _diary_endings(text: str) -> str:
+    text = NEYO.sub(lambda m: m.group("before") + ("어요" if _has_ss_final(m.group("before")) else "네요"), text)
+    return text.replace("하네요", "해요").replace("보네요", "봐요")
+
+
+def _adult_to_parent(text: str) -> str:
+    """'어른'·'부모' → '부모님'. 어른과 부모님은 둘 다 받침으로 끝나 '어른'의 조사는 그대로 맞는다."""
+    text = ADULT_WORD.sub("부모님", text)
+    return PARENT_WORD.sub(lambda m: "부모님" + PARENT_PARTICLE_FIX.get(m.group("particle") or "", m.group("particle") or ""), text)
 # 사진만으로 알 수 없는 태도 부사. 사진 설명·보호자 메모에 같은 말(어간)이 없으면 그 낱말만 지운다(파일럿 A02·B01 "조심스럽게").
 # 금지 표현(draft_banned_phrases.json)에 있는 말("정성껏", "꼼꼼히 살펴보")은 지금처럼 다시 쓰게 하려고 넣지 않는다.
 MANNER_WORDS = {
@@ -1481,6 +1526,87 @@ def _description_clauses(description: str) -> list[tuple[str, str | None]]:
     return result
 
 
+# V2.2(2026-12-19): 아이가 하는 일이 '보기'뿐인 사진. 설명의 보는 동작과 같은 갈래의 말만 일기에 남긴다
+# (설명 "살펴보고" → 일기 "살펴봤어요"는 남기고 "바라봤어요"는 뺀다). 다른 동작이 있으면 보기만 한 줄은 지금처럼 뺀다
+LOOK_FAMILIES = {
+    "살펴": re.compile(r"살펴|살폈"),
+    "들여다": re.compile(r"들여다"),
+    "관찰": re.compile(r"관찰"),
+    "바라": re.compile(r"바라보|바라봤"),
+}
+# 아이 표정 낱말. '갸웃'처럼 낱말 가운데의 '웃'과 '웃지 않고'·'안 웃고' 같은 부정은 표정이 아니다(V2.2 독립 리뷰)
+SMILE_WORD = re.compile(r"(?<![가-힣])(?<!안\s)(?:웃(?!지\s*(?:는|도)?\s*(?:않|못|말))|미소)")
+SURPRISE_WORD = re.compile(r"(?<![가-힣])(?<!안\s)놀(?:라|란|랐)(?!지\s*(?:는|도)?\s*(?:않|못))")
+
+
+def _child_look_families(analysis: dict[str, Any]) -> set[str]:
+    """사진 설명에서 주어가 아이인 보는 동작의 갈래. 아이의 다른 동작(DESC_ACTION)이 하나라도 있으면 빈 집합이다."""
+    families: set[str] = set()
+    for photo in analysis.get("photos") or []:
+        if not isinstance(photo, dict):
+            continue
+        for clause, subject in _description_clauses(str(photo.get("description") or "")):
+            if subject != "child":
+                continue
+            if DESC_ACTION.search(clause):
+                return set()
+            families |= {name for name, pattern in LOOK_FAMILIES.items() if pattern.search(clause)}
+    return families
+
+
+def _child_clause_has(text: str, word: re.Pattern, memo: bool = False) -> bool:
+    """주어가 아이인 절(_description_clauses)에 그 낱말이 있는지. 다른 사람의 표정은 아이의 근거가 아니다.
+    보호자 메모는 주어를 흔히 빼므로 주어가 없는 절도 아이의 것으로 본다(memo=True)."""
+    return any(
+        word.search(clause) and (subject == "child" or (memo and subject is None))
+        for clause, subject in _description_clauses(text)
+    )
+
+
+def _child_expression(analysis: dict[str, Any], parent_context: str = "") -> str | None:
+    """근거가 있는 아이 표정: "smile" | "surprise" | None. parent_context는 이름을 {아이}로 가린 메모다.
+    근거: 사진 설명·메모에서 주어가 아이인 절의 표정 낱말, 또는 child_emotion. child_emotion은 Cloud Vision이
+    child·both 사진의 '어느 얼굴'에서든 기쁨·놀람 가능성을 본 값이라(understand_photos_node) 아이 얼굴인지 모른다.
+    그래서 사진 설명에 다른 사람이 없을 때만 근거로 쓴다. 웃음이 놀람보다 먼저다."""
+    memo = parent_context.replace("{아이}", "아이")
+    photos = [photo for photo in analysis.get("photos") or [] if isinstance(photo, dict)]
+    for kind, word, emotion in (("smile", SMILE_WORD, "joy"), ("surprise", SURPRISE_WORD, "surprise")):
+        if _child_clause_has(memo, word, memo=True):
+            return kind
+        for photo in photos:
+            description = str(photo.get("description") or "")
+            if _child_clause_has(description, word):
+                return kind
+            others = DESC_OTHER_SUBJECT.search(re.sub(r"아이(?:의)? 손이", "아이가", description))
+            if photo.get("child_emotion") == emotion and not others:
+                return kind
+    return None
+
+
+# 식물 부위 갈래. 근거에 서로 다른 부위가 둘 이상 보이면(잎과 열매처럼) 식물 모습을 한 문장 더 쓸 수 있다(선택)
+PLANT_PARTS = (re.compile(r"잎|싹"), re.compile(r"줄기|꽃대"), re.compile(r"봉오리"), re.compile(r"꽃(?!봉오리|대)"), re.compile(r"열매"))
+
+
+def _plant_part_count(analysis: dict[str, Any]) -> int:
+    texts = [str(photo.get("description") or "") for photo in analysis.get("photos") or [] if isinstance(photo, dict)]
+    texts.append(str(analysis.get("stage_reason") or ""))
+    joined = " ".join(texts)
+    return sum(1 for pattern in PLANT_PARTS if pattern.search(joined))
+
+
+ACTION_AUX = re.compile(r"^(?:있|하고|해|주|보)")
+HOLD_KEY = {"들고", "쥐고", "잡고", "들어"}
+
+
+def _action_key(clause: str) -> str:
+    """같은 동작인지 가르는 열쇠: 고정 동작 코드(물 주기·자로 재기 등)가 있으면 코드, 없으면 마지막 동사의 앞 두 글자."""
+    codes = _child_action_codes([clause if DESC_CHILD_SUBJECT.search(clause) else "아이가 " + clause])
+    if codes:
+        return codes[0]
+    words = [w for w in re.findall(r"[가-힣]+", clause) if not ACTION_AUX.match(w)]
+    return words[-1][:2] if words else clause
+
+
 def scene_evidence(state: AgentState, analysis: dict[str, Any]) -> dict[str, Any]:
     """사진 설명에서 아이 행동·다른 사람의 행동·식물 모습이 있는지 찾는다. 장면 고르기와 근거 칸 수에 쓴다."""
     photos = [photo for photo in analysis.get("photos") or [] if isinstance(photo, dict)]
@@ -1492,11 +1618,17 @@ def scene_evidence(state: AgentState, analysis: dict[str, Any]) -> dict[str, Any
     plant_words = re.compile(DESC_PLANT.pattern + (f"|{re.escape(plant_base)}" if plant_base else ""))
     child_actions, other_actions = [], []
     for text in descriptions:
+        keys = []
         for clause, subject in _description_clauses(text):
             if DESC_ACTION.search(clause) and subject == "child":
-                child_actions.append(clause)
+                keys.append(_action_key(clause))
             elif DESC_ACTION.search(clause) and subject == "other":
                 other_actions.append(clause)
+        # 2026-12-20: 사진 두 장에 같은 동작(물 붓기 두 번)이면 칸 하나. 칸이 둘이면 같은 행동을 두 문장으로 썼다.
+        # "물병을 들고 물을 붓고"의 들고는 뒤 동작의 준비라 같은 사진에 다른 동작이 있으면 세지 않는다
+        if any(key not in HOLD_KEY for key in keys):
+            keys = [key for key in keys if key not in HOLD_KEY]
+        child_actions.extend(key for key in keys if key not in child_actions)
     return {
         "shows_child": bool(shows_child),
         "child_actions": len(child_actions) if shows_child else 0,
@@ -1504,6 +1636,8 @@ def scene_evidence(state: AgentState, analysis: dict[str, Any]) -> dict[str, Any
         "plant_views": sum(1 for text in descriptions if plant_words.search(text)),
         "tasting": "harvest_taste" in (analysis.get("activities") or [])
         or any(re.search(r"맛보|먹", text) for text in descriptions),
+        "child_looks": bool(shows_child) and bool(_child_look_families(analysis)),
+        "plant_parts": _plant_part_count(analysis),
     }
 
 
@@ -1519,6 +1653,8 @@ def draft_guide(
     planting = facts.get("심은 지 며칠째") == "심은 날"
     past = "지난 기록 모습" in facts or "재배 기억" in facts or "change" in analysis
     child_action = evidence["child_actions"] > 0
+    child_look = not child_action and evidence["child_looks"]
+    expression = _child_expression(analysis, parent_context) if evidence["shows_child"] else None
     family = evidence["other_action"] and evidence["shows_child"]
     flower = _is_flower(state)
     descriptions = [str(p.get("description") or "") for p in analysis.get("photos") or [] if isinstance(p, dict)]
@@ -1539,16 +1675,34 @@ def draft_guide(
     elif child_action:
         scene, (low, high) = "B", (3, 4)
     else:
-        scene, (low, high) = "A", (2, 3 if past else 2)
+        # V2.2: 식물만 있는 날도 선택 칸(마무리·다른 부위)이 있으면 3문장까지 쓸 수 있다. 하한은 그대로 칸 수다
+        scene, (low, high) = "A", (2, 3)
     # 쓸 수 있는 정보를 칸으로 센다. 칸 하나에 문장 하나이고, 문장 수는 칸 수를 넘지 않는다(Phase 2.3).
-    # 식물 모습은 근거가 몇 개든 한 칸이다. 순서는 우선순위대로다(아이 행동 → 식물 → 경험 → 메모·날짜)
+    # 식물 모습은 근거가 몇 개든 한 칸이다(V2.2: 서로 다른 부위가 보이면 선택 칸 하나를 더한다).
+    # 순서는 우선순위대로다(아이 행동 → 표정 → 식물 → 경험 → 메모·날짜 → 선택 칸)
     units: list[str] = []
+    optional = attached = 0
     if child_action:
         units.extend(["아이의 행동(사진 설명에서 주어가 아이인 동작, 적힌 단계까지만)"] * min(evidence["child_actions"], 2))
+    elif child_look:
+        # V2.2: 아이가 보기만 하는 사진에서 그 모습을 지우면 아이가 일기에서 사라진다(개발 12장면 A01·A07)
+        units.append("아이가 보는 모습(사진 설명의 보는 동작 그대로, 무엇을 보는지 넣어서)")
+    if expression:
+        # V2.2: 표정은 근거가 있으면 날과 상관없이 쓸 수 있다(예전에는 심은 날·처음 달성한 날만, 개발 12장면 B08).
+        # 독립 리뷰: 선택 칸이다. 하한에 넣지 않아 표정을 매번 쓰게 하거나 행동보다 앞세우지 않는다
+        # 2026-12-20: 표정은 행동 문장에 붙이는 말이라 문장 칸으로 세지 않는다. 세면 남는 칸에 같은 보기·물 붓기를
+        # 한 번 더 썼다(시연 재배 합성 재현 12/7·12/17)
+        attached += 1
+        units.append("선택: 아이의 표정(" + ("웃는 얼굴" if expression == "smile" else "놀란 얼굴")
+                     + ". 행동 문장에 짧게 붙이고, 쓰지 않아도 됨)")
     if evidence["other_action"]:
-        units.append("다른 사람의 행동(아이와 다른 문장에. '어른'이라고 적혀 있으면 어른, 손만 보이면 주어 없이)")
+        units.append("다른 사람의 행동(아이와 다른 문장에. 어른이든 손만 보이든 '부모님'으로, 높이지 않고)")
     if analysis.get("stage_reason") or evidence["plant_views"]:
-        units.append("오늘 식물 모습(stage_reason과 사진 설명을 합쳐 한 번만" + (", 오늘 처음 보인 모습이 있으면 그것)" if first else ")"))
+        units.append("오늘 식물 모습(사진 설명과 stage_reason을 합쳐 한 번만, stage_reason 문장을 그대로 옮기지 않음"
+                     + (", 오늘 처음 보인 모습이 있으면 그것)" if first else ")"))
+        if evidence["plant_parts"] >= 2:
+            optional += 1
+            units.append("선택: 앞 문장과 다른 부위의 식물 모습(잎 다음 열매처럼, 같은 모습을 바꿔 쓰지 않음)")
     if evidence["tasting"] and step == "harvest" and not child_action:
         units.append("수확하거나 맛본 장면(사진 설명에 있는 만큼만)")
     if parent_context.strip():
@@ -1558,19 +1712,29 @@ def draft_guide(
     if "다음에 올 일" in facts:
         units.append("다음에 올 일(마지막에 짧게)")
     # 지난 기록은 선택 정보다(Phase 4). 칸 수(최소 문장 수)에 넣지 않고, 쓰지 않았다고 다시 쓰게 하지 않는다
-    optional = 1 if past else 0
     if past:
+        optional += 1
         units.append("선택: 지난 모습 하나와 오늘 모습 잇기(자연스럽게 이어질 때만 한 문장, 날짜·기록 이야기 없이)")
     if first:
         units.append(f"처음 눈에 띈 모습이나 경험({first}). 오늘 모습과 겹치면 한 문장에 합칩니다.")
-    required_units = len(units) - optional
+    # V2.2: 보호자의 가벼운 궁금함·기대 한 문장(선택). "다음에 올 일"이 마무리를 맡는 날과 자유 기록에는 두지 않는다.
+    # 2026-12-20: 보통 날에도 두면 연속 기록 10편 중 6편이 "…궁금해요"로 끝났다(시연 재배 합성 재현). 새 단계를 처음
+    # 맞은 날과 첫 수확 날에만 둔다. 지난 일기 본문은 넘기지 않으므로(load_context) 날로만 가른다
+    if not is_free_record and "다음에 올 일" not in facts and (first or first_harvest):
+        optional += 1
+        units.append("선택 마무리: 지금 보이는 모습에 대한 보호자의 가벼운 궁금함이나 기대 한 문장(쓰지 않아도 됨)")
+    required_units = len(units) - optional - attached
     high = max(1, min(high, required_units + optional))
     low = max(1, min(low, required_units, high))
     avoid = []
     if not evidence["shows_child"]:
         avoid.append("아이의 행동이나 표정: 사진에 아이가 없습니다")
-    elif not child_action:
+    elif not child_action and not child_look:
         avoid.append("'살펴봤어요'·'관찰했어요'처럼 아이가 보기만 한 문장")
+    if evidence["shows_child"] and not expression:
+        avoid.append("아이의 표정('웃으며', '미소', '놀란 얼굴'): 사진 설명에 아이의 표정이 없습니다")
+    elif expression == "surprise":
+        avoid.append("'웃으며'·'미소': 근거에 있는 표정은 놀란 얼굴입니다")
     if not past:
         avoid.append("지난 모습과의 비교('지난번엔', '더 자라'): 견줄 근거가 없습니다")
     # Phase 4.2: 날짜·기간은 앱이 보여 준다. 심은 날에도 "심은 지 N일째"는 쓰지 않는다("심은 날"은 정보 칸에 있음)
@@ -1582,14 +1746,109 @@ def draft_guide(
         if not _bloom_seen(_bloom_texts(state)):
             avoid.append("꽃이 피었다는 말: 오늘 근거에는 꽃봉오리까지만 있습니다")
     name, order = SCENE_STRATEGIES[scene]
+    # 재배 시작 장면(아이가 씨앗 키트를 넣는 첫 기록)만 작성 안내를 바꾼다. 그 밖의 장면은 V2.2 그대로다
+    start = _kit_start(state, analysis, facts, is_free_record, descriptions)
+    if start:
+        return _kit_start_guide(scene, name, start, expression, parent_context, first, avoid)
     return {
         "장면": f"{scene} {name}",
         "쓰는 순서": order,
         "문장 수": f"{low}문장" if low == high else f"{low}~{high}문장",
-        "길이": "90~130자 안팎(근거가 모자라면 더 짧게)" if low >= 3 else "근거만큼 짧게(길이를 채우려고 늘이지 않음)",
+        "길이": "90~130자 안팎(근거가 모자라면 더 짧게)" if low >= 3 else "근거만큼(길이를 채우려고 늘이지 않음)",
         **({"꼭 쓸 것": [f"오늘 눈에 띈 모습이나 경험({first}). 시점은 단정하지 않습니다."]} if first else {}),
         "쓸 수 있는 정보": units,
         "쓰지 않을 것": avoid,
+    }
+
+
+# 재배 시작 장면(2026-12-19). 실제 앱의 청치마상추 키트 설치 일기가 "{아이}가 어른과 함께 … 넣었어요. {아이}가 … 붓고 있어요.
+# 키트의 모든 구멍이 비어 있고 아직 싹은 보이지 않아요."처럼 분석 결과를 늘어놓았다. 이 장면만 "재배 시작 → 아이가 한 일 →
+# 가벼운 기대" 순서로 쓰게 한다. 판단은 이미 있는 값(사실값의 심은 날, 성장 단계, 앞선 기록, 사진 설명의 아이 절)만 쓴다.
+# 씨앗 키트를 넣는 동작(아이 혼자 또는 아이가 다른 사람과 함께 주어인 끝낸 절). MEMORY_ACTIONS의 plant_kit은 "씨앗 키트를 틔운 미니 기기에 넣고"처럼
+# 사이 낱말이 많으면 놓치지만, 재배 기억에 쓰는 값이라 바꾸지 않고 이 장면 판단에만 넓게 본다
+# 키트 자체가 목적어일 때만(키트를/키트도 … 넣다). "키트 구멍에 씨앗을 넣다"처럼 다른 목적어가 끼면 키트 설치가 아니다
+KIT_PUT = re.compile(r"키트(?:를|도)\s(?:(?![을를]\s).)*?(?:넣|끼우|끼워|꽂)")
+# 아이가 다른 사람과 함께 넣은 공동 행동(재배 시작 분기 안에서만 쓴다. 공통 아이 행동 추출은 그대로)
+KIT_TOGETHER = re.compile(
+    r"(?:아이(?:가|는)\s+(?:어른|엄마|아빠|보호자|가족|다른 사람)(?:과|와|이랑|랑|하고)"
+    r"|아이(?:와|랑|하고)\s+(?:어른|엄마|아빠|보호자|가족|다른 사람)(?:이|가))\s+(?:함께|같이)"
+)
+# 교체·다시 넣기 근거가 적혀 있으면 심은 날·첫 기록이어도 시작 장면으로 보지 않는다
+KIT_REDO = re.compile(r"다시|교체|바꾸|바꿔|바꿨|기존|원래|재설치")
+
+
+def _kit_start(
+    state: AgentState, analysis: dict[str, Any], facts: dict[str, str], is_free_record: bool, descriptions: list[str]
+) -> dict[str, bool] | None:
+    """재배를 시작하는 장면인지. 모두 맞을 때만 값을 돌려준다(아니면 None → V2.2 작성 안내 그대로).
+    - 보호자 시점, 성장 기록(자유 기록 아님), 단계가 씨앗 심기·싹 기다리기(성장 단계 판정은 그대로 쓴다)
+    - 사진 설명에 아이가 씨앗 키트 자체를 기기에 넣는 끝낸 동작. 아이 혼자(alone) 또는 아이가 다른 사람과 '함께'(together)만
+      인정한다. 다른 사람만 넣었거나 아이가 지켜본 절, 키트 구멍에 씨앗을 넣는 절, 교체·다시 넣기 근거가 있으면 뺀다
+    - 시작 근거: 심은 날이거나, 이 재배에 앞선 기록이 없다(앞선 기록을 모르면 시작으로 보지 않는다).
+      앞선 기록이 있으면 키트 교체·다시 넣기일 수 있어 뺀다. 날짜 단정("오늘부터")은 심은 날에만 허용한다"""
+    if is_free_record or (state.get("user") or {}).get("tone") == "child" or state.get("step") not in ("plant", "wait"):
+        return None
+    clauses = [(clause, subject) for clause, subject in _done_clauses(descriptions) if KIT_PUT.search(clause)]
+    alone = any(subject == "child" and not DESC_OTHER_SUBJECT.search(clause) for clause, subject in clauses)
+    together = any(KIT_TOGETHER.search(clause) for clause, _subject in clauses)
+    if not (alone or together):
+        return None
+    memo = str(state.get("parent_context") or "")
+    if any(KIT_REDO.search(clause) for clause, _subject in clauses) or ("키트" in memo and KIT_REDO.search(memo)):
+        return None
+    planting = facts.get("심은 지 며칠째") == "심은 날"
+    first_record = not _past_records_unknown(state) and not state.get("memory_records") and not state.get("previous_record_date")
+    if not (planting or first_record):
+        return None
+    texts = descriptions + [str(analysis.get("stage_reason") or "")]
+    return {
+        "planting": planting,
+        "together": not alone,
+        "water": "water" in _child_action_codes(descriptions),
+        "sprout_seen": _affirmed(texts, re.compile(r"싹|떡잎")),
+    }
+
+
+def _kit_start_guide(
+    scene: str, name: str, start: dict[str, bool], expression: str | None, parent_context: str, first: str | None,
+    avoid: list[str],
+) -> dict[str, Any]:
+    """재배 시작 장면의 작성 안내. 장면 기호는 V2.2 값 그대로 두고 쓰는 순서·칸·예시만 바꾼다.
+    빈 구멍·싹 없음·놓인 키트는 단계 판단 근거로만 쓰고(분석·검증은 그대로) 일기 칸에는 넣지 않는다."""
+    when = ("오늘부터 {아이}와 무엇을 키우기 시작했는지(심은 날)" if start["planting"]
+            else "{아이}와 무엇을 키우기 시작했는지('오늘부터'·날짜 없이. 오늘 시작했다고 단정하지 않음)")
+    units = [f"재배의 시작: {when}. 한 문장",
+             ("아이가 한 일: 키트는 다른 사람과 '함께' 넣었다고 쓰고 아이 혼자 넣었다고 쓰지 않음. 누구와 함께인지는 쓰지 않음("
+              if start["together"] else "아이가 직접 한 일: 사진 설명에서 주어가 아이인 동작만(")
+             + "키트 넣기" + ("·물 붓기" if start["water"] else "")
+             + "). 여러 동작은 한 문장에 자연스럽게 잇고 아이 이름은 한 번만, 과거형으로"]
+    optional = 0
+    if expression:
+        optional += 1
+        units.append("선택: 아이의 표정(" + ("웃는 얼굴" if expression == "smile" else "놀란 얼굴") + ". 행동 문장에 짧게 붙이고, 쓰지 않아도 됨)")
+    if parent_context.strip():
+        units.append("보호자 메모")
+    units.append("마무리: 앞으로에 대한 보호자의 가벼운 기대 한 문장"
+                 + ("(이미 싹이 보이니 새싹을 기다린다는 말은 쓰지 않음)" if start["sprout_seen"]
+                    else "(\"다음에 올 일\"이 있으면 이 문장 하나로 함께 씁니다)"))
+    count = len(units) - optional
+    put = "씨앗 키트를 함께 " if start["together"] else "직접 씨앗 키트를 "
+    action = put + ("넣고 물도 부어 봤어요" if start["water"] else "기기에 넣어 봤어요")
+    example = (("오늘부터 " if start["planting"] else "") + "{아이}와 바질을 키우기 시작했어요. {아이}가 " + action + ". "
+               + ("작은 잎이 어떻게 자라날지 기대돼요." if start["sprout_seen"] else "작은 새싹이 올라오는 날이 벌써 기다려져요."))
+    return {
+        "장면": f"{scene} {name}",
+        "쓰는 순서": "아이와 이 식물을 키우기 시작한 일로 시작하고, 아이가 직접 한 일, 가벼운 기대 순서로 씁니다.",
+        "문장 수": f"{count}문장" if count == 3 else f"3~{count}문장",
+        "길이": "60~110자 안팎",
+        **({"꼭 쓸 것": [f"오늘 눈에 띈 모습이나 경험({first}). 시점은 단정하지 않습니다."]} if first else {}),
+        "쓸 수 있는 정보": units,
+        "문체 예시(다른 식물. 낱말을 옮기지 말고 사진에 있는 동작만)": example,
+        "쓰지 않을 것": avoid + [
+            "키트·구멍 설명('구멍이 비어 있어요', '아직 싹이 보이지 않아요', '키트가 놓여 있어요', '설치되어 있어요', '발아 전')",
+            "다른 사람의 행동과 '어른과 함께'·'누군가'(사진만으로는 누구인지 모릅니다). 보호자가 키트를 넣거나 물을 부었다는 말",
+            "싹이 나는 날짜 예측, 잘 자랄 거라는 보장, 아이의 마음·생각, 하지 않은 대화·약속·계획, 관리 방법, 동화 같은 말",
+        ],
     }
 
 
@@ -1826,29 +2085,57 @@ OTHER_ACTION = re.compile(
 
 
 def _drop_look_only_lines(text: str, state: AgentState) -> str:
-    """프롬프트로 막아도 가끔 남는 '보기만 한' 아이 줄을 뺀다(2026-12-16 시연 사진 점검)."""
+    """프롬프트로 막아도 가끔 남는 '보기만 한' 아이 줄을 뺀다(2026-12-16 시연 사진 점검).
+    V2.2: 사진 설명에서 아이가 한 일이 보기뿐이면(_child_look_families) 그 보는 동작과 같은 갈래의 줄은 남긴다.
+    그 줄을 빼면 아이가 일기에서 사라졌다(개발 12장면 A01). 금지 표현("식물을 살펴봤어요")이 든 줄은 지금처럼 뺀다."""
     user = state.get("user", {})
     masked = mask_child_name(text, user.get("call_name", ""), user.get("child_name", ""))
     lines, masked_lines = text.split("\n"), masked.split("\n")
     if len(lines) != len(masked_lines):
         return text
+    analysis = state.get("analysis") or {}
+    families = _child_look_families(analysis) if _photos_show_child(state) is not False else set()
+    # 독립 리뷰: 보는 동작 갈래만 맞으면 사진에 없는 대상("꽃봉오리를 살펴봤어요")도 남던 것을 막는다.
+    # 줄에 든 식물 부위(PLANT_PARTS)는 사진 설명·단계 근거에도 있어야 한다. 도구는 DETAIL_CHECKS가 본다
+    look_evidence = _description_text(state) + " " + str(analysis.get("stage_reason") or "")
+
+    def grounded_look(check: str) -> bool:
+        return (
+            any(LOOK_FAMILIES[name].search(check) for name in families)
+            and not any(phrase in check for phrase in banned_phrases())
+            and not any(part.search(check) and not part.search(look_evidence) for part in PLANT_PARTS)
+        )
+
     kept = [
         line for line, check in zip(lines, masked_lines)
-        if not (_mentions_child(check, state) and LOOK_ONLY.search(check) and not OTHER_ACTION.search(check))
+        if not (
+            _mentions_child(check, state)
+            and LOOK_ONLY.search(check)
+            and not OTHER_ACTION.search(check)
+            and not grounded_look(check)
+        )
     ]
     return "\n".join(kept) if kept else text
 
 
-SMILE = re.compile(r"웃으(?:면서|며) ")
+# 행동 앞에 붙은 웃음 꾸밈말("활짝 웃으며 ", "미소를 지으며 ", "웃는 얼굴로 "). 근거가 없으면 이것만 지우고 행동은 남긴다.
+# 꾸밈말을 지운 뒤에도 표정 낱말(SMILE_WORD)이 남는 줄("활짝 웃었어요", "얼굴에 미소가 번졌어요")은 표정만 쓴 줄이라 뺀다
+SMILE_MODIFIER = re.compile(
+    r"(?<![가-힣])(?:(?:활짝|환하게|밝게|방긋|빙그레)\s*)?"
+    r"(?:웃으며|웃으면서|웃는\s*얼굴로|미소를\s*(?:지으며|지으면서|띠며|띤\s*채로?)|미소\s*띤\s*얼굴로)\s+"
+)
 
 
-def _drop_everyday_smile(text: str, state: AgentState) -> str:
-    """'웃으며'는 심은 날·단계를 처음 달성한 날(_milestone)에만 남긴다.
-    시연 사진은 거의 다 웃고 있어서 매 일기에 붙으면 그것이 새 반복이 됐다(2026-12-16, 12편 중 9편)."""
-    facts = draft_facts(state)
-    if not facts or _milestone(facts):
+def _drop_unsupported_smile(text: str, state: AgentState) -> str:
+    """아이의 웃음은 근거(_child_expression == "smile")가 있을 때만 남긴다(V2.2).
+    예전에는 근거와 상관없이 심은 날·처음 달성한 날에만 '웃으며'를 남겨, 설명에 '웃으며'가 있는 보통 날의 표정을
+    지우고(개발 12장면 B08) 근거 없는 날의 표정은 남겼다. 근거가 없으면 행동 앞의 웃음 꾸밈말만 지우고 행동은 남기며,
+    표정만 쓴 줄은 뺀다."""
+    user = state.get("user") or {}
+    memo = mask_child_name(str(state.get("parent_context") or ""), user.get("call_name", ""), user.get("child_name", ""))
+    if _child_expression(state.get("analysis") or {}, memo) == "smile":
         return text
-    return SMILE.sub("", text)
+    return _drop_lines(SMILE_MODIFIER.sub("", text), lambda line: bool(SMILE_WORD.search(line)))
 
 
 # 자란 정도·변화를 말하는 표현과, 표현마다 사진 설명에서 찾을 근거. 단계 근거(stage_reason)가 없는 날에는
@@ -2036,6 +2323,10 @@ DETAIL_CHECKS: tuple[tuple[str, re.Pattern, re.Pattern], ...] = (
     # 어른의 손·다른 사람 ≠ 엄마·아빠(파일럿 A08). 보호자 메모나 사진 설명에 그 호칭이 있을 때만 쓴다
     ("가족 호칭", re.compile(r"엄마|아빠|어머니|아버지|할머니|할아버지"), re.compile(r"엄마|아빠|어머니|아버지|할머니|할아버지")),
     ("꽃이 핀 모습", BLOOM_CLAIM, BLOOM_EVIDENCE),
+    # 독립 리뷰(V2.2): 사진에 없는 도구. 돋보기·자는 아이 행동으로 보는 말(OTHER_ACTION)이라 보기만 한 줄 검사를 비켜 갔다.
+    # V2.1부터 있던 빈틈이다. 근거는 사진 설명·메모에 같은 도구가 있는지만 본다(쓴 방식은 보지 않음)
+    ("돋보기를 쓴 일", MAGNIFIER, re.compile(r"돋보기")),
+    ("자를 쓴 일", RULER, re.compile(r"(?<![가-힣])자(?:로|를|\s)")),
 )
 WORD_CHECKS = {"장소", "가족 호칭"}  # 낱말마다 근거에 같은 낱말이 있어야 한다
 INTENT_AFTER = re.compile(r"^(?:으)?려")
@@ -2139,7 +2430,7 @@ def drop_unsupported_lines(text: str, state: AgentState) -> str:
 
 def _final_cleanup(text: str, state: AgentState) -> str:
     """마지막 시도(다시 쓰게 할 수 없을 때)에 적용하는 모든 후처리. 금지 표현 경로와 보통 경로가 같은 규칙을 쓴다."""
-    text = _drop_context_phrases(_drop_everyday_smile(drop_unsupported_lines(text, state), state), state)
+    text = _drop_context_phrases(_drop_unsupported_smile(drop_unsupported_lines(text, state), state), state)
     text = _drop_style_lines(text, state)
     return _drop_detail_lines(_drop_growth_lines(text, state), state)
 
@@ -2219,7 +2510,7 @@ def check_draft(state: AgentState) -> dict:
             "draft_valid": False,
             "error_code": "AI_ERROR",
         }
-    text = _drop_style_lines(_drop_context_phrases(_drop_everyday_smile(candidate, state), state), state)
+    text = _drop_style_lines(_drop_context_phrases(_drop_unsupported_smile(candidate, state), state), state)
     # 날 수·기간이 있다는 이유로는 다시 쓰게 하지 않는다(Phase 4.1부터. Phase 4.2는 고치지도 않는다)
     if _unsupported_growth(text, state):
         if state.get("draft_attempt", 0) < 3:

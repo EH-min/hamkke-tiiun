@@ -188,9 +188,11 @@ class LengthPolicyTests(unittest.TestCase):
         # Phase 4: 주요 성장 단계도 2~3문장(권장)이고 날짜 칸이 없었다(2칸 → 2문장, 메모까지 2~3문장).
         # V2.1(2026-12-18 최종 후보): V2 분량(3~4문장)으로 돌아가고 처음 눈에 띈 모습 칸이 더해진다.
         # 아이 행동·식물 모습·처음 모습 3칸 → 3문장, 메모까지 3~4문장. 날짜 칸은 여전히 없다
+        # V2.2(2026-12-19): 선택 마무리 칸이 더해져 상한이 하나 늘었다(3문장 → 3~4문장). 하한(필수 3칸)은 그대로다
         guide = graph.draft_request(first_leaf)["guide"]
-        self.assertEqual(guide["문장 수"], "3문장")
+        self.assertEqual(guide["문장 수"], "3~4문장")
         self.assertEqual(guide["길이"], "90~130자 안팎(근거가 모자라면 더 짧게)")
+        self.assertTrue(any(unit.startswith("선택 마무리:") for unit in guide["쓸 수 있는 정보"]))
         self.assertFalse(any("며칠째" in unit or "날짜" in unit for unit in guide["쓸 수 있는 정보"]))
         with_memo = {**first_leaf, "parent_context": "할머니께 사진을 보냈어요"}
         self.assertEqual(graph.draft_request(with_memo)["guide"]["문장 수"], "3~4문장")
@@ -205,11 +207,12 @@ class LengthPolicyTests(unittest.TestCase):
         # Phase 4: 단계를 처음 달성하지 않은 보통 관찰 날에는 일주일 넘게 지나도 지난 기록 모습을 넘기지 않는다(기본 생략).
         # 예전 기대: 식물 비교형(C) 2문장 + 꼭 쓸 것 "지난 기록과 달라진 점" → 지금: 성장 발견형(A) 1문장, 꼭 쓸 것 없음
         self.assertNotIn("지난 기록 모습", request["facts"])
+        # V2.2(2026-12-19): 필수 칸은 식물 모습 하나 그대로이고 선택 마무리 칸이 더해져 1문장 → 1~2문장. 2026-12-20: 선택 마무리는 처음 달성한 날·첫 수확 날에만 있어 보통 날은 다시 1문장
         self.assertEqual((guide["장면"][0], guide["문장 수"]), ("A", "1문장"))
         self.assertNotIn("꼭 쓸 것", guide)
         plain = make_state(record_date="2026-12-01", step="leaf", base_step="leaf", trusted=False,
                            photos=[photo("잎이 보여요.", "plant")])
-        self.assertEqual(graph.draft_request(plain)["guide"]["문장 수"], "1문장")  # 정보가 하나면 한 문장
+        self.assertEqual(graph.draft_request(plain)["guide"]["문장 수"], "1문장")  # 필수 정보가 하나면 한 문장(보통 날은 마무리 칸 없음, 2026-12-20)
 
 
 class ProductNameTests(unittest.TestCase):
@@ -297,7 +300,10 @@ class AbsentChildTests(unittest.TestCase):
     def test_plant_only_guide(self):
         guide = graph.draft_request(self.plant_only())["guide"]
         self.assertTrue(guide["장면"].startswith("A"))
-        self.assertEqual(guide["문장 수"], "1문장")  # Phase 2.3: 식물 모습 한 칸뿐(Phase 2.2까지 2문장, 둘째 문장이 반복)
+        # Phase 2.3: 식물 모습 한 칸뿐(Phase 2.2까지 2문장, 둘째 문장이 반복). V2.2(2026-12-19): 식물 모습은 여전히 한 칸이고
+        # 둘째 문장은 선택 마무리 칸만 될 수 있어 1문장 → 1~2문장. 2026-12-20: 선택 마무리는 처음 달성한 날·첫 수확 날에만 있어 보통 날은 다시 1문장
+        self.assertEqual(guide["문장 수"], "1문장")
+        self.assertEqual(sum(1 for unit in guide["쓸 수 있는 정보"] if unit.startswith("오늘 식물 모습")), 1)
         self.assertTrue(any("사진에 아이가 없습니다" in item for item in guide["쓰지 않을 것"]))
         self.assertFalse(any("아이의 행동" in item for item in guide["쓸 수 있는 정보"]))
 
@@ -403,7 +409,8 @@ class HarvestThinningTests(unittest.TestCase):
         # Phase 4: 처음 수확은 쓸 수 있는 정보(아이 행동·식물 모습) 2칸까지만 썼다(2문장, 메모가 있으면 3문장).
         # V2.1(2026-12-18 최종 후보): 처음 수확은 4문장 목표이고 처음 눈에 띈 모습 칸이 더해진다.
         # 3칸 → 3문장, 메모까지 4문장. 꼭 쓸 것은 수확한 모습 하나이고 시점은 단정하지 않는다
-        self.assertEqual(guide["문장 수"], "3문장")
+        # V2.2(2026-12-19): 선택 마무리 칸으로 상한만 하나 늘었다(3문장 → 3~4문장). 처음 수확의 장면 상한 4는 그대로다
+        self.assertEqual(guide["문장 수"], "3~4문장")
         self.assertEqual(guide["꼭 쓸 것"], ["오늘 눈에 띈 모습이나 경험(처음 사진에 남긴 수확). 시점은 단정하지 않습니다."])
         self.assertEqual(graph.draft_request({**harvest, "parent_context": "할머니와 나눠 먹었어요"})["guide"]["문장 수"], "4문장")
         flower = make_state(kit_id="marigold_orange", planted="2026-11-01", record_date="2026-12-06", step="harvest",
@@ -477,7 +484,8 @@ class NoRetryForLengthTests(unittest.TestCase):
     def test_one_sentence_on_major_scene_is_accepted(self):
         state = make_state(record_date="2026-12-01", step="leaf", base_step="leaf",
                            photos=[photo("아이가 물을 붓고 있어요."), photo("잎이 무성해요.", "plant")])
-        self.assertEqual(graph.draft_request(state)["guide"]["문장 수"], "2문장")  # 안내보다 짧아도 다시 쓰지 않는다
+        # V2.2(2026-12-19): 선택 마무리 칸으로 2문장 → 2~3문장. 2026-12-20: 선택 마무리는 처음 달성한 날·첫 수확 날에만 있어 보통 날은 다시 2문장. 안내보다 짧아도 다시 쓰지 않는 것은 그대로다
+        self.assertEqual(graph.draft_request(state)["guide"]["문장 수"], "2문장")
         self.assertEqual(check(state, "{아이}가 물을 부었어요."), {"draft_valid": True, "draft_text": "{아이}가 물을 부었어요."})
 
     def test_banned_phrase_in_droppable_line_does_not_retry(self):

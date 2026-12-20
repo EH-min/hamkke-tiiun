@@ -126,14 +126,14 @@ class ActionStageTests(unittest.TestCase):
     def test_adult_hand_is_not_mom_or_dad(self):
         state = self.state("아이가 가위로 잎을 다듬고 있고, 다른 사람의 손이 잎을 잡고 있어요.")
         self.assertFalse(check(state, "엄마가 잎을 잡아 주었어요.")["draft_valid"])
-        self.assertEqual(check(state, "다른 사람의 손이 잎을 잡아 주었어요.")["draft_text"], "누군가 잎을 잡아 주었어요.")
+        self.assertEqual(check(state, "다른 사람의 손이 잎을 잡아 주었어요.")["draft_text"], "부모님이 잎을 잡아 주었어요.")  # 2026-12-20: 누군가 → 부모님
         memo = {**state, "parent_context": "엄마랑 같이 다듬었어요"}
         self.assertTrue(check(memo, "엄마가 잎을 잡아 주었어요.")["draft_valid"])
 
     def test_child_and_other_subjects_stay_separate(self):
         state = self.state("아이가 가위로 잎을 다듬고 있고, 다른 사람의 손이 잎을 잡고 있어요.")
         draft = "{아이}가 가위로 잎을 다듬었어요.\n다른 사람의 손이 잎을 잡아 주었어요."
-        self.assertEqual(check(state, draft)["draft_text"], "{아이}가 가위로 잎을 다듬었어요.\n누군가 잎을 잡아 주었어요.")
+        self.assertEqual(check(state, draft)["draft_text"], "{아이}가 가위로 잎을 다듬었어요.\n부모님이 잎을 잡아 주었어요.")
 
     def test_manner_adverb_removed_only_without_evidence(self):
         state = self.state("아이가 키트에 물을 붓고 있어요.")
@@ -194,7 +194,9 @@ class ChildPlaceholderTests(unittest.TestCase):
 
     def test_masking_still_applies_and_names_are_restored(self):
         user = {"call_name": "하윤이", "child_name": "김하윤"}
-        state = self.state(user=user)
+        # V2.2(2026-12-19): 근거 없는 표정 줄은 빠지므로(_drop_unsupported_smile) 사진 설명에 웃는 모습을 넣었다.
+        # 이 테스트가 보는 이름 가리기·되돌리기는 그대로다. 표정 근거가 없는 경우는 test_growth_state에서 본다
+        state = self.state(user=user, description="아이가 웃으며 잎을 가리키고 있어요.")
         result = check(state, "하윤이가 잎을 가리켰어요.\n아이는 웃었어요.")
         self.assertEqual(result["draft_text"], "하윤이가 잎을 가리켰어요.\n{아이}는 웃었어요.")
         rendered = restore_child_name(mask_child_name(result["draft_text"], "하윤이", "김하윤"), "하윤이")
@@ -339,8 +341,11 @@ class GuideUnitTests(unittest.TestCase):
         state = make_state(record_date="2026-12-01", step="leaf", base_step="leaf", previous="2026-11-27",
                            photos=[photo("딜이 심긴 키트가 기기 안에서 자라고 있어요.", "plant")], stage_reason="딜 잎이 키트 위로 뻗어 있어요")
         guide = graph.draft_request(state)["guide"]
+        # V2.2(2026-12-19): 필수 칸은 식물 모습 하나 그대로, 선택 마무리 칸이 더해져 1문장 → 1~2문장
+        # 2026-12-20: 선택 마무리는 처음 달성한 날·첫 수확 날에만 있어 보통 날은 다시 1문장(칸도 식물 모습 하나)
         self.assertEqual(guide["문장 수"], "1문장")
         self.assertEqual(len(guide["쓸 수 있는 정보"]), 1)
+        self.assertFalse(any(unit.startswith("선택 마무리:") for unit in guide["쓸 수 있는 정보"]))
 
     def test_first_reached_comparison_is_optional(self):
         observation = {"record_date": "2026-11-21", "stage_reason": "키트의 모든 구멍이 비어 있어요"}
