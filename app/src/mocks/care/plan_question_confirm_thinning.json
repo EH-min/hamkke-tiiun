@@ -12,10 +12,10 @@
       "task_type": "thinning",
       "state": "due",
       "due_date": "2026-12-13",
-      "headline": "한 칸에 새싹이 몇 개 자랐나요?",
+      "headline": "한 칸에 새싹이 여러 개인지 봐요",
       "guide": "한 구멍에 새싹이 여러 개라면 가장 튼튼한 새싹 하나만 남기고, 나머지는 보호자가 가위로 잘라 줘요.",
-      "reason": "새싹이 나온 지 5일이 지났고 아직 솎아주기 기록이 없어요.",
-      "child_question": "어떤 새싹이 가장 튼튼해 보이니?",
+      "reason": "새싹이 나온 지 5일이 지났어요.",
+      "child_question": "이 칸에서 어떤 새싹을 남길까?",
       "method_title": "솎아주기 방법",
       "method": {
         "steps": [

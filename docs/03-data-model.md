@@ -370,11 +370,11 @@ interface AccountDeletionDoc {
   "step_done_at": { "plant": "2026-12-01" },
   "guide_index": 0,
   "schedule": [
-    { "kind": "growth", "step": "plant", "title": "씨앗 심기", "guides": ["청치마상추 키트를 심고 물과 영양제를 넣어 보세요."], "questions": ["씨앗은 어떤 모양이야?"] },
-    { "kind": "growth", "step": "wait", "title": "싹 기다리기", "guides": ["싹이 나오는지 살펴봐요."], "questions": ["싹이 나오면 무슨 색일까?"] },
-    { "kind": "growth", "step": "sprout", "title": "새싹 만나기", "guides": ["새싹의 모양과 색을 살펴봐요."], "questions": ["처음 나온 잎은 어떤 모양이야?"] },
+    { "kind": "growth", "step": "plant", "title": "씨앗 심기", "guides": ["청치마상추 키트를 심고 물과 영양제를 넣어 보세요."], "questions": ["씨앗 키트에 구멍이 몇 개 있을까?"] },
+    { "kind": "growth", "step": "wait", "title": "싹 기다리기", "guides": ["싹이 나오는지 살펴봐요."], "questions": ["싹이 처음 나오면 무슨 색일 것 같아?"] },
+    { "kind": "growth", "step": "sprout", "title": "새싹 만나기", "guides": ["새싹의 모양과 색을 살펴봐요."], "questions": ["새싹 잎은 무엇을 닮았어?"] },
     { "kind": "management", "management_type": "thinning", "title": "청치마상추 솎아주기", "guides": ["솎아주기 안내가 필요한 작물이에요."], "questions": ["새싹의 변화를 살펴볼까?"] },
-    { "kind": "growth", "step": "leaf", "title": "잎이 자라요", "guides": ["잎이 몇 장인지 세어 봐요.", "자를 대고 키를 재 봐요."], "questions": ["잎이 몇 장일까?", "어제보다 얼마나 자랐을까?"] },
+    { "kind": "growth", "step": "leaf", "title": "잎이 자라요", "guides": ["잎이 몇 장인지 세어 봐요.", "자를 대고 키를 재 봐요."], "questions": ["잎이 몇 장일까?", "지난번보다 얼마나 자랐을까?"] },
     { "kind": "growth", "step": "harvest", "title": "수확", "guides": ["수확 시기를 확인해요."], "questions": ["직접 키운 청치마상추는 어떤 모습이야?"] }
   ],
   "created_at": "<Timestamp>"

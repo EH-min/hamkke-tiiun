@@ -11,9 +11,9 @@
       "task_key": "observe-2026-12-14",
       "task_type": "observe",
       "state": "observe",
-      "headline": "잎이 얼마나 자랐을까요?",
+      "headline": "잎이 얼마나 자랐는지 재 봐요",
       "guide": "식물이 9cm 이상 또는 레벨 업 스티커까지 자라면 연장 막대를 끼워요. 너무 일찍 끼우면 빛이 멀어져요.",
-      "child_question": "자를 대 보면 어디까지 자랐을까?",
+      "child_question": "손가락 몇 개만큼 자랐을까?",
       "can_complete": false,
       "fact_ids": [
         "extension_pole"

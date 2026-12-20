@@ -10,52 +10,52 @@
       { "kind": "growth", "key": "harvest" }
     ],
     "growth_steps": {
-      "plant": { "title": "씨앗 심기", "guides": ["{plant_name} 키트를 심고 물탱크에 물만 채워요. 영양제는 일주일 뒤부터 넣어요."], "questions": ["씨앗은 어떤 모양이야?"] },
-      "wait": { "title": "싹 기다리기", "guides": ["싹이 나오는지 살펴봐요."], "questions": ["싹이 나오면 무슨 색일까?"] },
-      "sprout": { "title": "새싹 만나기", "guides": ["새싹의 모양과 색을 살펴봐요."], "questions": ["처음 나온 잎은 어떤 모양이야?"] },
-      "leaf": { "title": "잎이 자라요", "guides": ["잎이 몇 장인지 세어 봐요.", "자를 대고 키를 재 봐요."], "questions": ["잎이 몇 장일까?", "어제보다 얼마나 자랐을까?"] },
-      "harvest": { "title": "수확", "guides": ["수확 시기를 확인해요."], "questions": ["직접 키운 {plant_name}은 어떤 모습이야?"] }
+      "plant": { "title": "씨앗 심기", "guides": ["{plant_name} 키트를 심고 물탱크에 물만 채워요. 영양제는 일주일 뒤부터 넣어요."], "questions": ["씨앗 키트에 구멍이 몇 개 있을까?"] },
+      "wait": { "title": "싹 기다리기", "guides": ["싹이 나오는지 살펴봐요."], "questions": ["싹이 처음 나오면 무슨 색일 것 같아?"] },
+      "sprout": { "title": "새싹 만나기", "guides": ["새싹의 모양과 색을 살펴봐요."], "questions": ["새싹 잎은 무엇을 닮았어?"] },
+      "leaf": { "title": "잎이 자라요", "guides": ["잎이 몇 장인지 세어 봐요.", "자를 대고 키를 재 봐요."], "questions": ["잎이 몇 장일까?", "지난번보다 얼마나 자랐을까?"] },
+      "harvest": { "title": "수확", "guides": ["수확 시기를 확인해요."], "questions": ["다 자란 모습을 보니 어떤 기분이야?"] }
     },
     "situations": {
       "waiting_early": {
-        "headline": "새싹이 올라왔는지 살펴봐요",
-        "guide": "틔운 미니는 싹이 트는 데 10~28일 걸려요. 칸마다 들여다봐요.",
-        "question": "어느 칸에서 제일 먼저 싹이 날까?",
+        "headline": "칸마다 싹이 텄는지 들여다봐요",
+        "guide": "싹이 트는 데 10~28일쯤 걸려요. 아직 안 보여도 괜찮아요.",
+        "question": "어느 칸에서 제일 먼저 싹이 날 것 같아?",
         "next": "새싹이 키트 위로 올라오면 솎아주기를 확인해요",
         "next_alt": "새싹이 나오면 첫 모습을 사진으로 남겨요",
         "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
       },
       "waiting": {
-        "headline": "아직 싹을 기다리는 중이에요",
-        "guide": "아직 싹이 안 보여도 괜찮아요. 틔운 미니는 싹이 트는 데 10~28일 걸리고, 방 온도가 17~27℃일 때 잘 자라요.",
-        "question": "싹이 나오면 무슨 색일까?",
+        "headline": "싹이 트기를 기다리는 중이에요",
+        "guide": "아직 싹이 안 보여도 괜찮아요. 싹이 트는 데 10~28일쯤 걸리고, 방 온도가 17~27℃면 잘 자라요.",
+        "question": "싹이 처음 나오면 무슨 색일 것 같아?",
         "next": "새싹이 키트 위로 올라오면 솎아주기를 확인해요",
         "next_alt": "새싹이 나오면 첫 모습을 사진으로 남겨요",
         "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
       },
       "waiting_long": {
-        "headline": "싹이 아직 보이지 않나요?",
-        "guide": "28일이 지나도 싹이 안 보이면 물 높이, 조명, 방 온도(17~27℃)를 확인해 보세요. 너무 덥거나 추우면 싹이 안 트거나 곰팡이가 생길 수 있어요.",
-        "question": "싹이 나오려면 무엇이 필요할까?",
+        "headline": "물 높이와 조명, 온도를 확인해 봐요",
+        "guide": "28일이 지나도 싹이 안 보이면 물 높이와 조명, 방 온도(17~27℃)를 살펴보세요. 너무 덥거나 추우면 싹이 트지 않거나 곰팡이가 생길 수 있어요.",
+        "question": "씨앗이 싹을 틔우려면 뭐가 필요할까?",
         "next": "그래도 싹이 안 나오면 LG전자 고객센터에 물어볼 수 있어요",
         "push": "싹이 아직 보이지 않나요? 물 높이와 조명, 방 온도를 확인해 보세요.",
         "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
       },
       "nutrient_day": {
-        "headline": "오늘은 영양제를 확인하는 날이에요",
+        "headline": "오늘은 영양제 넣는 날이에요",
         "guide": "재배 2주 차부터 매주 영양제 A와 B를 1개씩 넣어요. 넣는 건 보호자가 해 주세요.",
-        "question": "영양제 A와 B를 같이 찾아볼까?",
+        "question": "영양제는 어디 있을까?",
         "next": "다음 영양제 확인은 {next_nutrient_date}이에요",
         "push": "오늘은 영양제를 확인하는 날이에요. 아이와 A와 B를 찾아보고, 넣는 건 보호자가 해 주세요.",
         "method_title": "영양제 넣는 방법",
         "method": { "steps": ["보호자가 영양제 A와 B를 1개씩 물탱크에 넣어요.", "물을 채워요."], "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit" },
         "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit"
       },
-      "just_sprouted": { "headline": "첫 새싹이 나왔어요", "guide": "빈 칸이 있어도 괜찮아요. {plant_name} 씨앗 키트의 발아율은 약 {rate}%예요.", "question": "처음 나온 잎은 어떤 모양이야?", "next": "새싹이 키트 위로 올라오면 솎아주기를 확인해요", "next_alt": "잎이 늘어나는지 살펴봐요" },
+      "just_sprouted": { "headline": "첫 새싹이 나왔어요", "guide": "빈 칸이 있어도 괜찮아요. {plant_name} 씨앗 키트의 발아율은 약 {rate}%라 모든 칸에서 싹이 나지는 않아요.", "question": "새싹 잎은 무엇을 닮았어?", "next": "새싹이 키트 위로 올라오면 솎아주기를 확인해요", "next_alt": "잎이 늘어나는지 살펴봐요" },
       "thinning_check": {
-        "headline": "한 칸에 새싹이 몇 개 자랐나요?",
+        "headline": "한 칸에 새싹이 여러 개인지 봐요",
         "guide": "한 구멍에 새싹이 여러 개라면 가장 튼튼한 새싹 하나만 남기고, 나머지는 보호자가 가위로 잘라 줘요.",
-        "question": "어떤 새싹이 가장 튼튼해 보이니?",
+        "question": "이 칸에서 어떤 새싹을 남길까?",
         "next": "잎이 자라면 잎의 개수와 크기를 살펴봐요",
         "push": "새싹이 여러 개 자랐나요? 오늘은 솎아주기가 필요한지 확인해 보세요.",
         "method_title": "솎아주기 방법",
@@ -63,9 +63,9 @@
         "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
       },
       "leaf_growing": {
-        "headline": "잎이 얼마나 자랐을까요?",
+        "headline": "잎이 얼마나 자랐는지 재 봐요",
         "guide": "식물이 9cm 이상 또는 레벨 업 스티커까지 자라면 연장 막대를 끼워요. 너무 일찍 끼우면 빛이 멀어져요.",
-        "question": "자를 대 보면 어디까지 자랐을까?",
+        "question": "손가락 몇 개만큼 자랐을까?",
         "next": "평균 성장기간으로 보면 {harvest_date}쯤 다 자라요",
         "next_alt": "열매가 제 색으로 익으면 가위로 수확해요",
         "method_title": "연장 막대 설치 방법",
@@ -73,9 +73,9 @@
         "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
       },
       "harvest_check": {
-        "headline": "수확할 준비가 되었는지 확인해요",
-        "guide": "심은 지 {harvest_weeks}주가 지나 수확할 수 있는 시기예요. 잘 자란 잎부터 먼저 잘라도 돼요.",
-        "question": "가장 큰 잎은 어디 있을까?",
+        "headline": "이제 수확할 수 있어요",
+        "guide": "심은 지 {harvest_weeks}주가 지나 수확할 수 있어요. 잘 자란 잎부터 먼저 따도 되고, 가위는 보호자가 써 주세요.",
+        "question": "제일 먼저 딸 잎은 어떤 잎이야?",
         "next": "수확하면 [수확했어요]를 눌러 앨범을 만들어요",
         "push": "{plant_name}의 수확 시기가 가까워졌어요. 아이와 가장 큰 잎을 찾아보세요.",
         "source_url": "https://www.lge.co.kr/support/solutions-20153722445753"

@@ -12,26 +12,35 @@ Recent family recommendations (newest first) to avoid repeating: {recent_recomme
 Return one simple activity that can be done together at home without buying anything. The adult guides the child; this is not a game, contest, reward, or performance task.
 
 Connect to today's task. When a task is given above, make the activity the child's way of helping with that task. Split the roles clearly:
-- The adult does any care work: scissors, cutting, thinning, harvesting, pouring nutrient, moving the light or extension bar.
+- The adult does any care work: scissors, cutting, thinning, harvesting, pouring nutrient, moving the light.
 - The child only chooses, finds, counts, measures, or compares, and never uses scissors or handles nutrient liquid.
-Examples by situation code (follow the idea, do not copy the words):
-- waiting_early, waiting: look into each hole together and guess which one will sprout first.
-- waiting_long: check together that the water level is right and the light is on.
-- nutrient_day: the child finds nutrient A and B and hands them to the adult in order.
-- just_sprouted: count the holes with sprouts and the empty holes.
-- thinning_check: the child picks the strongest sprout to keep; the adult cuts the others.
-- leaf_growing: measure the height with a ruler and compare it with the level-up sticker.
-- harvest_check: the child finds the biggest leaf to harvest; the adult cuts it.
+Examples by situation code (activity idea → question idea; follow the idea, do not copy the words):
+- waiting_early, waiting: look into each hole together and guess which one will sprout first → which hole first, or what color the first sprout will be.
+- waiting_long: check together how high the water is and that the light is on → where the water reaches.
+- nutrient_day: the child finds nutrient A and B and hands them to the adult, who puts them into the water tank (물탱크, never the seed kit) → where the nutrients are kept; in child_question call them just 영양제, without A or B. Do not ask which one goes first, which is heavier, or anything about the nutrients' look.
+- just_sprouted: count the holes with sprouts and the empty holes → how many holes have sprouts.
+- thinning_check: the child picks the sprout to keep in a hole; the adult cuts the others → which sprout to keep.
+- leaf_growing: the child measures a leaf with fingers next to the level-up sticker → how many fingers long the leaf is.
+- harvest_check: the child points to the leaf to pick first; the adult cuts it → which leaf to pick first.
 - none: a simple observation, imagination, drawing, or talk activity that fits the stage.
 
 The activity must fit the current stage and situation above. Never ask the child to look at, count, or compare sprouts, leaves, flowers, or fruit that the stage says do not exist yet. When a latest change is given, you may build on it. Do not say the plant got bigger or changed unless the latest change above says so.
 
-LG Tiiun mini is a soil-free hydroponic device. Never mention soil (흙), pots (화분), or seeds hiding in soil; call the growing part 씨앗 키트 or 틔운.
+LG Tiiun mini is a soil-free hydroponic device. Never mention soil (흙), pots (화분), or seeds hiding in soil; call the growing part 씨앗 키트 or 틔운. The seed kit holes and plants are visible from above, so there is no lid or cover; never write 뚜껑 or 덮개. Do not invent device parts, buttons, or steps, and do not describe the color, shape, or packaging of the nutrients or the kit.
 
-Do not add care steps beyond today's task above, do not diagnose problems, and do not invent plant facts or numbers. The backend assigns the date.
+Never mention the extension bar (연장 막대) or deciding when to put it in, in any field, even when today's task talks about it; the app shows that step separately. Do not add care steps beyond today's task above, do not diagnose problems, and do not invent plant facts or numbers. The backend assigns the date.
 
-Avoid repeating the activity_type and a similar title of the recent family recommendations listed above; record activities are context and are not part of the repetition check. Use warm, clear Korean. Field rules:
-- title: a concrete action the adult and child do together, about 12 Korean characters (for example "남길 새싹 골라 보기"). It must match what the description says. Do not use vague words such as "탐험", "이야기", "시간", "놀이" alone.
-- description: exactly one sentence, about 45 Korean characters, saying what the child does and, when there is care work, that the adult does it.
-- child_question: exactly one sentence, about 30 Korean characters, that the adult can ask the child.
+Avoid repeating the activity_type and a similar title of the recent family recommendations listed above; record activities are context and are not part of the repetition check. Use warm, clear, everyday Korean that a parent would actually say. Field rules:
+- title: a noun-phrase action, not a question, a concrete action the adult and child do together, about 12 Korean characters, ending like "~하기" or "~보기" (for example "남길 새싹 골라 보기", "잎 길이 손가락으로 재 보기"). It must match what the description says. Do not use vague words such as "탐험", "이야기", "시간", "놀이" alone.
+- description: exactly one sentence with exactly one period, at most 50 Korean characters including spaces (count them; shorten if longer), call the child 아이, written to the parent in polite "~해요" or "~해 주세요" style. Say how the child takes part (finger, ruler, sticker, or what to point at) and, when there is care work, that 보호자 does it. Call the adult 보호자; never write 엄마, 아빠, 어른, or 부모님. Do not add feelings, cheering, or extra steps.
+- child_question: exactly one short question, about 15 to 25 Korean characters, that the parent says to the child. Write it in casual parent-to-child speech (반말) ending with "~까?", "~야?", "~어?", or "~것 같아?"; never use polite endings such as "~요?" or "~니까?". The parent is the speaker, so never say 보호자 in it; write "나한테" if needed.
+  A good child_question:
+  - is about the same thing as the title and description (if the title is about naming, ask about naming; if it is about the first sprout, ask about the first sprout), so the child can answer by looking, pointing, touching, counting, or guessing right now;
+  - asks for one thing only: one target and one quality. Never join two adjectives or two questions ("크고 튼튼한", "색과 모양", "~하고 ~할까?" are two things);
+  - is open: the answer is a place, a number, a color, a shape, a comparison, or the child's own guess or feeling, not just yes or no;
+  - uses words a young child knows; no science words, no quiz about plant facts, no question whose answer the parent must check in a manual;
+  - can be answered from what is in front of the child now; do not ask about weight, smell, taste, or anything the child cannot see or touch in this activity.
+  Good: "어느 칸 새싹이 제일 키가 클까?", "잎이 네 손가락 몇 개만큼 길어?", "이 잎은 무엇을 닮은 것 같아?", "다음엔 어느 잎을 먼저 딸까?"
+  Bad: "어떤 잎이 가장 튼튼하고 크게 자랐을까요?" (polite ending, two things), "식물이 잘 자라고 있니?" (yes/no, vague), "광합성은 왜 필요할까?" (science quiz).
+Before answering, check each field against its rules above and rewrite it if any rule is broken (especially: one sentence in description, one thing and 반말 in child_question).
 Return only the requested structured fields: activity_type, title, description, child_question.
