@@ -47,9 +47,10 @@ class KitInstallSceneTests(unittest.TestCase):
         result = guide(self.state(previous="2026-12-02"))
         # V2.1은 아이 행동·식물 모습 2칸이라 "2문장"이었다(14-v22 보고서 8절).
         # 독립 리뷰 뒤: 표정은 선택 칸이라 하한은 필수 2칸 그대로, 상한만 4(첫 후보는 표정을 필수 칸으로 세어 3~4문장)
-        self.assertEqual((result["장면"][0], result["문장 수"]), ("B", "2~4문장"))
+        # 2026-12-20: 선택 마무리는 처음 달성한 날·첫 수확 날에만 있어 보통 날은 다시 표정 칸 하나만 남아 2~3문장
+        self.assertEqual((result["장면"][0], result["문장 수"]), ("B", "2~3문장"))
         self.assertTrue(any(unit.startswith("선택: 아이의 표정(웃는 얼굴") for unit in result["쓸 수 있는 정보"]))
-        self.assertTrue(any(unit.startswith("선택 마무리:") for unit in result["쓸 수 있는 정보"]))
+        self.assertFalse(any(unit.startswith("선택 마무리:") for unit in result["쓸 수 있는 정보"]))
         plant_unit = next(unit for unit in result["쓸 수 있는 정보"] if unit.startswith("오늘 식물 모습"))
         self.assertIn("stage_reason 문장을 그대로 옮기지 않음", plant_unit)
         self.assertFalse(any("표정" in item for item in result["쓰지 않을 것"]))
@@ -57,15 +58,16 @@ class KitInstallSceneTests(unittest.TestCase):
     def test_smile_kept_and_unsupported_adult_softened(self):
         draft = "{아이}가 웃으면서 어른과 함께 청치마상추 씨앗 키트를 기기에 넣었어요.\n아직 새싹은 보이지 않아요."
         self.assertEqual(check(self.state(), draft)["draft_text"],
-                         "{아이}가 웃으면서 함께 청치마상추 씨앗 키트를 기기에 넣었어요.\n아직 새싹은 보이지 않아요.")
+                         "{아이}가 웃으면서 부모와 함께 청치마상추 씨앗 키트를 기기에 넣었어요.\n아직 새싹은 보이지 않아요.")  # 2026-12-20
         adult = self.state(description="아이가 어른과 함께 청치마상추 씨앗 키트를 기기에 넣고 있어요.")
         kept = "{아이}가 어른과 함께 청치마상추 씨앗 키트를 기기에 넣었어요."
-        self.assertEqual(check(adult, kept)["draft_text"], kept)  # 설명에 '어른'이 있으면 그대로 둔다
+        # 설명에 '어른'이 있으면 지우지 않고, 2026-12-20부터 일기에서는 '부모'로 쓴다
+        self.assertEqual(check(adult, kept)["draft_text"], "{아이}가 부모와 함께 청치마상추 씨앗 키트를 기기에 넣었어요.")
 
     def test_without_smile_evidence_no_expression(self):
         plain = self.state(description="아이가 청치마상추 씨앗 키트를 틔운 미니 기기에 넣고 있어요.", previous="2026-12-02")
         result = guide(plain)
-        self.assertEqual(result["문장 수"], "2~3문장")  # 표정 칸이 없으면 선택 칸은 마무리 하나
+        self.assertEqual(result["문장 수"], "2문장")  # 표정 칸이 없고 보통 날이라 마무리 칸도 없다(2026-12-20)
         self.assertTrue(any("아이의 표정" in item for item in result["쓰지 않을 것"]))
         draft = "{아이}가 웃으면서 청치마상추 씨앗 키트를 기기에 넣었어요.\n키트를 내려다보는 {아이}의 얼굴에 미소가 번졌어요."
         self.assertEqual(check(plain, draft)["draft_text"], "{아이}가 청치마상추 씨앗 키트를 기기에 넣었어요.")
@@ -191,7 +193,7 @@ class ReviewCounterexampleTests(unittest.TestCase):
     def test_expression_is_optional_not_required(self):
         smiling = guide(leaf_day(photo("아이가 웃으며 잎을 가리키고 있어요.")))
         plain = guide(leaf_day(photo("아이가 잎을 가리키고 있어요.")))
-        self.assertEqual(smiling["문장 수"].split("~")[0], plain["문장 수"].split("~")[0])  # 하한이 같다
+        self.assertEqual(smiling["문장 수"].split("~")[0].rstrip("문장"), plain["문장 수"].split("~")[0].rstrip("문장"))  # 하한이 같다
         self.assertNotIn("꼭 쓸 것", smiling)
 
     def test_look_line_cannot_add_object_or_tool(self):
@@ -217,9 +219,9 @@ class ReviewCounterexampleTests(unittest.TestCase):
 
     def test_other_person_fallback_keeps_the_actor(self):
         state = leaf_day(photo("아이가 옆에서 지켜보는 가운데 다른 사람의 손이 물병으로 기기에 물을 붓고 있어요."))
-        # 주어를 지우면 앞의 아이가 물을 부은 것처럼 읽힌다. 모델이 '어른'을 썼을 때만 행위자를 남기는 말로 바꾼다
+        # 주어를 지우면 앞의 아이가 물을 부은 것처럼 읽힌다. 2026-12-20부터 다른 사람은 '부모'로 쓴다
         draft = "{아이}가 옆에서 지켜보는 가운데 어른이 물병으로 기기에 물을 부었어요."
-        self.assertEqual(check(state, draft)["draft_text"], "{아이}가 옆에서 지켜보는 가운데 누군가 물병으로 기기에 물을 부었어요.")
+        self.assertEqual(check(state, draft)["draft_text"], "{아이}가 옆에서 지켜보는 가운데 부모가 물병으로 기기에 물을 부었어요.")
         prompt, _ = render_prompt(graph.draft_request(state))
         self.assertIn("어른·엄마·아빠·누군가 금지", prompt)  # 기본 표현은 프롬프트에서 막는다
         self.assertNotIn("누군가의 손\" 금지", prompt)
@@ -232,9 +234,12 @@ class PeopleTests(unittest.TestCase):
         state = leaf_day(photo("아이가 잎을 가리키고 있고 다른 사람의 손이 물병으로 물을 붓고 있어요."))
         self.assertTrue(has_unit(state, "다른 사람의 행동"))
         result = check(state, "{아이}가 잎을 가리켰어요.\n어른이 물병으로 물을 부었어요.")
-        self.assertEqual(result["draft_text"], "{아이}가 잎을 가리켰어요.\n누군가 물병으로 물을 부었어요.")
+        self.assertEqual(result["draft_text"], "{아이}가 잎을 가리켰어요.\n부모가 물병으로 물을 부었어요.")  # 2026-12-20
         memo = {**state, "parent_context": "어른이 물을 줬어요"}
-        self.assertEqual(check(memo, "어른이 물병으로 물을 부었어요.")["draft_text"], "어른이 물병으로 물을 부었어요.")
+        self.assertEqual(check(memo, "어른이 물병으로 물을 부었어요.")["draft_text"], "부모가 물병으로 물을 부었어요.")
+        # 손만 보여도 '부모'는 그대로 둔다(2026-12-20 사용자 결정)
+        self.assertEqual(check(state, "부모가 물병으로 물을 부었어요.")["draft_text"], "부모가 물병으로 물을 부었어요.")
+        self.assertEqual(check(state, "다른 사람의 손이 물을 부었어요.")["draft_text"], "부모가 물을 부었어요.")
 
     def test_holding_a_tool_is_not_using_it(self):
         state = leaf_day(photo("아이가 물뿌리개를 들고 있어요."))
@@ -245,7 +250,7 @@ class PeopleTests(unittest.TestCase):
         state = leaf_day(photo("아이가 옆에서 지켜보는 가운데 다른 사람의 손이 물병으로 기기에 물을 붓고 있어요."))
         draft = "{아이}가 옆에서 물 주는 모습을 지켜봤어요.\n어른이 물병으로 기기에 물을 부었어요."
         self.assertEqual(check(state, draft)["draft_text"],
-                         "{아이}가 옆에서 물 주는 모습을 지켜봤어요.\n누군가 물병으로 기기에 물을 부었어요.")
+                         "{아이}가 옆에서 물 주는 모습을 지켜봤어요.\n부모가 물병으로 기기에 물을 부었어요.")
 
 
 class SceneRangeTests(unittest.TestCase):
@@ -254,7 +259,7 @@ class SceneRangeTests(unittest.TestCase):
     def test_plant_only_day(self):
         state = leaf_day(photo("본잎이 키트 위로 퍼져 있어요.", "plant"))
         result = guide(state)
-        self.assertEqual((result["장면"][0], result["문장 수"]), ("A", "1~2문장"))
+        self.assertEqual((result["장면"][0], result["문장 수"]), ("A", "1문장"))  # 보통 날은 마무리 칸 없음(2026-12-20)
         self.assertTrue(any("사진에 아이가 없습니다" in item for item in result["쓰지 않을 것"]))
         self.assertFalse(any("아이" in unit for unit in result["쓸 수 있는 정보"]))
 
@@ -277,7 +282,7 @@ class SceneRangeTests(unittest.TestCase):
     def test_measuring_again_is_a_child_scene_without_dates(self):
         state = leaf_day(photo("아이가 자를 대고 잎의 높이를 재고 있어요."))
         result = guide(state)
-        self.assertEqual((result["장면"][0], result["문장 수"]), ("B", "3~4문장"))  # 자 대기·재기 2칸 + 식물 1칸 + 선택
+        self.assertEqual((result["장면"][0], result["문장 수"]), ("B", "3문장"))  # 자 대기·재기 2칸 + 식물 1칸(보통 날은 마무리 칸 없음, 2026-12-20)
         self.assertFalse(any("며칠째" in unit or "날짜" in unit for unit in result["쓸 수 있는 정보"]))
         draft = "{아이}가 자를 대고 잎의 높이를 재 봤어요."
         self.assertEqual(check(state, draft)["draft_text"], draft)
@@ -333,3 +338,29 @@ class PromptTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClosingAndParentWordTests(unittest.TestCase):
+    """2026-12-20: 선택 마무리는 처음 달성한 날·첫 수확 날에만, 일기의 '어른'은 '부모'로."""
+
+    def test_closing_only_on_milestone_days(self):
+        ordinary = guide(leaf_day(photo("아이가 물병으로 키트에 물을 붓고 있어요.")))
+        self.assertFalse(any(unit.startswith("선택 마무리:") for unit in ordinary["쓸 수 있는 정보"]))
+        first = make_state(record_date="2026-11-20", step="sprout", base_step="wait",
+                           photos=[photo("키트 몇 칸에서 떡잎이 올라와 있어요.", "plant")], stage_reason="몇 칸에서 떡잎이 올라왔어요")
+        self.assertTrue(any(unit.startswith("선택 마무리:") for unit in guide(first)["쓸 수 있는 정보"]))
+
+    def test_adult_word_becomes_parent_with_particles(self):
+        cases = {"어른이 가위로 잎을 다듬었어요.": "부모가 가위로 잎을 다듬었어요.",
+                 "어른도 {아이}와 함께 키트를 넣었어요.": "부모도 {아이}와 함께 키트를 넣었어요.",
+                 "{아이}가 어른을 도왔어요.": "{아이}가 부모를 도왔어요.",
+                 "어른의 손이 물을 부었어요.": "부모의 손이 물을 부었어요.",
+                 "{아이}가 어른스럽게 물을 부었어요.": "{아이}가 어른스럽게 물을 부었어요."}
+        for draft, expected in cases.items():
+            with self.subTest(draft=draft):
+                self.assertEqual(graph._adult_to_parent(draft), expected)
+
+    def test_guide_asks_for_parent(self):
+        state = leaf_day(photo("아이가 잎을 바라보고 있고, 어른이 가위로 새싹을 다듬고 있어요."))
+        unit = next(u for u in guide(state)["쓸 수 있는 정보"] if u.startswith("다른 사람의 행동"))
+        self.assertIn("'부모'로", unit)

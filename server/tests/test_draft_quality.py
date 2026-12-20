@@ -207,12 +207,12 @@ class LengthPolicyTests(unittest.TestCase):
         # Phase 4: 단계를 처음 달성하지 않은 보통 관찰 날에는 일주일 넘게 지나도 지난 기록 모습을 넘기지 않는다(기본 생략).
         # 예전 기대: 식물 비교형(C) 2문장 + 꼭 쓸 것 "지난 기록과 달라진 점" → 지금: 성장 발견형(A) 1문장, 꼭 쓸 것 없음
         self.assertNotIn("지난 기록 모습", request["facts"])
-        # V2.2(2026-12-19): 필수 칸은 식물 모습 하나 그대로이고 선택 마무리 칸이 더해져 1문장 → 1~2문장
-        self.assertEqual((guide["장면"][0], guide["문장 수"]), ("A", "1~2문장"))
+        # V2.2(2026-12-19): 필수 칸은 식물 모습 하나 그대로이고 선택 마무리 칸이 더해져 1문장 → 1~2문장. 2026-12-20: 선택 마무리는 처음 달성한 날·첫 수확 날에만 있어 보통 날은 다시 1문장
+        self.assertEqual((guide["장면"][0], guide["문장 수"]), ("A", "1문장"))
         self.assertNotIn("꼭 쓸 것", guide)
         plain = make_state(record_date="2026-12-01", step="leaf", base_step="leaf", trusted=False,
                            photos=[photo("잎이 보여요.", "plant")])
-        self.assertEqual(graph.draft_request(plain)["guide"]["문장 수"], "1~2문장")  # 필수 정보가 하나면 하한은 한 문장
+        self.assertEqual(graph.draft_request(plain)["guide"]["문장 수"], "1문장")  # 필수 정보가 하나면 한 문장(보통 날은 마무리 칸 없음, 2026-12-20)
 
 
 class ProductNameTests(unittest.TestCase):
@@ -301,8 +301,8 @@ class AbsentChildTests(unittest.TestCase):
         guide = graph.draft_request(self.plant_only())["guide"]
         self.assertTrue(guide["장면"].startswith("A"))
         # Phase 2.3: 식물 모습 한 칸뿐(Phase 2.2까지 2문장, 둘째 문장이 반복). V2.2(2026-12-19): 식물 모습은 여전히 한 칸이고
-        # 둘째 문장은 선택 마무리 칸만 될 수 있어 1문장 → 1~2문장
-        self.assertEqual(guide["문장 수"], "1~2문장")
+        # 둘째 문장은 선택 마무리 칸만 될 수 있어 1문장 → 1~2문장. 2026-12-20: 선택 마무리는 처음 달성한 날·첫 수확 날에만 있어 보통 날은 다시 1문장
+        self.assertEqual(guide["문장 수"], "1문장")
         self.assertEqual(sum(1 for unit in guide["쓸 수 있는 정보"] if unit.startswith("오늘 식물 모습")), 1)
         self.assertTrue(any("사진에 아이가 없습니다" in item for item in guide["쓰지 않을 것"]))
         self.assertFalse(any("아이의 행동" in item for item in guide["쓸 수 있는 정보"]))
@@ -484,8 +484,8 @@ class NoRetryForLengthTests(unittest.TestCase):
     def test_one_sentence_on_major_scene_is_accepted(self):
         state = make_state(record_date="2026-12-01", step="leaf", base_step="leaf",
                            photos=[photo("아이가 물을 붓고 있어요."), photo("잎이 무성해요.", "plant")])
-        # V2.2(2026-12-19): 선택 마무리 칸으로 2문장 → 2~3문장. 안내보다 짧아도 다시 쓰지 않는 것은 그대로다
-        self.assertEqual(graph.draft_request(state)["guide"]["문장 수"], "2~3문장")
+        # V2.2(2026-12-19): 선택 마무리 칸으로 2문장 → 2~3문장. 2026-12-20: 선택 마무리는 처음 달성한 날·첫 수확 날에만 있어 보통 날은 다시 2문장. 안내보다 짧아도 다시 쓰지 않는 것은 그대로다
+        self.assertEqual(graph.draft_request(state)["guide"]["문장 수"], "2문장")
         self.assertEqual(check(state, "{아이}가 물을 부었어요."), {"draft_valid": True, "draft_text": "{아이}가 물을 부었어요."})
 
     def test_banned_phrase_in_droppable_line_does_not_retry(self):

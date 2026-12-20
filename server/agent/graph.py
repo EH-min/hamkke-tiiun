@@ -1373,9 +1373,8 @@ def normalize_draft(text: str, state: AgentState) -> str:
         )
     text = _normalize_first_word(text, state, facts)
     text = _normalize_child_placeholder(text, state)
-    text = OTHER_HAND.sub("누군가 ", text)
-    if "어른" not in _description_text(state) + " " + str(state.get("parent_context") or ""):
-        text = ADULT_SUBJECT.sub("누군가 ", ADULT_WITH.sub("함께 ", text))
+    text = OTHER_HAND.sub("부모가 ", text)
+    text = _adult_to_parent(text)
     text = _drop_unsupported_manner(text, state)
     return _drop_zero_day_lines(text)
 
@@ -1391,13 +1390,23 @@ OTHER_CHILD_BEFORE = re.compile(
 # call_name은 받침 없는 호칭이다(03-data-model.md: 하윤 → 하윤이). {아이} 뒤에는 받침 없는 조사가 맞다.
 PLACEHOLDER_PARTICLE = re.compile(r"\{아이\}이?(?P<particle>은|을|과|이랑|가|는|를|와|랑|의|도)(?![가-힣])")
 PLACEHOLDER_PARTICLE_FIX = {"은": "는", "을": "를", "과": "와", "이랑": "랑"}
-# 1차 분석은 화면 밖 손을 "다른 사람의 손이"로 쓴다(understand.txt). 일기에 그대로 옮기면 어색해 "누군가"로 바꾼다.
-# 엄마·아빠로 정하지 않는다
+# 1차 분석은 화면 밖 손을 "다른 사람의 손이"로 쓴다(understand.txt). 일기에 그대로 옮기면 어색해 바꾼다.
+# 2026-12-20(사용자 결정): 가족 앨범 일기라 손만 보여도 "부모가"로 쓴다(예전: "누군가"). 엄마·아빠로 정하지 않는다
 OTHER_HAND = re.compile(r"다른 사람(?:의 손)?(?:이|가)\s+")
-# V2.2: 설명이 "다른 사람의 손이"인데 일기가 "어른이"·"어른과 함께"로 단정한 경우(V2.1 실제 N4-06, P4.2 A08).
-# 근거(사진 설명·보호자 메모)에 '어른'이 없을 때만 "누군가"·"함께"로 바꾼다. 엄마·아빠는 DETAIL_CHECKS가 맡는다
-ADULT_SUBJECT = re.compile(r"(?<![가-힣])어른(?:의 손)?(?:이|가)\s+")
-ADULT_WITH = re.compile(r"(?<![가-힣])어른(?:과|와|이랑|랑)\s+(?:함께\s+|같이\s+)?")
+# 2026-12-20: 일기에서는 다른 사람('어른', 손만 보이는 사람)을 '부모'로 쓴다(사용자 결정. 예전 V2.2는 근거에 '어른'이
+# 없으면 "누군가"·"함께"로 바꿨다). 엄마·아빠는 지금처럼 DETAIL_CHECKS가 근거를 본다. 프롬프트·작성 안내가 먼저 '부모'로 쓰게 하고,
+# 모델이 설명을 그대로 옮겨 '어른'이 남은 경우만 받침에 맞는 조사와 함께 바꾼다. '어른스럽다'처럼 조사가 아닌 말이
+# 붙은 낱말은 바꾸지 않는다
+ADULT_WORD = re.compile(r"(?<![가-힣])어른(?P<particle>이랑|이나|이|은|을|과|의|도|에게|한테|하고|만)?(?![가-힣])")
+ADULT_PARTICLE_FIX = {"이랑": "랑", "이나": "나", "이": "가", "은": "는", "을": "를", "과": "와"}
+
+
+def _adult_to_parent(text: str) -> str:
+    def fix(match: re.Match) -> str:
+        particle = match.group("particle") or ""
+        return "부모" + ADULT_PARTICLE_FIX.get(particle, particle)
+
+    return ADULT_WORD.sub(fix, text)
 # 사진만으로 알 수 없는 태도 부사. 사진 설명·보호자 메모에 같은 말(어간)이 없으면 그 낱말만 지운다(파일럿 A02·B01 "조심스럽게").
 # 금지 표현(draft_banned_phrases.json)에 있는 말("정성껏", "꼼꼼히 살펴보")은 지금처럼 다시 쓰게 하려고 넣지 않는다.
 MANNER_WORDS = {
@@ -1636,7 +1645,7 @@ def draft_guide(
         units.append("선택: 아이의 표정(" + ("웃는 얼굴" if expression == "smile" else "놀란 얼굴")
                      + ". 행동 문장에 짧게 붙이고, 쓰지 않아도 됨)")
     if evidence["other_action"]:
-        units.append("다른 사람의 행동(아이와 다른 문장에. '어른'이라고 적혀 있으면 어른, 손만 보이면 주어 없이)")
+        units.append("다른 사람의 행동(아이와 다른 문장에. 어른이든 손만 보이든 '부모'로)")
     if analysis.get("stage_reason") or evidence["plant_views"]:
         units.append("오늘 식물 모습(사진 설명과 stage_reason을 합쳐 한 번만, stage_reason 문장을 그대로 옮기지 않음"
                      + (", 오늘 처음 보인 모습이 있으면 그것)" if first else ")"))
@@ -1657,8 +1666,10 @@ def draft_guide(
         units.append("선택: 지난 모습 하나와 오늘 모습 잇기(자연스럽게 이어질 때만 한 문장, 날짜·기록 이야기 없이)")
     if first:
         units.append(f"처음 눈에 띈 모습이나 경험({first}). 오늘 모습과 겹치면 한 문장에 합칩니다.")
-    # V2.2: 보호자의 가벼운 궁금함·기대 한 문장(선택). "다음에 올 일"이 마무리를 맡는 날과 자유 기록에는 두지 않는다
-    if not is_free_record and "다음에 올 일" not in facts:
+    # V2.2: 보호자의 가벼운 궁금함·기대 한 문장(선택). "다음에 올 일"이 마무리를 맡는 날과 자유 기록에는 두지 않는다.
+    # 2026-12-20: 보통 날에도 두면 연속 기록 10편 중 6편이 "…궁금해요"로 끝났다(시연 재배 합성 재현). 새 단계를 처음
+    # 맞은 날과 첫 수확 날에만 둔다. 지난 일기 본문은 넘기지 않으므로(load_context) 날로만 가른다
+    if not is_free_record and "다음에 올 일" not in facts and (first or first_harvest):
         optional += 1
         units.append("선택 마무리: 지금 보이는 모습에 대한 보호자의 가벼운 궁금함이나 기대 한 문장(쓰지 않아도 됨)")
     required_units = len(units) - optional
