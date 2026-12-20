@@ -24,3 +24,8 @@ def get_gemini_model() -> str:
     if not model:
         raise RuntimeError("GEMINI_MODEL is not configured")
     return model
+
+
+def get_album_gemini_model() -> str:
+    # 앨범 문구만 다른 모델을 쓸 수 있다(07-infra.md). 비어 있으면 기본 모델을 쓴다.
+    return os.getenv("ALBUM_GEMINI_MODEL", "").strip() or get_gemini_model()

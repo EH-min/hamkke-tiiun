@@ -73,6 +73,7 @@ GCP_PROJECT=
 GCP_REGION=asia-northeast3
 GEMINI_LOCATION=
 GEMINI_MODEL=
+ALBUM_GEMINI_MODEL=   # 선택. 앨범 문구만 다른 모델 (비우면 GEMINI_MODEL)
 STORAGE_BUCKET=
 
 `STORAGE_BUCKET` is required for record photo upload, read, and cleanup. Set the actual Firebase Storage bucket name in deployment and `server/.env`; the code does not guess a default.
@@ -87,7 +88,7 @@ LOCAL_FAKE_ANALYSIS=false  # LOCAL=true인 개발 확인에서만 사용
 TZ=Asia/Seoul
 ```
 
-`GEMINI_LOCATION`과 `GEMINI_MODEL`은 실제 분석에 사용할 수 있는 값으로 명시해야 한다. 서울 리전 사용을 우선 검토하되, 해당 모델의 리전 지원 여부를 확인한 뒤 설정한다. 서버는 두 값이 빠진 경우 기본 모델·리전을 추측하지 않고 분석 실패로 처리한다.
+`GEMINI_LOCATION`과 `GEMINI_MODEL`은 실제 분석에 사용할 수 있는 값으로 명시해야 한다. 서울 리전 사용을 우선 검토하되, 해당 모델의 리전 지원 여부를 확인한 뒤 설정한다. 서버는 두 값이 빠진 경우 기본 모델·리전을 추측하지 않고 분석 실패로 처리한다. `ALBUM_GEMINI_MODEL`은 성장 앨범 문구(`album_graph.write_chapters`)에만 쓰는 선택 값이다. 비어 있으면 `GEMINI_MODEL`을 쓴다. 2026-12-21 운영 값은 `gemini-3.1-pro-preview`(같은 `GEMINI_LOCATION=global`)이며, 앨범 Gemini 호출 1회가 약 50~60초로 Flash-Lite(약 6초)보다 길다. 앨범은 Cloud Tasks 비동기 작업이라 화면은 '만드는 중'으로 기다린다.
 
 계정 삭제는 `TASKS_QUEUE`에 named task로 등록되며, Cloud Tasks는 요청 시각에서 8일 뒤 `POST /tasks/delete-account`를 호출한다. 이 대기 시간은 이미 승인된 Cloud Storage resumable upload가 최대 1주일 동안 완료될 수 있기 때문이다. 첫 정리 뒤 Firebase Auth ID 토큰 만료를 위해 2시간 더 tombstone을 유지한 뒤 두 번째 정리에서 제거한다. Storage Rules의 연동 권한 누락이 전 사용자 업로드·읽기를 막지 않도록 규칙 배포는 `bash firebase/deploy_rules.sh <GCP_PROJECT_ID>`를 사용한다. 이 스크립트는 Firebase Rules 서비스 계정과 Storage 서비스 계정에 필요한 Firestore Rules 권한을 부여한 다음 규칙을 배포한다. Cloud Tasks 재시도 한도 후 복구할 수 있도록 Cloud Scheduler의 일일 작업도 필수이며, Cloud Run 배포 후 `bash server/deploy_cleanup_scheduler.sh`로 생성·갱신한다. 서비스 계정 ②에 Cloud Run Invoker 역할이 있어야 한다.
 
