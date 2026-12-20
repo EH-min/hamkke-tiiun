@@ -43,18 +43,18 @@
       },
       "nutrient_day": {
         "headline": "오늘은 영양제 넣는 날이에요",
-        "guide": "재배 2주 차부터 매주 영양제 A와 B를 1개씩 넣어요. 넣는 건 보호자가 해 주세요.",
+        "guide": "재배 2주 차부터 매주 영양제 A와 B를 1개씩 넣어요. 넣는 건 부모님이 해 주세요.",
         "question": "영양제는 어디 있을까?",
         "next": "다음 영양제 확인은 {next_nutrient_date}이에요",
-        "push": "오늘은 영양제를 확인하는 날이에요. 아이와 A와 B를 찾아보고, 넣는 건 보호자가 해 주세요.",
+        "push": "오늘은 영양제를 확인하는 날이에요. 아이와 A와 B를 찾아보고, 넣는 건 부모님이 해 주세요.",
         "method_title": "영양제 넣는 방법",
-        "method": { "steps": ["보호자가 영양제 A와 B를 1개씩 물탱크에 넣어요.", "물을 채워요."], "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit" },
+        "method": { "steps": ["부모님이 영양제 A와 B를 1개씩 물탱크에 넣어요.", "물을 채워요."], "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit" },
         "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit"
       },
       "just_sprouted": { "headline": "첫 새싹이 나왔어요", "guide": "빈 칸이 있어도 괜찮아요. {plant_name} 씨앗 키트의 발아율은 약 {rate}%라 모든 칸에서 싹이 나지는 않아요.", "question": "새싹 잎은 무엇을 닮았어?", "next": "새싹이 키트 위로 올라오면 솎아주기를 확인해요", "next_alt": "잎이 늘어나는지 살펴봐요" },
       "thinning_check": {
         "headline": "한 칸에 새싹이 여러 개인지 봐요",
-        "guide": "한 구멍에 새싹이 여러 개라면 가장 튼튼한 새싹 하나만 남기고, 나머지는 보호자가 가위로 잘라 줘요.",
+        "guide": "한 구멍에 새싹이 여러 개라면 가장 튼튼한 새싹 하나만 남기고, 나머지는 부모님이 가위로 잘라 줘요.",
         "question": "이 칸에서 어떤 새싹을 남길까?",
         "next": "잎이 자라면 잎의 개수와 크기를 살펴봐요",
         "push": "새싹이 여러 개 자랐나요? 오늘은 솎아주기가 필요한지 확인해 보세요.",
@@ -74,7 +74,7 @@
       },
       "harvest_check": {
         "headline": "이제 수확할 수 있어요",
-        "guide": "심은 지 {harvest_weeks}주가 지나 수확할 수 있어요. 잘 자란 잎부터 먼저 따도 되고, 가위는 보호자가 써 주세요.",
+        "guide": "심은 지 {harvest_weeks}주가 지나 수확할 수 있어요. 잘 자란 잎부터 먼저 따도 되고, 가위는 부모님이 써 주세요.",
         "question": "제일 먼저 딸 잎은 어떤 잎이야?",
         "next": "수확하면 [수확했어요]를 눌러 앨범을 만들어요",
         "push": "{plant_name}의 수확 시기가 가까워졌어요. 아이와 가장 큰 잎을 찾아보세요.",
@@ -87,7 +87,7 @@
         "guides": ["솎아주기 안내가 필요한 작물이에요."],
         "questions": ["새싹의 변화를 살펴볼까?"],
         "method": {
-          "steps": ["씨앗 키트의 한 구멍에 새싹이 여러 개라면 가장 튼튼해 보이는 하나를 골라요.", "보호자가 남길 새싹을 피해 나머지 새싹 줄기를 가위로 잘라요."],
+          "steps": ["씨앗 키트의 한 구멍에 새싹이 여러 개라면 가장 튼튼해 보이는 하나를 골라요.", "부모님이 남길 새싹을 피해 나머지 새싹 줄기를 가위로 잘라요."],
           "image_url": "https://gscs.lge.com/gscs/support/fileupload/downloadFile.do?fileId=ITkOPxUDMy1dtFJytzkPg&portalId=P1",
           "image_alt": "씨앗 키트에서 새싹 줄기를 가위로 솎아주는 모습",
           "source_url": "https://www.lge.co.kr/support/solutions-20152666777834"
@@ -98,7 +98,7 @@
         "guides": ["지지대 안내가 필요한 작물이에요."],
         "questions": ["줄기가 잘 자라고 있는지 살펴볼까?"],
         "method": {
-          "steps": ["노란 꽃이 피면 보호자가 줄기 아래쪽의 오래된 잎을 정리해요.", "줄기를 받칠 수 있는 원예용 철사를 약 10cm 길이로 준비해요.", "철사를 줄기 옆 배지에 키트 바닥까지 꽂고, 줄기와 철사를 벨크로 끈 등으로 느슨하게 묶어요."],
+          "steps": ["노란 꽃이 피면 부모님이 줄기 아래쪽의 오래된 잎을 정리해요.", "줄기를 받칠 수 있는 원예용 철사를 약 10cm 길이로 준비해요.", "철사를 줄기 옆 배지에 키트 바닥까지 꽂고, 줄기와 철사를 벨크로 끈 등으로 느슨하게 묶어요."],
           "source_url": "https://www.lge.co.kr/story/user-guide/lg-tiiun-seed-kit"
         }
       }

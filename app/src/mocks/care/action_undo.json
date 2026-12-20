@@ -24,14 +24,14 @@
       "state": "due",
       "due_date": "2026-12-14",
       "headline": "한 칸에 새싹이 여러 개인지 봐요",
-      "guide": "한 구멍에 새싹이 여러 개라면 가장 튼튼한 새싹 하나만 남기고, 나머지는 보호자가 가위로 잘라 줘요.",
+      "guide": "한 구멍에 새싹이 여러 개라면 가장 튼튼한 새싹 하나만 남기고, 나머지는 부모님이 가위로 잘라 줘요.",
       "reason": "새싹이 나온 지 4일이 지났어요.",
       "child_question": "이 칸에서 어떤 새싹을 남길까?",
       "method_title": "솎아주기 방법",
       "method": {
         "steps": [
           "씨앗 키트의 한 구멍에 새싹이 여러 개라면 가장 튼튼해 보이는 하나를 골라요.",
-          "보호자가 남길 새싹을 피해 나머지 새싹 줄기를 가위로 잘라요."
+          "부모님이 남길 새싹을 피해 나머지 새싹 줄기를 가위로 잘라요."
         ],
         "image_url": "https://gscs.lge.com/gscs/support/fileupload/downloadFile.do?fileId=ITkOPxUDMy1dtFJytzkPg&portalId=P1",
         "image_alt": "씨앗 키트에서 새싹 줄기를 가위로 솎아주는 모습",

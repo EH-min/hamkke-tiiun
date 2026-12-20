@@ -23,6 +23,8 @@ SEOUL = ZoneInfo("Asia/Seoul")
 DEFAULT_ACTIVITY_CADENCE_DAYS = 5
 # 최근 추천 3개의 유형·제목을 프롬프트에 넘긴다. 다시 만들기는 바로 앞 추천과 유형·상황이 모두 같을 때 한 번만 (05-agent.md "반복 막기")
 RECENT_RECOMMENDATION_LIMIT = 3
+# 활동 문구 규칙이 바뀌면 올린다. 같은 상황이라도 예전 규칙으로 저장한 추천을 다시 쓰지 않고 새로 만든다 (05-agent.md)
+ACTIVITY_COPY_VERSION = "2026-12-21"
 STEP_TITLES = {"plant": "씨앗 심기", "wait": "싹 기다리기", "sprout": "새싹 만나기", "leaf": "잎이 자라요", "harvest": "수확"}
 # 단계마다 아직 일어나지 않은 일을 활동에 넣지 않게 하는 사실 한 줄 (프롬프트용)
 STEP_FACTS = {
@@ -111,7 +113,7 @@ def load_context(state: ActivityState) -> dict:
     situation = {**situation, "code": None if activity_situation == "none" else activity_situation}
     # 같은 회차라도 단계·활동 상황·마지막 기록일·오늘 할 일이 바뀌면 새 추천을 만든다
     state_key = f"{situation['step']}.{activity_situation}.{last_record_date or '-'}.{care_basis}"
-    activity_id = f"slot-{cadence_slot}-{hashlib.sha1(state_key.encode()).hexdigest()[:8]}"
+    activity_id = f"slot-{cadence_slot}-{hashlib.sha1(f"{ACTIVITY_COPY_VERSION}:{state_key}".encode()).hexdigest()[:8]}"
     activity_ref = cultivation_ref.collection("activity_recommendations").document(activity_id)
     existing = activity_ref.get()
     if existing.exists:

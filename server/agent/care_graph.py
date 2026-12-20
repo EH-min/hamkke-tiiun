@@ -32,7 +32,7 @@ OBSERVE_COPY_CODES = {"waiting_early", "waiting", "just_sprouted", "leaf_growing
 OBSERVE_FACTS = {"waiting_early": ["germination_days"], "waiting": ["germination_days"], "leaf_growing": ["extension_pole"]}
 # ponytail: 단순 문자열 목록. 문구가 늘면 draft_banned_phrases.json처럼 설정 파일로
 BANNED = ("영양제를 더", "{", "}", "진단", "처방", "물을 부어", "물을 붓고")
-COPY_VERSION = "2026-12-20"  # 문구·판단 규칙을 바꾸면 올린다(input_hash에 들어가 같은 날 저장 계획도 다시 계산)
+COPY_VERSION = "2026-12-21"  # 문구·판단 규칙을 바꾸면 올린다(input_hash에 들어가 같은 날 저장 계획도 다시 계산)
 
 
 @lru_cache(maxsize=1)
@@ -508,7 +508,7 @@ def validation_errors(plan: dict[str, Any], state: CareState) -> list[str]:
     if task["task_type"] != "observe":  # 관찰 문구는 기존 템플릿 그대로라 숫자 검사를 하지 않는다
         if any(n not in allowed for text in _texts(plan) for n in re.findall(r"\d+", text)):
             errors.append("number")
-    if task["task_type"] in ("weekly_care", "thinning", "extension_pole") and "보호자" not in task["guide"]:
+    if task["task_type"] in ("weekly_care", "thinning", "extension_pole") and "부모님" not in task["guide"]:
         errors.append("guardian")
     if any(b in text for text in _texts(plan) for b in BANNED):
         errors.append("banned")
