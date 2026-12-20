@@ -126,14 +126,14 @@ class ActionStageTests(unittest.TestCase):
     def test_adult_hand_is_not_mom_or_dad(self):
         state = self.state("아이가 가위로 잎을 다듬고 있고, 다른 사람의 손이 잎을 잡고 있어요.")
         self.assertFalse(check(state, "엄마가 잎을 잡아 주었어요.")["draft_valid"])
-        self.assertEqual(check(state, "다른 사람의 손이 잎을 잡아 주었어요.")["draft_text"], "부모가 잎을 잡아 주었어요.")  # 2026-12-20: 누군가 → 부모
+        self.assertEqual(check(state, "다른 사람의 손이 잎을 잡아 주었어요.")["draft_text"], "부모님이 잎을 잡아 주었어요.")  # 2026-12-20: 누군가 → 부모님
         memo = {**state, "parent_context": "엄마랑 같이 다듬었어요"}
         self.assertTrue(check(memo, "엄마가 잎을 잡아 주었어요.")["draft_valid"])
 
     def test_child_and_other_subjects_stay_separate(self):
         state = self.state("아이가 가위로 잎을 다듬고 있고, 다른 사람의 손이 잎을 잡고 있어요.")
         draft = "{아이}가 가위로 잎을 다듬었어요.\n다른 사람의 손이 잎을 잡아 주었어요."
-        self.assertEqual(check(state, draft)["draft_text"], "{아이}가 가위로 잎을 다듬었어요.\n부모가 잎을 잡아 주었어요.")
+        self.assertEqual(check(state, draft)["draft_text"], "{아이}가 가위로 잎을 다듬었어요.\n부모님이 잎을 잡아 주었어요.")
 
     def test_manner_adverb_removed_only_without_evidence(self):
         state = self.state("아이가 키트에 물을 붓고 있어요.")

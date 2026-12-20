@@ -167,8 +167,10 @@ class MilestoneTests(unittest.TestCase):
         facts = graph.draft_facts(state)
         self.assertIn("꽃봉오리가 보였을 때", facts["재배 기억"])
         # 지난 꽃봉오리와 잇는 문장(날 수 없음)은 다시 쓰지 않고 통과
-        draft = "지난번에 보았던 꽃봉오리가 오늘은 분홍색 꽃으로 피어 있네요."
+        draft = "지난번에 보았던 꽃봉오리가 오늘은 분홍색 꽃으로 피어 있어요."
         self.assertEqual(check(state, draft), {"draft_valid": True, "draft_text": draft})
+        # 2026-12-20: 구경하는 말투 '~네요'는 같은 뜻의 '~어요'로 고친다(다시 쓰지 않음)
+        self.assertEqual(check(state, draft.replace("있어요", "있네요"))["draft_text"], draft)
         # 날짜 말은 코드가 고치거나 지우지 않는다(Phase 4.2. 쓰지 않게 하는 일은 프롬프트·작성 안내). 다시 쓰기도 없다
         self.assertEqual(check(state, "7일 만에 분홍색 꽃이 피었어요."), {"draft_valid": True, "draft_text": "7일 만에 분홍색 꽃이 피었어요."})
 
