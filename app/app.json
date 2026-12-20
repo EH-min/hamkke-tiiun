@@ -2,7 +2,7 @@
   "expo": {
     "name": "함께틔운",
     "slug": "hamkke-tiun",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/images/hamkke-android-icon-512.png",
     "scheme": "hamkketiun",
@@ -12,7 +12,7 @@
     ],
     "android": {
       "package": "com.hamkketiun.app",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#ffffff",
         "foregroundImage": "./assets/images/hamkke-foreground.png",
