@@ -1,7 +1,7 @@
 # 함께틔운
 
 <div align="center">
-  <a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=694-11997"><img src="./docs/images/poster.png" width="100%" alt="LG 틔운 미니를 지켜보는 아이와 함께틔운의 홈, 시작 화면, 성장 비교 화면"></a>
+  <a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=723-12082"><img src="./docs/images/poster.png" width="100%" alt="LG 틔운 미니를 지켜보는 아이와 함께틔운의 홈, 달력, 시작 화면, 일기 쓰기, 성장 비교 화면"></a>
   <h3>오늘의 돌봄부터 함께한 기억까지</h3>
   <p>아이와 함께 LG 틔운 미니로 식물을 키우는 가족을 위한 <b>AI 재배 코치</b></p>
   <p>
@@ -15,13 +15,15 @@
 
 ## 🌱 서비스 소개
 
-**“내 손가락보다 더 길어!”**
+**함께틔운**은 4~7세 아이와 LG 틔운 미니로 식물을 키우는 가족을 위한 AI 재배 코치입니다.
 
-사진 한 장에 잎의 크기는 남아도 그날 아이가 한 말까지 담기지는 않습니다. **함께틔운**은 4~7세 아이와 처음 식물을 키우는 부모를 위해, 지난 사진과 비교해 달라진 점을 찾고 관찰 일기 초안을 씁니다. 아이가 한 말을 한 줄 더해 두면 수확하는 날 사진과 함께 가족 앨범에서 다시 읽을 수 있습니다.
+첫 싹이 올라온 날에는 아이와 떡잎을 세어 보고, 잎이 무성해지면 어떤 싹을 남길지 함께 고릅니다. 함께틔운은 성장 단계에 맞춰 **오늘 돌볼 일과 아이에게 건넬 질문**을 제안합니다.
+
+사진을 올리면 AI가 지난 사진과 비교해 관찰 일기 초안을 씁니다. 여기에 아이의 말과 부모의 기억을 더하면, 씨앗을 심은 날부터 수확한 날까지의 이야기가 **한 권의 가족 앨범**으로 남습니다.
 
 ## 🎯 프로젝트 목표
 
-- **돌봄** · 씨앗을 심은 날과 키트별 재배 정보, 실제로 돌본 이력을 바탕으로 오늘 할 일과 다음 일정을 알려 줍니다.
+- **돌봄** · 작물별 재배 일정에 맞춰 영양제를 주거나 솎아줄 때를 알려 줍니다.
 - **발견** · “새싹 잎은 무엇을 닮았어?”처럼 아이가 직접 보고 답할 수 있는 질문과 활동을 제안합니다.
 - **기록** · 사진을 찍은 날에 일기를 쓰지 못해도 달력에서 지난 날짜를 골라 그날의 관찰을 남길 수 있습니다.
 
@@ -33,7 +35,7 @@
 
 <h3 align="center">🌿 재배 시작과 오늘의 돌봄</h3>
 
-청치마상추, 방울토마토, 해바라기 등 **17종의 씨앗 키트** 중 하나를 고르고 심은 날을 입력합니다. 홈에서 오늘 확인할 일을 보고, 5단계 성장 로드맵에서 솎아주기나 지지대 설치가 필요한 시기를 살펴봅니다.
+**17종의 씨앗 키트** 중 심은 키트를 고르고 날짜를 입력하면, 홈에서 오늘 할 일과 그 이유를 확인할 수 있습니다. 예를 들어 잎이 조명에 가까워질 때는 식물의 키를 재고 연장 막대를 끼우는 방법을 안내합니다. **성장 로드맵**에서는 지금까지 거친 단계와 다음에 준비할 일을 한눈에 볼 수 있습니다.
 
 <div align="center">
   <table>
@@ -57,14 +59,14 @@
 <div align="center">
   <table>
     <tr>
-      <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=667-11645"><img src="./docs/images/camera.png" width="240" alt="잎의 모양과 크기가 잘 보이도록 안내하는 카메라"></a></td>
-      <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=667-11747"><img src="./docs/images/diary.png" width="240" alt="지난 사진과 비교한 변화, AI가 고른 대표 사진과 일기 초안"></a></td>
-      <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=667-11818"><img src="./docs/images/edit.png" width="240" alt="“내 손가락보다 더 길어!”라는 아이의 말을 부모가 직접 더한 일기"></a></td>
+      <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=667-11645"><img src="./docs/images/camera.png" width="240" alt="식물 전체가 선명하게 보이도록 안내하는 카메라"></a></td>
+      <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=667-11747"><img src="./docs/images/diary.png" width="240" alt="새싹을 발견한 날의 대표 사진과 아이에게 건넬 질문, AI 일기 초안"></a></td>
+      <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=667-11818"><img src="./docs/images/edit.png" width="240" alt="빈 키트와 떡잎이 올라온 청치마상추 사진을 나란히 비교하는 일기"></a></td>
     </tr>
     <tr>
       <td align="center"><b>사진 촬영</b></td>
       <td align="center"><b>AI 일기 초안</b></td>
-      <td align="center"><b>아이의 말 덧붙이기</b></td>
+      <td align="center"><b>지난 기록과 비교</b></td>
     </tr>
   </table>
 </div>
@@ -90,18 +92,18 @@
 
 <h3 align="center">📖 가족 앨범과 다음 재배</h3>
 
-앨범에서 **아이와 식물** 중 보고 싶은 사진을 고르고, 마음에 드는 한 장을 이미지로 가족에게 공유합니다. 다음에 키울 작물이 고민된다면 지난 재배 기록과 세 가지 질문에 대한 답을 바탕으로 키트를 추천받을 수 있습니다.
+앨범을 펼치면 **성장 단계별로 모은 사진과 이야기**를 읽을 수 있습니다. 잎이 자라던 시기에 찍은 사진을 모아 보거나, 마음에 드는 한 장을 가족에게 공유해 보세요. 다음에 키울 작물이 고민된다면 지난 재배 기록과 세 가지 질문에 대한 답을 바탕으로 키트를 추천받을 수 있습니다.
 
 <div align="center">
   <table>
     <tr>
       <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=522-10470"><img src="./docs/images/album.png" width="240" alt="씨앗을 심은 날부터 수확한 날까지 사진과 일기를 모은 청치마상추 앨범"></a></td>
-      <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=522-10651"><img src="./docs/images/harvest.png" width="240" alt="아이와 식물 사진을 바꿔 볼 수 있는 수확 페이지와 이미지 공유 버튼"></a></td>
+      <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=522-10597"><img src="./docs/images/harvest.png" width="240" alt="청치마상추에 물을 주는 사진과 솎아주기를 기록한 앨범 본문"></a></td>
       <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=522-10942"><img src="./docs/images/recommend.png" width="240" alt="방울토마토, 버터헤드상추, 깻잎을 추천하는 이유와 키트 선택 버튼"></a></td>
     </tr>
     <tr>
       <td align="center"><b>성장 앨범 표지</b></td>
-      <td align="center"><b>수확한 날의 이야기</b></td>
+      <td align="center"><b>잎이 자라요</b></td>
       <td align="center"><b>다음 키트 추천</b></td>
     </tr>
   </table>
