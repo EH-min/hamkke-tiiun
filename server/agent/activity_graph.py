@@ -113,7 +113,8 @@ def load_context(state: ActivityState) -> dict:
     situation = {**situation, "code": None if activity_situation == "none" else activity_situation}
     # 같은 회차라도 단계·활동 상황·마지막 기록일·오늘 할 일이 바뀌면 새 추천을 만든다
     state_key = f"{situation['step']}.{activity_situation}.{last_record_date or '-'}.{care_basis}"
-    activity_id = f"slot-{cadence_slot}-{hashlib.sha1(f"{ACTIVITY_COPY_VERSION}:{state_key}".encode()).hexdigest()[:8]}"
+    key_hash = hashlib.sha1(f"{ACTIVITY_COPY_VERSION}:{state_key}".encode()).hexdigest()[:8]
+    activity_id = f"slot-{cadence_slot}-{key_hash}"
     activity_ref = cultivation_ref.collection("activity_recommendations").document(activity_id)
     existing = activity_ref.get()
     if existing.exists:
