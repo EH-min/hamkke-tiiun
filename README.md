@@ -61,7 +61,7 @@
     <tr>
       <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=667-11645"><img src="./docs/images/camera.png" width="240" alt="식물 전체가 선명하게 보이도록 안내하는 카메라"></a></td>
       <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=667-11747"><img src="./docs/images/diary.png" width="240" alt="새싹을 발견한 날의 대표 사진과 아이에게 건넬 질문, AI 일기 초안"></a></td>
-      <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=667-11818"><img src="./docs/images/edit.png" width="240" alt="빈 키트와 떡잎이 올라온 청치마상추 사진을 나란히 비교하는 일기"></a></td>
+      <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=667-11818"><img src="./docs/images/edit.png" width="240" alt="같은 씨앗 키트에 청치마상추 떡잎이 돋기 전과 후의 사진을 비교하는 일기"></a></td>
     </tr>
     <tr>
       <td align="center"><b>사진 촬영</b></td>
@@ -98,7 +98,7 @@
   <table>
     <tr>
       <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=522-10470"><img src="./docs/images/album.png" width="240" alt="씨앗을 심은 날부터 수확한 날까지 사진과 일기를 모은 청치마상추 앨범"></a></td>
-      <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=522-10597"><img src="./docs/images/harvest.png" width="240" alt="청치마상추에 물을 주는 사진과 솎아주기를 기록한 앨범 본문"></a></td>
+      <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=522-10597"><img src="./docs/images/harvest.png" width="240" alt="상추 잎이 무성해진 사이 혼자서도 물을 채우게 된 지성이의 모습을 담은 앨범 본문"></a></td>
       <td align="center"><a href="https://www.figma.com/design/dTDQzqGjOhUgEic9tYvGzs/%EC%8B%A4%EC%A0%84%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8?node-id=522-10942"><img src="./docs/images/recommend.png" width="240" alt="방울토마토, 버터헤드상추, 깻잎을 추천하는 이유와 키트 선택 버튼"></a></td>
     </tr>
     <tr>
